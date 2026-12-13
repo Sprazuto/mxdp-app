@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { Butterfly, WordmarkMark } from '@/components/illustrations'
+import { SITE } from '@/lib/site'
 
 export const metadata: Metadata = {
   title: 'Halaman tidak ditemukan',
@@ -13,10 +14,10 @@ export default function NotFound() {
   return (
     <div className="status-page">
       <header className="status-page__head">
-        <Link href="/" className="wordmark" aria-label="MXDP — beranda">
+        <Link href="/" className="wordmark" aria-label={`${SITE.name} — beranda`}>
           <WordmarkMark className="wordmark__mark" />
           <span className="wordmark__text">
-            <span className="wordmark__name">MXDP</span>
+            <span className="wordmark__name">{SITE.name}</span>
             <span className="wordmark__sub">Kelompok Bermain & TK</span>
           </span>
         </Link>

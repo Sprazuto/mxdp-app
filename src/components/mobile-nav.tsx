@@ -72,7 +72,7 @@ export function MobileNav() {
         <div className="mnav__top">
           <span className="wordmark">
             <span className="wordmark__text">
-              <span className="wordmark__name">MXDP</span>
+              <span className="wordmark__name">{SITE.name}</span>
               <span className="wordmark__sub">Kelompok Bermain & TK</span>
             </span>
           </span>

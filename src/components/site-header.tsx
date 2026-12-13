@@ -1,15 +1,15 @@
 import Link from 'next/link'
 import { CalendarDays } from 'lucide-react'
-import { NAV_LINKS } from '@/lib/site'
+import { NAV_LINKS, SITE } from '@/lib/site'
 import { WordmarkMark } from '@/components/illustrations'
 import { MobileNav } from '@/components/mobile-nav'
 
 export function Wordmark() {
   return (
-    <Link href="/" className="wordmark" aria-label="MXDP — beranda">
+    <Link href="/" className="wordmark" aria-label={`${SITE.name} — beranda`}>
       <WordmarkMark className="wordmark__mark" />
       <span className="wordmark__text">
-        <span className="wordmark__name">MXDP</span>
+        <span className="wordmark__name">{SITE.name}</span>
         <span className="wordmark__sub">Kelompok Bermain & TK</span>
       </span>
     </Link>

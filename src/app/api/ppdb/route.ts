@@ -3,6 +3,7 @@ import { ppdbRegistrationSchema } from '@/lib/validations/ppdb'
 import { createSupabaseServerClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { checkRateLimitDistributed, getClientIp } from '@/lib/rate-limit'
 import { Resend } from 'resend'
+import { SITE } from '@/lib/site'
 
 // No guessed defaults: ADMIN_EMAIL is the recipient for applicant PII and
 // FROM_EMAIL must be a Resend-verified sender — emailing a placeholder
@@ -44,6 +45,13 @@ function getResendClient() {
 
 export async function POST(request: NextRequest) {
   try {
+    if (SITE.demoForms) {
+      return NextResponse.json(
+        { message: 'Formulir ini masih dalam mode demo; data tidak dikirim maupun disimpan.' },
+        { status: 503 }
+      )
+    }
+
     const ip = getClientIp(request)
     const rate = await checkRateLimitDistributed(`ppdb:${ip}`, RATE_LIMIT.limit, RATE_LIMIT.windowMs)
     if (rate.degraded) {
@@ -261,7 +269,7 @@ export async function POST(request: NextRequest) {
                     <p style="font-size: 14px; color: #6b7280; margin-top: 24px;">Tim kami akan memverifikasi data pendaftaran dan menghubungi Anda via WhatsApp (<a href="https://wa.me/${data.parentPhone.replace(/\D/g, '')}" style="color: #0d9488;">${data.parentPhone}</a>) dalam 1x24 jam untuk langkah selanjutnya.</p>
                     <p style="font-size: 14px; color: #6b7280;">Simpan nomor registrasi <strong>${registrationNumber}</strong> untuk keperluan komunikasi selanjutnya.</p>
                     <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
-                    <p style="font-size: 12px; color: #9ca3af; margin: 0; text-align: center;">MXDP Edukasi</p>
+                    <p style="font-size: 12px; color: #9ca3af; margin: 0; text-align: center;">${SITE.fullName}</p>
                   </div>
                 </body>
               </html>
