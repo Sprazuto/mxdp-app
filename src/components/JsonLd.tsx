@@ -1,4 +1,4 @@
-import { SITE } from '@/lib/site'
+import { getSite } from '@/lib/site-server'
 
 interface JsonLdProps {
   data: Record<string, unknown>
@@ -17,19 +17,27 @@ export function JsonLd({ data }: JsonLdProps) {
   )
 }
 
-/* Only facts already published on the site: name, URL, logo, description,
-   and the four program offerings shown on the homepage. Address, geo,
-   phone/email, social handles, and founding date were placeholders and are
-   intentionally omitted until the owner verifies real values. */
-export function EducationalOrganizationJsonLd() {
+/* Only facts published on the site or set in the CMS: name, URL, logo,
+   description, the four program offerings shown on the homepage, plus
+   contact channels and social profiles when the owner provides them.
+   Geo and founding date stay omitted until real values exist. */
+export async function EducationalOrganizationJsonLd() {
+  const site = await getSite()
+  const sameAs = Object.values(site.social)
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'EducationalOrganization',
-    name: SITE.fullName,
-    url: SITE.url,
-    logo: `${SITE.url}/logo.png`,
-    image: `${SITE.url}/og-image.jpg`,
-    description: 'Platform pendidikan terdepan untuk masa depan anak Indonesia. Program unggulan, guru berpengalaman, fasilitas lengkap, dan lingkungan belajar yang aman.',
+    name: site.fullName,
+    url: site.url,
+    logo: `${site.url}/logo.png`,
+    image: site.seo.ogImageUrl ?? `${site.url}/og-image.jpg`,
+    description: site.description,
+    ...(site.email ? { email: site.email } : {}),
+    ...(site.phone ? { telephone: site.phone } : {}),
+    ...(site.address
+      ? { address: { '@type': 'PostalAddress', streetAddress: site.address } }
+      : {}),
+    ...(sameAs.length ? { sameAs } : {}),
     slogan: 'Pendidikan Berkualitas untuk Masa Depan Cerah',
     hasOfferCatalog: {
       '@type': 'OfferCatalog',
@@ -41,7 +49,7 @@ export function EducationalOrganizationJsonLd() {
             '@type': 'Course',
             name: 'Toddler Class',
             description: 'Program bermain terpandu untuk anak usia 1-3 tahun yang menstimulasi motorik, sensorik, dan bahasa awal.',
-            provider: { '@type': 'EducationalOrganization', name: SITE.fullName },
+            provider: { '@type': 'EducationalOrganization', name: site.fullName },
           },
         },
         {
@@ -50,7 +58,7 @@ export function EducationalOrganizationJsonLd() {
             '@type': 'Course',
             name: 'Playgroup',
             description: 'Program persiapan sekolah untuk anak usia 2-4 tahun dengan fokus pada kemandirian, sosialisasi, dan kognitif dasar.',
-            provider: { '@type': 'EducationalOrganization', name: SITE.fullName },
+            provider: { '@type': 'EducationalOrganization', name: site.fullName },
           },
         },
         {
@@ -59,7 +67,7 @@ export function EducationalOrganizationJsonLd() {
             '@type': 'Course',
             name: 'TK A (Kelompok A)',
             description: 'Program Pendidikan Anak Usia Dini tingkat pertama untuk anak usia 4-5 tahun dengan pembelajaran tematik dan bermain bermakna.',
-            provider: { '@type': 'EducationalOrganization', name: SITE.fullName },
+            provider: { '@type': 'EducationalOrganization', name: site.fullName },
           },
         },
         {
@@ -68,7 +76,7 @@ export function EducationalOrganizationJsonLd() {
             '@type': 'Course',
             name: 'TK B (Kelompok B)',
             description: 'Program persiapan sekolah dasar untuk anak usia 5-6 tahun dengan fokus kesiapan akademik & sosial-emosional.',
-            provider: { '@type': 'EducationalOrganization', name: SITE.fullName },
+            provider: { '@type': 'EducationalOrganization', name: site.fullName },
           },
         },
       ],

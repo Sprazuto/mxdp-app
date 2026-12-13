@@ -4,6 +4,7 @@ import { createSupabaseServerClient, isSupabaseConfigured } from '@/lib/supabase
 import { checkRateLimitDistributed, getClientIp } from '@/lib/rate-limit'
 import { Resend } from 'resend'
 import { SITE } from '@/lib/site'
+import { getSite } from '@/lib/site-server'
 
 // No guessed defaults: ADMIN_EMAIL is the recipient for applicant PII and
 // FROM_EMAIL must be a Resend-verified sender — emailing a placeholder
@@ -160,6 +161,7 @@ export async function POST(request: NextRequest) {
       if (!ADMIN_EMAIL) {
         console.warn('[ppdb] ADMIN_EMAIL not set; admin notification skipped')
       }
+      const site = await getSite()
       try {
         const results = await Promise.all([
           ADMIN_EMAIL ? resend.emails.send({
@@ -269,7 +271,7 @@ export async function POST(request: NextRequest) {
                     <p style="font-size: 14px; color: #6b7280; margin-top: 24px;">Tim kami akan memverifikasi data pendaftaran dan menghubungi Anda via WhatsApp (<a href="https://wa.me/${data.parentPhone.replace(/\D/g, '')}" style="color: #0d9488;">${data.parentPhone}</a>) dalam 1x24 jam untuk langkah selanjutnya.</p>
                     <p style="font-size: 14px; color: #6b7280;">Simpan nomor registrasi <strong>${registrationNumber}</strong> untuk keperluan komunikasi selanjutnya.</p>
                     <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
-                    <p style="font-size: 12px; color: #9ca3af; margin: 0; text-align: center;">${SITE.fullName}</p>
+                    <p style="font-size: 12px; color: #9ca3af; margin: 0; text-align: center;">${site.fullName}</p>
                   </div>
                 </body>
               </html>

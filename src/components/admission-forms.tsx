@@ -12,7 +12,8 @@ import {
 } from 'lucide-react'
 import { contactFormSchema } from '@/lib/validations/contact'
 import { ppdbRegistrationSchema } from '@/lib/validations/ppdb'
-import { SITE, whatsappHref } from '@/lib/site'
+import { whatsappHref } from '@/lib/site'
+import type { SiteInfo } from '@/lib/site'
 import { DatePicker, FormSelect, todayIso } from '@/components/form-controls'
 import type { Program } from '@/types'
 
@@ -116,8 +117,8 @@ function DemoPanel({ onReset }: { onReset: () => void }) {
   )
 }
 
-function ErrorPanel({ message, onRetry }: { message: string; onRetry: () => void }) {
-  const wa = whatsappHref(`Halo ${SITE.name}, saya ingin bertanya tentang pendaftaran.`)
+function ErrorPanel({ message, onRetry, site }: { message: string; onRetry: () => void; site: SiteInfo }) {
+  const wa = whatsappHref(site, `Halo ${site.name}, saya ingin bertanya tentang pendaftaran.`)
   return (
     <div className="form-state form-state--err" role="alert">
       <span className="form-state__icon">
@@ -156,7 +157,7 @@ const visitInitial = {
 }
 type VisitValues = typeof visitInitial
 
-function VisitForm() {
+function VisitForm({ site }: { site: SiteInfo }) {
   const uid = useId()
   const [values, setValues] = useState<VisitValues>(visitInitial)
   const [errors, setErrors] = useState<FieldErrors>({})
@@ -175,7 +176,7 @@ function VisitForm() {
       return
     }
     setErrors({})
-    if (SITE.demoForms) {
+    if (site.demoForms) {
       setStatus('demo')
       return
     }
@@ -220,7 +221,7 @@ function VisitForm() {
     return <DemoPanel onReset={() => setStatus('idle')} />
   }
   if (status === 'error') {
-    return <ErrorPanel message={serverMsg} onRetry={() => setStatus('idle')} />
+    return <ErrorPanel message={serverMsg} onRetry={() => setStatus('idle')} site={site} />
   }
 
   const fid = (k: string) => `visit-${k}-${uid}`
@@ -350,7 +351,7 @@ const ppdbInitial = {
 }
 type PpdbValues = typeof ppdbInitial
 
-function PpdbForm({ programs }: { programs: Program[] }) {
+function PpdbForm({ programs, site }: { programs: Program[]; site: SiteInfo }) {
   const uid = useId()
   const [values, setValues] = useState<PpdbValues>(ppdbInitial)
   const [errors, setErrors] = useState<FieldErrors>({})
@@ -379,7 +380,7 @@ function PpdbForm({ programs }: { programs: Program[] }) {
       return
     }
     setErrors({})
-    if (SITE.demoForms) {
+    if (site.demoForms) {
       setStatus('demo')
       return
     }
@@ -428,7 +429,7 @@ function PpdbForm({ programs }: { programs: Program[] }) {
     return <DemoPanel onReset={() => setStatus('idle')} />
   }
   if (status === 'error') {
-    return <ErrorPanel message={serverMsg} onRetry={() => setStatus('idle')} />
+    return <ErrorPanel message={serverMsg} onRetry={() => setStatus('idle')} site={site} />
   }
 
   const fid = (k: string) => `ppdb-${k}-${uid}`
@@ -584,7 +585,7 @@ function PpdbForm({ programs }: { programs: Program[] }) {
 }
 
 /* ================================================================ SHELL == */
-export function AdmissionForms({ programs }: { programs: Program[] }) {
+export function AdmissionForms({ programs, site }: { programs: Program[]; site: SiteInfo }) {
   const [tab, setTab] = useState<'visit' | 'ppdb'>('visit')
   const uid = useId()
 
@@ -614,7 +615,7 @@ export function AdmissionForms({ programs }: { programs: Program[] }) {
         </button>
       </div>
       <div role="tabpanel" id={`${uid}-panel`} aria-labelledby={tab === 'visit' ? `${uid}-tab-visit` : `${uid}-tab-ppdb`}>
-        {tab === 'visit' ? <VisitForm /> : <PpdbForm programs={programs} />}
+        {tab === 'visit' ? <VisitForm site={site} /> : <PpdbForm programs={programs} site={site} />}
       </div>
     </div>
   )

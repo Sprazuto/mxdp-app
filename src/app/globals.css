@@ -598,6 +598,9 @@ video[data-sc-scrub].sc-has-clip { opacity: 1; }
 .site-footer a:hover { opacity: 1; text-decoration: underline; }
 .site-footer p { margin: 0; color: color-mix(in oklab, var(--mx-night-ink) 72%, transparent); font-size: var(--sc-t-sm); max-width: 40ch; }
 .site-footer__brand { display: flex; flex-direction: column; gap: var(--sc-4); }
+.site-footer .site-footer__social { flex-direction: row; flex-wrap: wrap; gap: var(--sc-3); }
+.site-footer__social a { display: inline-flex; align-items: center; gap: 0.35em; font-size: var(--sc-t-sm); }
+.site-footer__social svg { width: 0.9em; height: 0.9em; }
 .site-footer__legal {
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sc-3);
   padding-top: var(--sc-5);

@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Menu, X, CalendarDays } from 'lucide-react'
-import { NAV_LINKS, SITE } from '@/lib/site'
+import { NAV_LINKS } from '@/lib/site'
+import type { SiteInfo } from '@/lib/site'
 
 const FOCUSABLE = 'a[href], button:not([disabled])'
 
-export function MobileNav() {
+export function MobileNav({ site }: { site: SiteInfo }) {
   const [open, setOpen] = useState(false)
   const panelRef = useRef<HTMLDivElement>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
@@ -72,7 +73,7 @@ export function MobileNav() {
         <div className="mnav__top">
           <span className="wordmark">
             <span className="wordmark__text">
-              <span className="wordmark__name">{SITE.name}</span>
+              <span className="wordmark__name">{site.name}</span>
               <span className="wordmark__sub">Kelompok Bermain & TK</span>
             </span>
           </span>
@@ -93,11 +94,11 @@ export function MobileNav() {
             <CalendarDays aria-hidden="true" />
             Jadwalkan Kunjungan
           </a>
-          {SITE.hours || SITE.email ? (
+          {site.hours || site.email ? (
             <p className="mnav__meta">
-              {SITE.hours}
-              {SITE.hours && SITE.email ? <br /> : null}
-              {SITE.email}
+              {site.hours}
+              {site.hours && site.email ? <br /> : null}
+              {site.email}
             </p>
           ) : null}
         </div>
