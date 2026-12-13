@@ -1,3 +1,4 @@
+import type { HomeIconKey } from '@/content/icons'
 import type { SanityImage } from '@/lib/sanity/client'
 
 export interface SiteSettings {
@@ -87,6 +88,220 @@ export interface SEOProps {
   ogImage?: SanityImage
   noIndex?: boolean
   noFollow?: boolean
+}
+/* ----------------------------------- Home page ------------------------ */
+/* `HomePage` mirrors the Sanity `homePage` singleton: every field optional so
+   partial documents merge cleanly over HOME_PAGE_DEFAULTS. `HomePageContent`
+   is the resolved shape the public page renders — all strings present, icon
+   keys already validated. `{site}` inside copy is replaced with the site name
+   and `*teks*` renders as <em>. */
+export interface HomePageHero {
+  badge?: string | null
+  title?: string | null
+  lede?: string | null
+  primaryCta?: string | null
+  secondaryCta?: string | null
+  cue?: string | null
+  scrollHint?: string | null
+}
+
+export interface HomePagePillarItem {
+  icon?: string | null
+  title?: string | null
+  description?: string | null
+  footnote?: string | null
+}
+
+export interface HomePagePhilosophy {
+  label?: string | null
+  title?: string | null
+  body?: string | null
+  quote?: string | null
+  quoteAttribution?: string | null
+  pillars?: HomePagePillarItem[] | null
+}
+
+export interface HomePagePrograms {
+  label?: string | null
+  title?: string | null
+  body?: string | null
+  scrollHint?: string | null
+  cardCta?: string | null
+  ctaTitle?: string | null
+  ctaBody?: string | null
+  ctaButton?: string | null
+}
+
+export interface HomePageEnvironmentItem {
+  icon?: string | null
+  name?: string | null
+  description?: string | null
+}
+
+export interface HomePageEnvironment {
+  label?: string | null
+  title?: string | null
+  body?: string | null
+  note?: string | null
+  items?: HomePageEnvironmentItem[] | null
+}
+
+export interface HomePageEducators {
+  label?: string | null
+  title?: string | null
+  body?: string | null
+}
+
+export interface HomePageSafetyItem {
+  icon?: string | null
+  title?: string | null
+  description?: string | null
+}
+
+export interface HomePageSafety {
+  label?: string | null
+  title?: string | null
+  lede?: string | null
+  items?: HomePageSafetyItem[] | null
+}
+
+export interface HomePageStep {
+  title?: string | null
+  description?: string | null
+}
+
+export interface HomePageAdmission {
+  label?: string | null
+  title?: string | null
+  body?: string | null
+  steps?: HomePageStep[] | null
+  whatsappStep?: HomePageStep | null
+  hoursLabel?: string | null
+  phoneLabel?: string | null
+  emailLabel?: string | null
+  addressLabel?: string | null
+  whatsappLabel?: string | null
+  emptyNote?: string | null
+}
+
+export interface HomePageClosing {
+  title?: string | null
+  lede?: string | null
+  primaryCta?: string | null
+  whatsappCta?: string | null
+}
+
+export interface HomePageWhatsapp {
+  visitMessage?: string | null
+  contactMessage?: string | null
+}
+
+export interface HomePage {
+  _id: string
+  hero?: HomePageHero | null
+  philosophy?: HomePagePhilosophy | null
+  programs?: HomePagePrograms | null
+  environment?: HomePageEnvironment | null
+  educators?: HomePageEducators | null
+  safety?: HomePageSafety | null
+  admission?: HomePageAdmission | null
+  closing?: HomePageClosing | null
+  whatsapp?: HomePageWhatsapp | null
+}
+
+export interface HomePillar {
+  icon: HomeIconKey
+  title: string
+  description: string
+  footnote: string
+}
+
+export interface HomeEnvironmentItem {
+  icon: HomeIconKey
+  name: string
+  description: string
+}
+
+export interface HomeSafetyItem {
+  icon: HomeIconKey
+  title: string
+  description: string
+}
+
+export interface HomeStep {
+  title: string
+  description: string
+}
+
+export interface HomePageContent {
+  hero: {
+    badge: string
+    title: string
+    lede: string
+    primaryCta: string
+    secondaryCta: string
+    cue: string
+    scrollHint: string
+  }
+  philosophy: {
+    label: string
+    title: string
+    body: string
+    quote: string
+    quoteAttribution: string
+    pillars: HomePillar[]
+  }
+  programs: {
+    label: string
+    title: string
+    body: string
+    scrollHint: string
+    cardCta: string
+    ctaTitle: string
+    ctaBody: string
+    ctaButton: string
+  }
+  environment: {
+    label: string
+    title: string
+    body: string
+    note: string
+    items: HomeEnvironmentItem[]
+  }
+  educators: {
+    label: string
+    title: string
+    body: string
+  }
+  safety: {
+    label: string
+    title: string
+    lede: string
+    items: HomeSafetyItem[]
+  }
+  admission: {
+    label: string
+    title: string
+    body: string
+    steps: HomeStep[]
+    whatsappStep: HomeStep
+    hoursLabel: string
+    phoneLabel: string
+    emailLabel: string
+    addressLabel: string
+    whatsappLabel: string
+    emptyNote: string
+  }
+  closing: {
+    title: string
+    lede: string
+    primaryCta: string
+    whatsappCta: string
+  }
+  whatsapp: {
+    visitMessage: string
+    contactMessage: string
+  }
 }
 /* --------------------------------- ScrollCraft engine ---------------- */
 export interface ScrollCraftApi {
