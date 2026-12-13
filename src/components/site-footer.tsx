@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { ArrowUpRight } from 'lucide-react'
 import { NAV_LINKS, whatsappHref } from '@/lib/site'
 import type { SiteInfo, SiteSocial } from '@/lib/site'
@@ -63,6 +64,9 @@ export function SiteFooter({ site }: { site: SiteInfo }) {
               ))}
               <li>
                 <a href="#kunjung">Jadwalkan Kunjungan</a>
+              </li>
+              <li>
+                <Link href="/pendaftaran/status">Cek Status Pendaftaran</Link>
               </li>
             </ul>
           </div>

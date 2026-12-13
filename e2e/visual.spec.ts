@@ -23,15 +23,19 @@ for (const viewport of widths) {
       // ScrollCraft's reveal observer ignores the bottom 12% of the viewport
       // (rootMargin '0px 0px -12%'), so center the card — a minimal
       // scrollIntoView can leave it inside that dead zone.
-      await card.evaluate((el) => el.scrollIntoView({ block: 'center' }))
       await page.evaluate(() => document.fonts.ready)
       // Wait until the reveal-on-scroll wrapper is fully settled: on desktop
       // the engine adds .sc-in via IntersectionObserver; below 860px it never
       // mounts and the degrade stylesheet renders [data-sc-in] visible.
+      // The engine loads lazily and its pinned tracks can shift layout after
+      // the first scroll, so re-center on every poll until the reveal lands.
       await page.waitForFunction(() => {
-        const el = document.querySelector('.form-card')?.closest('[data-sc-in]')
+        const card = document.querySelector('.form-card')
+        card?.scrollIntoView({ block: 'center' })
+        const el = card?.closest('[data-sc-in]')
         return el ? getComputedStyle(el).opacity === '1' : false
-      })
+      }, undefined, { polling: 250 })
+      await card.evaluate((el) => el.scrollIntoView({ block: 'center' }))
       await expect(card).toHaveScreenshot(`form-card-${viewport.width}.png`)
     })
   })

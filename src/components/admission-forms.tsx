@@ -2,8 +2,10 @@
 
 import { useId, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
+import Link from 'next/link'
 import {
   AlertCircle,
+  ArrowRight,
   CalendarDays,
   CheckCircle2,
   Info,
@@ -95,6 +97,12 @@ function SuccessPanel({
       <h3>{title}</h3>
       {regNo ? <span className="reg-no">{regNo}</span> : null}
       <p>{body}</p>
+      {regNo ? (
+        <Link href="/pendaftaran/status" className="mx-link">
+          Cek status pendaftaran &amp; unggah dokumen
+          <ArrowRight aria-hidden="true" />
+        </Link>
+      ) : null}
       <button type="button" className="mx-btn mx-btn--ghost" onClick={onReset}>
         Kirim formulir lain
       </button>
@@ -102,7 +110,7 @@ function SuccessPanel({
   )
 }
 
-function DemoPanel({ onReset }: { onReset: () => void }) {
+export function DemoPanel({ onReset }: { onReset: () => void }) {
   return (
     <div className="form-state form-state--ok" role="status" tabIndex={-1}>
       <span className="form-state__icon">
