@@ -13,7 +13,9 @@ export async function getSiteSettings() {
     favicon,
     contactEmail,
     contactPhone,
+    whatsappNumber,
     address,
+    operatingHours,
     socialMedia,
     seo
   }`, {}, cacheOptions)

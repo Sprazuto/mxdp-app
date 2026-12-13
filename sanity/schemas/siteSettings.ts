@@ -48,10 +48,24 @@ export const siteSettings = defineType({
       type: 'string',
     }),
     defineField({
+      name: 'whatsappNumber',
+      title: 'WhatsApp Number',
+      description: 'Format internasional tanpa tanda + atau spasi, contoh: 6281234567890',
+      type: 'string',
+      validation: (rule) =>
+        rule.regex(/^[1-9]\d{7,14}$/, { name: 'nomor internasional' }),
+    }),
+    defineField({
       name: 'address',
       title: 'Address',
       type: 'text',
       rows: 3,
+    }),
+    defineField({
+      name: 'operatingHours',
+      title: 'Operating Hours',
+      description: 'Contoh: Senin–Jumat, 07.30–15.00',
+      type: 'string',
     }),
     defineField({
       name: 'socialMedia',
