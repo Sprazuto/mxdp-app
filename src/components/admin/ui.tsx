@@ -1,0 +1,85 @@
+import Link from 'next/link'
+import { ArrowLeft, ChevronLeft, ChevronRight, MessageCircle } from 'lucide-react'
+import { queryString } from '@/lib/admin/format'
+import { waHref } from '@/lib/admin/access'
+
+const CHIP_BY_STATUS: Record<string, string> = {
+  NEW: 'mx-chip--pink',
+  CONTACTED: 'mx-chip--sky',
+  SCHEDULED: 'mx-chip--peach',
+  VISITED: 'mx-chip--mint',
+  CLOSED: 'mx-chip--lav',
+  PENDING: 'mx-chip--peach',
+  VERIFIED: 'mx-chip--sky',
+  ACCEPTED: 'mx-chip--mint',
+  REJECTED: 'mx-chip--pink',
+}
+
+export function StatusChip({ status, label }: { status: string; label: string }) {
+  return (
+    <span className={`mx-chip ${CHIP_BY_STATUS[status] ?? ''}`} data-status={status}>
+      {label}
+    </span>
+  )
+}
+
+export function WaLink({ phone }: { phone: string }) {
+  return (
+    <a className="adm-wa" href={waHref(phone)} target="_blank" rel="noopener noreferrer">
+      <MessageCircle aria-hidden="true" />
+      <span>WhatsApp</span>
+    </a>
+  )
+}
+
+export function AdminPagination({
+  basePath,
+  page,
+  pageCount,
+  total,
+  status,
+  q,
+}: {
+  basePath: string
+  page: number
+  pageCount: number
+  total: number
+  status: string
+  q: string
+}) {
+  if (pageCount <= 1 && total === 0) return null
+  const href = (p: number) => `${basePath}${queryString({ status, q, page: p })}`
+  return (
+    <nav className="adm-pager" aria-label="Navigasi halaman">
+      {page > 1 ? (
+        <Link className="mx-btn mx-btn--ghost" href={href(page - 1)}>
+          <ChevronLeft aria-hidden="true" /> Sebelumnya
+        </Link>
+      ) : (
+        <span className="mx-btn mx-btn--ghost" aria-disabled="true">
+          <ChevronLeft aria-hidden="true" /> Sebelumnya
+        </span>
+      )}
+      <p className="adm-pager__info">
+        Halaman {page} dari {pageCount} · {total} data
+      </p>
+      {page < pageCount ? (
+        <Link className="mx-btn mx-btn--ghost" href={href(page + 1)}>
+          Berikutnya <ChevronRight aria-hidden="true" />
+        </Link>
+      ) : (
+        <span className="mx-btn mx-btn--ghost" aria-disabled="true">
+          Berikutnya <ChevronRight aria-hidden="true" />
+        </span>
+      )}
+    </nav>
+  )
+}
+
+export function BackLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link className="mx-link adm-back" href={href}>
+      <ArrowLeft aria-hidden="true" /> {children}
+    </Link>
+  )
+}
