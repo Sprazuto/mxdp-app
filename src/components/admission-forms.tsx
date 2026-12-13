@@ -13,6 +13,7 @@ import {
 import { contactFormSchema } from '@/lib/validations/contact'
 import { ppdbRegistrationSchema } from '@/lib/validations/ppdb'
 import { SITE, whatsappHref } from '@/lib/site'
+import { DatePicker, FormSelect, todayIso } from '@/components/form-controls'
 import type { Program } from '@/types'
 
 type Status = 'idle' | 'submitting' | 'success' | 'error' | 'demo'
@@ -141,6 +142,8 @@ function ErrorPanel({ message, onRetry }: { message: string; onRetry: () => void
 }
 
 /* ================================================================ VISIT == */
+const AGE_OPTIONS = [1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: `${n} tahun` }))
+
 const visitInitial = {
   parentName: '',
   childName: '',
@@ -162,8 +165,7 @@ function VisitForm() {
 
   const set = (k: keyof VisitValues) => (e: { target: { value: string } }) =>
     setValues((v) => ({ ...v, [k]: e.target.value }))
-
-  const today = new Date().toISOString().slice(0, 10)
+  const setVal = (k: keyof VisitValues) => (value: string) => setValues((v) => ({ ...v, [k]: value }))
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -257,27 +259,28 @@ function VisitForm() {
             placeholder="Nama panggilan si kecil"
           />
         </Field>
-        <Field id={fid('childAge')} label="Usia Anak (tahun)" error={errors.childAge}>
-          <input
-            {...inputProps(fid('childAge'), errors.childAge)}
-            type="number"
-            min={1}
-            max={18}
-            inputMode="numeric"
+        <Field id={fid('childAge')} label="Usia Anak" error={errors.childAge}>
+          <FormSelect
+            id={fid('childAge')}
+            invalid={Boolean(errors.childAge)}
+            describedBy={errors.childAge ? `${fid('childAge')}-err` : undefined}
             value={values.childAge}
-            onChange={set('childAge')}
-            placeholder="cth. 4"
+            onChange={setVal('childAge')}
+            options={AGE_OPTIONS}
+            placeholder="Pilih usia"
           />
         </Field>
       </div>
       <div className="field-row">
         <Field id={fid('preferredDate')} label="Tanggal Kunjungan" error={errors.preferredDate}>
-          <input
-            {...inputProps(fid('preferredDate'), errors.preferredDate)}
-            type="date"
-            min={today}
+          <DatePicker
+            id={fid('preferredDate')}
+            invalid={Boolean(errors.preferredDate)}
+            describedBy={errors.preferredDate ? `${fid('preferredDate')}-err` : undefined}
             value={values.preferredDate}
-            onChange={set('preferredDate')}
+            onChange={setVal('preferredDate')}
+            placeholder="Pilih tanggal"
+            min={todayIso()}
           />
         </Field>
         <Field id={fid('email')} label="Email" optional error={errors.email}>
@@ -357,6 +360,9 @@ function PpdbForm({ programs }: { programs: Program[] }) {
 
   const set = (k: keyof PpdbValues) => (e: { target: { value: string } }) =>
     setValues((v) => ({ ...v, [k]: e.target.value }))
+  const setVal = (k: keyof PpdbValues) => (value: string) => setValues((v) => ({ ...v, [k]: value }))
+  const today = todayIso()
+  const thisYear = Number(today.slice(0, 4))
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -483,27 +489,28 @@ function PpdbForm({ programs }: { programs: Program[] }) {
       </div>
       <div className="field-row">
         <Field id={fid('childDob')} label="Tanggal Lahir Anak" error={errors.childDob}>
-          <input
-            {...inputProps(fid('childDob'), errors.childDob)}
-            type="date"
-            max={new Date().toISOString().slice(0, 10)}
+          <DatePicker
+            id={fid('childDob')}
+            invalid={Boolean(errors.childDob)}
+            describedBy={errors.childDob ? `${fid('childDob')}-err` : undefined}
             value={values.childDob}
-            onChange={set('childDob')}
+            onChange={setVal('childDob')}
+            placeholder="Pilih tanggal lahir"
+            min={`${thisYear - 10}-01-01`}
+            max={today}
+            initialView={`${thisYear - 4}${today.slice(4)}`}
           />
         </Field>
         <Field id={fid('programApplied')} label="Program yang Dituju" error={errors.programApplied}>
-          <select
-            {...inputProps(fid('programApplied'), errors.programApplied)}
+          <FormSelect
+            id={fid('programApplied')}
+            invalid={Boolean(errors.programApplied)}
+            describedBy={errors.programApplied ? `${fid('programApplied')}-err` : undefined}
             value={values.programApplied}
-            onChange={set('programApplied')}
-          >
-            <option value="">— Pilih program —</option>
-            {programs.map((p) => (
-              <option key={p._id} value={p.title}>
-                {p.title} ({p.ageGroup})
-              </option>
-            ))}
-          </select>
+            onChange={setVal('programApplied')}
+            options={programs.map((p) => ({ value: p.title, label: `${p.title} (${p.ageGroup})` }))}
+            placeholder="Pilih program"
+          />
         </Field>
       </div>
       <div className="field">
