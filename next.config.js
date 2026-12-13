@@ -57,6 +57,10 @@ const nextConfig = {
         headers: securityHeaders,
       },
       {
+        source: '/admin/:path*',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+      },
+      {
         /* scrollcraft assets are unversioned (no content hash), so immutable
            long-cache is unsafe; 1h browser cache + 1d SWR replaces the public/
            default of max-age=0 must-revalidate. */
