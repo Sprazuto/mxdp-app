@@ -539,3 +539,32 @@
 - ✅ Rich floating ornaments on every section (stars, clouds, bubbles, doodles)
 - ✅ Playful typography with font-black and gradient highlights
 - ✅ All 6 free-tier services integrated and build-verified
+## 2026-12-13: Document E2E Verification — Isolated Tests (PR #15 follow-up)
+
+### Completed Tasks
+- ✅ Closed the document-feature E2E verification gap with isolated `node --test` suites on branch `Sprazuto/mxdp-p2-doc-verify`. No production code changed.
+- ✅ New test infrastructure (`src/testing/`):
+  - `node-resolve-hooks.mjs` + `register-hooks.mjs` — `module.register()` ESM hooks mapping `@/` → `src/`, `next/server` → `next/server.js` and extensionless specifiers, so tests import real route handlers in-process.
+  - `fake-supabase.mjs` — localhost HTTP server emulating PostgREST (`/rest/v1/*`), Storage (`/storage/v1/object*`, signed URLs) and the `check_rate_limit` RPC, recording every request for assertions.
+- ✅ Mock boundary is explicit: the ONLY fake is the Supabase HTTP service; route handlers, `createServiceRoleClient`, supabase-js and MIME sniffing run shipped code with real bytes on the wire. Live Supabase (`xfuhblvopseswfownnmf`) is never contacted.
+
+### Coverage added
+- ✅ `src/app/api/ppdb/documents/route.test.mjs` — credential lookup query shape, real byte upload (key convention, content-type, `x-upsert`), metadata insert, MIME-bytes spoofing, 4 MiB cap (pre-lookup), 6-doc cap, insert-failure storage cleanup, rate-limit 429, filename sanitization, missing-env 503.
+- ✅ `src/app/api/ppdb/documents/route.demo.test.mjs` — demo mode 503 with zero requests reaching the Supabase boundary.
+- ✅ `src/app/api/ppdb/status/route.test.mjs` — status view shape, docs oldest-first, indistinguishable 404s, doc-list failure degrades to `[]`.
+- ✅ `src/lib/supabase/registration-lookup.test.mjs` — format gate before DB, null-equality of all mismatch modes, phone normalization; real-client integration vs fake server.
+- ✅ `src/lib/admin/documents.test.mjs` — listing order/filters, missing-table→`[]`, 60 s signed URL as download, delete ordering; integration: sign → fetch → byte-identical download.
+- ✅ `src/lib/admin/actions.test.mjs` — document server actions fail closed outside a request context, zero Supabase calls.
+- ✅ `e2e/admin.spec.ts` — signed-out `/admin/registrations[/id]` redirects to login, never renders `adm-docs`/`Unduh`.
+
+### Verification
+- ✅ `npm test` — 129/129 pass (92 pre-existing + 37 new)
+- ✅ `npx playwright test` — 20/20 pass
+- ✅ `npx tsc --noEmit` — clean
+- ✅ `npm run lint` — 0 errors (warnings pre-existing in vendored/minified files only)
+- ✅ `npm run build` — all routes compile
+
+### Known remaining gaps
+- ⏳ Real-Supabase integration (RLS, bucket policies, `check_rate_limit` RPC, actual storage) still unverified — needs authorization for a disposable test project or explicit owner sign-off plus seeded test data; would require live writes.
+- ⏳ Document count cap (6) is enforced only in the route — a concurrent-upload race could exceed it (TOCTOU); low risk behind the 10-req/10-min/IP limiter, but a DB-side guard is a possible hardening.
+- ⏳ Positive admin session flow (login → list → download) can't run without a real Auth session — needs a test Supabase project or seeded admin user.

@@ -1,0 +1,232 @@
+// In-process fake Supabase for `node --test` — a real HTTP server speaking
+// just enough PostgREST (/rest/v1/*), Storage (/storage/v1/object*) and RPC
+// (/rest/v1/rpc/*) for the real @supabase/supabase-js client to exercise the
+// actual production code paths: real requests, real bytes on the wire.
+//
+// This is the ONLY mocked layer — everything above it (route handler,
+// service client, supabase-js request building, MIME sniffing) is the real
+// shipped code. No live Supabase project is ever contacted.
+import http from 'node:http'
+
+function parseEqFilters(searchParams) {
+  const filters = []
+  for (const [key, value] of searchParams) {
+    if (key === 'select' || key === 'order' || key === 'limit' || key === 'offset') continue
+    if (value.startsWith('eq.')) filters.push([key, decodeURIComponent(value.slice(3))])
+  }
+  return filters
+}
+
+function applyOrder(rows, orderParam) {
+  if (!orderParam) return rows
+  const [col, dir] = orderParam.split('.')
+  return [...rows].sort((a, b) => {
+    const av = a[col] ?? ''
+    const bv = b[col] ?? ''
+    const cmp = av < bv ? -1 : av > bv ? 1 : 0
+    return dir === 'desc' ? -cmp : cmp
+  })
+}
+
+/**
+ * Starts the fake on an ephemeral localhost port.
+ * @returns {{
+ *   url: string,
+ *   requests: Array<{method: string, path: string, headers: object, body: Buffer}>,
+ *   tables: {registrations: object[], registration_documents: object[]},
+ *   objects: Map<string, {bytes: Buffer, contentType: string|null}>,
+ *   overrides: Array<(req: {method: string, path: string, searchParams: URLSearchParams, headers: object, body: Buffer}) => ({status: number, body?: any, headers?: object} | void)>,
+ *   close: () => Promise<void>
+ * }}
+ */
+export async function startFakeSupabase() {
+  const fake = {
+    url: '',
+    requests: [],
+    tables: { registrations: [], registration_documents: [] },
+    objects: new Map(),
+    // Test hooks: first override returning a response wins, before defaults.
+    overrides: [],
+    async close() {
+      for (const socket of sockets) socket.destroy()
+      await new Promise((resolve) => server.close(resolve))
+    },
+  }
+
+  function respond(res, status, body, headers = {}) {
+    const payload =
+      body === undefined ? null : typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)
+    res.writeHead(status, {
+      'content-type': typeof body === 'object' && !Buffer.isBuffer(body) ? 'application/json' : 'application/octet-stream',
+      ...headers,
+    })
+    res.end(payload)
+  }
+
+  function filteredRows(table, searchParams) {
+    const filters = parseEqFilters(searchParams)
+    let rows = fake.tables[table].filter((row) => filters.every(([col, val]) => String(row[col]) === val))
+    rows = applyOrder(rows, searchParams.get('order'))
+    const limit = Number.parseInt(searchParams.get('limit') ?? '', 10)
+    if (Number.isFinite(limit)) rows = rows.slice(0, limit)
+    return rows
+  }
+
+  function handleRest(req, res, path, searchParams, body) {
+    if (req.method === 'POST' && path === '/rest/v1/rpc/check_rate_limit') {
+      // Mirrors public.check_rate_limit (migration 03): atomic fixed-window allow.
+      respond(res, 200, { allowed: true, retry_after_seconds: 0, remaining: 9, request_count: 1 })
+      return
+    }
+    const table = path.slice('/rest/v1/'.length)
+    if (!(table in fake.tables)) {
+      respond(res, 404, {
+        code: 'PGRST205',
+        message: `Could not find the table 'public.${table}' in the schema cache`,
+      })
+      return
+    }
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      const rows = filteredRows(table, searchParams)
+      const wantsObject = (req.headers.accept ?? '').includes('application/vnd.pgrst.object+json')
+      if (req.method === 'HEAD') {
+        res.writeHead(200, { 'content-range': rows.length ? `0-${rows.length - 1}/${rows.length}` : '*/0' })
+        res.end()
+        return
+      }
+      if (wantsObject) {
+        if (rows.length !== 1) {
+          respond(res, 406, {
+            code: 'PGRST116',
+            details: `Results contain ${rows.length} rows, application/vnd.pgrst.object+json requires 1 row`,
+            message: 'JSON object requested, multiple (or no) rows returned',
+          })
+          return
+        }
+        respond(res, 200, rows[0])
+        return
+      }
+      respond(res, 200, rows, { 'content-range': `0-${Math.max(0, rows.length - 1)}/${rows.length}` })
+      return
+    }
+    if (req.method === 'POST') {
+      const payload = JSON.parse(body.toString('utf8') || '[]')
+      const rows = Array.isArray(payload) ? payload : [payload]
+      for (const row of rows) row.created_at ??= new Date().toISOString()
+      fake.tables[table].push(...rows)
+      if ((req.headers.prefer ?? '').includes('return=minimal')) {
+        respond(res, 201)
+        return
+      }
+      const wantsObject = (req.headers.accept ?? '').includes('application/vnd.pgrst.object+json')
+      respond(res, 201, wantsObject ? rows[0] : rows)
+      return
+    }
+    if (req.method === 'DELETE') {
+      const filters = parseEqFilters(searchParams)
+      const kept = fake.tables[table].filter((row) => !filters.every(([col, val]) => String(row[col]) === val))
+      const removed = fake.tables[table].length - kept.length
+      fake.tables[table] = kept
+      respond(res, 200, Array.from({ length: removed }, () => ({})))
+      return
+    }
+    respond(res, 405, { message: `unsupported ${req.method}` })
+  }
+
+  function handleStorage(req, res, path, searchParams, body) {
+    const match = (pattern) => path.match(pattern)
+    let m
+    // POST /object/sign/<bucket>/<key...> — mint a signed URL
+    if (req.method === 'POST' && (m = match(/^\/object\/sign\/([^/]+)\/(.+)$/))) {
+      const key = `${m[1]}/${decodeURIComponent(m[2])}`
+      if (!fake.objects.has(key)) {
+        respond(res, 400, { error: 'not_found', message: 'Object not found', statusCode: '404' })
+        return
+      }
+      const expiresIn = JSON.parse(body.toString('utf8') || '{}').expiresIn
+      const token = `sig-${Buffer.from(key).toString('base64url')}-${expiresIn ?? 'x'}`
+      respond(res, 200, { signedURL: `/object/sign/${key}?token=${token}` })
+      return
+    }
+    // GET /object/sign/<bucket>/<key...>?token=… — redeem a signed URL
+    if (req.method === 'GET' && (m = match(/^\/object\/sign\/([^/]+)\/(.+)$/))) {
+      const key = `${m[1]}/${decodeURIComponent(m[2])}`
+      const token = searchParams.get('token')
+      const expected = `sig-${Buffer.from(key).toString('base64url')}-`
+      if (!token || !token.startsWith(expected)) {
+        respond(res, 400, { error: 'invalid_token', message: 'Invalid or expired token', statusCode: '400' })
+        return
+      }
+      const obj = fake.objects.get(key)
+      if (!obj) {
+        respond(res, 404, { error: 'not_found', message: 'Object not found', statusCode: '404' })
+        return
+      }
+      const headers = { 'content-type': obj.contentType ?? 'application/octet-stream' }
+      if (searchParams.has('download')) {
+        headers['content-disposition'] = 'attachment'
+      }
+      respond(res, 200, obj.bytes, headers)
+      return
+    }
+    // POST /object/<bucket>/<key...> — raw bytes upload
+    if (req.method === 'POST' && (m = match(/^\/object\/([^/]+)\/(.+)$/))) {
+      const key = `${m[1]}/${decodeURIComponent(m[2])}`
+      fake.objects.set(key, { bytes: Buffer.from(body), contentType: req.headers['content-type'] ?? null })
+      respond(res, 200, { Id: key, Key: key })
+      return
+    }
+    // DELETE /object/<bucket> body {prefixes:[...]}
+    if (req.method === 'DELETE' && (m = match(/^\/object\/([^/]+)$/))) {
+      const bucket = m[1]
+      const prefixes = JSON.parse(body.toString('utf8') || '{}').prefixes ?? []
+      const deleted = []
+      for (const prefix of prefixes) {
+        if (fake.objects.delete(`${bucket}/${prefix}`)) deleted.push({ name: prefix })
+      }
+      respond(res, 200, deleted)
+      return
+    }
+    respond(res, 404, { error: 'not_found', message: `unhandled storage route ${req.method} ${path}` })
+  }
+
+  const sockets = new Set()
+  const server = http.createServer((req, res) => {
+    const chunks = []
+    req.on('data', (chunk) => chunks.push(chunk))
+    req.on('end', () => {
+      const body = Buffer.concat(chunks)
+      const url = new URL(req.url ?? '/', 'http://fake.supabase.local')
+      fake.requests.push({ method: req.method ?? '', path: url.pathname, searchParams: url.searchParams, headers: req.headers, body })
+      for (const override of fake.overrides) {
+        const out = override({ method: req.method ?? '', path: url.pathname, searchParams: url.searchParams, headers: req.headers, body })
+        if (out) {
+          respond(res, out.status, out.body, out.headers)
+          return
+        }
+      }
+      try {
+        if (url.pathname.startsWith('/rest/v1/')) return handleRest(req, res, url.pathname, url.searchParams, body)
+        if (url.pathname.startsWith('/storage/v1/')) {
+          return handleStorage(req, res, url.pathname.slice('/storage/v1'.length), url.searchParams, body)
+        }
+        respond(res, 404, { message: `unhandled ${req.method} ${url.pathname}` })
+      } catch (error) {
+        respond(res, 500, { message: `fake-supabase: ${error instanceof Error ? error.message : error}` })
+      }
+    })
+  })
+  server.on('connection', (socket) => {
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address()
+  fake.url = `http://127.0.0.1:${address.port}`
+  return fake
+}
+
+/** Count of requests the fake received matching a predicate. */
+export function requestCount(fake, predicate) {
+  return fake.requests.filter(predicate).length
+}
