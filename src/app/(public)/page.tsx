@@ -187,8 +187,8 @@ export default async function Home() {
   ])
   const programList: Program[] = programs.length ? programs : programsFallback
   const teacherList: Teacher[] = teachers.length ? teachers : teachersFallback
-  const visitWa = whatsappHref('Halo MXDP, saya ingin menjadwalkan kunjungan sekolah untuk anak saya.')
-  const contactWa = whatsappHref('Halo MXDP, saya ingin bertanya tentang program dan pendaftaran.')
+  const visitWa = whatsappHref(`Halo ${SITE.name}, saya ingin menjadwalkan kunjungan sekolah untuk anak saya.`)
+  const contactWa = whatsappHref(`Halo ${SITE.name}, saya ingin bertanya tentang program dan pendaftaran.`)
   const hasDirectContact = Boolean(SITE.hours || SITE.phone || SITE.email || SITE.address || visitWa)
 
   return (
@@ -235,7 +235,7 @@ export default async function Home() {
                 Hari-hari kecil yang tumbuh menjadi <em>besar.</em>
               </h1>
               <p className="sc-lede">
-                MXDP adalah taman bermain-belajar yang hangat untuk batita dan
+                {SITE.name} adalah taman bermain-belajar yang hangat untuk batita dan
                 anak TK — tempat rasa ingin tahu dijaga, tangan kecil sibuk
                 berkarya, dan setiap anak dipanggil namanya.
               </p>
@@ -282,7 +282,7 @@ export default async function Home() {
                 </h2>
               </div>
               <p className="sc-body" data-sc-in>
-                Di MXDP, belajar tidak duduk diam. Anak berhitung saat menyusun
+                Di {SITE.name}, belajar tidak duduk diam. Anak berhitung saat menyusun
                 balok, bercerita saat bermain peran, dan belajar sabar saat
                 menunggu giliran ayunan. Kurikulum kami memadukan Kurikulum
                 Merdeka dengan pendekatan <em>learning through play</em> — karena
@@ -331,7 +331,7 @@ export default async function Home() {
                 “Anak yang bermain dengan sungguh-sungguh sedang belajar paling
                 dalam.”
               </blockquote>
-              <cite>Cara kami melihat anak di MXDP</cite>
+              <cite>Cara kami melihat anak di {SITE.name}</cite>
             </figure>
           </div>
         </section>
@@ -429,7 +429,7 @@ export default async function Home() {
                 </h2>
               </div>
               <p className="sc-body" data-sc-in>
-                Setiap sudut MXDP dirancang untuk ukuran, ritme, dan rasa ingin
+                Setiap sudut {SITE.name} dirancang untuk ukuran, ritme, dan rasa ingin
                 tahu anak — terang, hangat, dan mudah diawasi guru.
               </p>
             </div>

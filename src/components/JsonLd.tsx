@@ -1,3 +1,5 @@
+import { SITE } from '@/lib/site'
+
 interface JsonLdProps {
   data: Record<string, unknown>
 }
@@ -23,11 +25,10 @@ export function EducationalOrganizationJsonLd() {
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'EducationalOrganization',
-    name: 'MXDP Edukasi',
-    alternateName: 'MXDP',
-    url: 'https://mxdp.vercel.app',
-    logo: 'https://mxdp.vercel.app/logo.png',
-    image: 'https://mxdp.vercel.app/og-image.jpg',
+    name: SITE.fullName,
+    url: SITE.url,
+    logo: `${SITE.url}/logo.png`,
+    image: `${SITE.url}/og-image.jpg`,
     description: 'Platform pendidikan terdepan untuk masa depan anak Indonesia. Program unggulan, guru berpengalaman, fasilitas lengkap, dan lingkungan belajar yang aman.',
     slogan: 'Pendidikan Berkualitas untuk Masa Depan Cerah',
     hasOfferCatalog: {
@@ -40,7 +41,7 @@ export function EducationalOrganizationJsonLd() {
             '@type': 'Course',
             name: 'Toddler Class',
             description: 'Program bermain terpandu untuk anak usia 1-3 tahun yang menstimulasi motorik, sensorik, dan bahasa awal.',
-            provider: { '@type': 'EducationalOrganization', name: 'MXDP Edukasi' },
+            provider: { '@type': 'EducationalOrganization', name: SITE.fullName },
           },
         },
         {
@@ -49,7 +50,7 @@ export function EducationalOrganizationJsonLd() {
             '@type': 'Course',
             name: 'Playgroup',
             description: 'Program persiapan sekolah untuk anak usia 2-4 tahun dengan fokus pada kemandirian, sosialisasi, dan kognitif dasar.',
-            provider: { '@type': 'EducationalOrganization', name: 'MXDP Edukasi' },
+            provider: { '@type': 'EducationalOrganization', name: SITE.fullName },
           },
         },
         {
@@ -58,7 +59,7 @@ export function EducationalOrganizationJsonLd() {
             '@type': 'Course',
             name: 'TK A (Kelompok A)',
             description: 'Program Pendidikan Anak Usia Dini tingkat pertama untuk anak usia 4-5 tahun dengan pembelajaran tematik dan bermain bermakna.',
-            provider: { '@type': 'EducationalOrganization', name: 'MXDP Edukasi' },
+            provider: { '@type': 'EducationalOrganization', name: SITE.fullName },
           },
         },
         {
@@ -67,7 +68,7 @@ export function EducationalOrganizationJsonLd() {
             '@type': 'Course',
             name: 'TK B (Kelompok B)',
             description: 'Program persiapan sekolah dasar untuk anak usia 5-6 tahun dengan fokus kesiapan akademik & sosial-emosional.',
-            provider: { '@type': 'EducationalOrganization', name: 'MXDP Edukasi' },
+            provider: { '@type': 'EducationalOrganization', name: SITE.fullName },
           },
         },
       ],

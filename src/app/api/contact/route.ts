@@ -3,6 +3,7 @@ import { contactFormSchema } from '@/lib/validations/contact'
 import { createSupabaseServerClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { checkRateLimitDistributed, getClientIp } from '@/lib/rate-limit'
 import { Resend } from 'resend'
+import { SITE } from '@/lib/site'
 
 // No guessed defaults: ADMIN_EMAIL is the recipient for applicant PII and
 // FROM_EMAIL must be a Resend-verified sender — emailing a placeholder
@@ -27,6 +28,13 @@ function getResendClient() {
 
 export async function POST(request: NextRequest) {
   try {
+    if (SITE.demoForms) {
+      return NextResponse.json(
+        { message: 'Formulir ini masih dalam mode demo; data tidak dikirim maupun disimpan.' },
+        { status: 503 }
+      )
+    }
+
     const ip = getClientIp(request)
     const rate = await checkRateLimitDistributed(`contact:${ip}`, RATE_LIMIT.limit, RATE_LIMIT.windowMs)
     if (rate.degraded) {
@@ -126,7 +134,7 @@ export async function POST(request: NextRequest) {
                 </head>
                 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #1f2937; max-width: 600px; margin: 0 auto; padding: 20px;">
                   <div style="background: linear-gradient(135deg, #0d9488 0%, #0891b2 100%); padding: 30px; border-radius: 12px 12px 0 0;">
-                    <h1 style="color: white; margin: 0; font-size: 24px;">📩 Inquiry Baru dari Website MXDP</h1>
+                    <h1 style="color: white; margin: 0; font-size: 24px;">📩 Inquiry Baru dari Website ${SITE.name}</h1>
                   </div>
                   <div style="background: #f9fafb; padding: 30px; border-radius: 0 0 12px 12px; border: 1px solid #e5e7eb; border-top: none;">
                     <table style="width: 100%; border-collapse: collapse;">
@@ -174,7 +182,7 @@ export async function POST(request: NextRequest) {
           data.email ? resend.emails.send({
             from: FROM_EMAIL,
             to: data.email,
-            subject: '✅ Konfirmasi Pendaftaran Kunjungan - MXDP Edukasi',
+            subject: `✅ Konfirmasi Pendaftaran Kunjungan - ${SITE.fullName}`,
             html: `
               <!DOCTYPE html>
               <html>
@@ -204,7 +212,7 @@ export async function POST(request: NextRequest) {
 
                     <p style="font-size: 14px; color: #6b7280; margin-top: 24px;">Jika Anda memiliki pertanyaan, silakan balas email ini atau hubungi kami via WhatsApp.</p>
                     <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
-                    <p style="font-size: 12px; color: #9ca3af; margin: 0; text-align: center;">MXDP Edukasi</p>
+                    <p style="font-size: 12px; color: #9ca3af; margin: 0; text-align: center;">${SITE.fullName}</p>
                   </div>
                 </body>
               </html>

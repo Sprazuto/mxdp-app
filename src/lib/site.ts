@@ -6,8 +6,8 @@
  */
 
 export const SITE = {
-  name: 'MXDP',
-  fullName: 'MXDP Edukasi',
+  name: 'Sekolah Ceria',
+  fullName: 'Sekolah Ceria',
   tagline: 'Kelompok Bermain & Taman Kanak-Kanak',
   url: 'https://mxdp.vercel.app',
   email: null as string | null,
@@ -15,6 +15,7 @@ export const SITE = {
   whatsappNumber: null as string | null,
   address: null as string | null,
   hours: null as string | null,
+  demoForms: true,
 } as const
 
 export function whatsappHref(message: string): string | null {

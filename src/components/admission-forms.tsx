@@ -6,15 +6,16 @@ import {
   AlertCircle,
   CalendarDays,
   CheckCircle2,
+  Info,
   Loader2,
   Send,
 } from 'lucide-react'
 import { contactFormSchema } from '@/lib/validations/contact'
 import { ppdbRegistrationSchema } from '@/lib/validations/ppdb'
-import { whatsappHref } from '@/lib/site'
+import { SITE, whatsappHref } from '@/lib/site'
 import type { Program } from '@/types'
 
-type Status = 'idle' | 'submitting' | 'success' | 'error'
+type Status = 'idle' | 'submitting' | 'success' | 'error' | 'demo'
 type FieldErrors = Record<string, string>
 
 function firstError(error: { issues: { path: PropertyKey[]; message: string }[] }): FieldErrors {
@@ -99,8 +100,23 @@ function SuccessPanel({
   )
 }
 
+function DemoPanel({ onReset }: { onReset: () => void }) {
+  return (
+    <div className="form-state form-state--ok" role="status" tabIndex={-1}>
+      <span className="form-state__icon">
+        <Info aria-hidden="true" />
+      </span>
+      <h3>Formulir masih versi demo</h3>
+      <p>Isian Anda sudah lengkap, tetapi belum dikirim atau disimpan. Formulir akan aktif segera.</p>
+      <button type="button" className="mx-btn mx-btn--ghost" onClick={onReset}>
+        Kembali ke formulir
+      </button>
+    </div>
+  )
+}
+
 function ErrorPanel({ message, onRetry }: { message: string; onRetry: () => void }) {
-  const wa = whatsappHref('Halo MXDP, saya ingin bertanya tentang pendaftaran.')
+  const wa = whatsappHref(`Halo ${SITE.name}, saya ingin bertanya tentang pendaftaran.`)
   return (
     <div className="form-state form-state--err" role="alert">
       <span className="form-state__icon">
@@ -157,6 +173,10 @@ function VisitForm() {
       return
     }
     setErrors({})
+    if (SITE.demoForms) {
+      setStatus('demo')
+      return
+    }
     setStatus('submitting')
     try {
       const res = await fetch('/api/contact', {
@@ -193,6 +213,9 @@ function VisitForm() {
         }}
       />
     )
+  }
+  if (status === 'demo') {
+    return <DemoPanel onReset={() => setStatus('idle')} />
   }
   if (status === 'error') {
     return <ErrorPanel message={serverMsg} onRetry={() => setStatus('idle')} />
@@ -350,6 +373,10 @@ function PpdbForm({ programs }: { programs: Program[] }) {
       return
     }
     setErrors({})
+    if (SITE.demoForms) {
+      setStatus('demo')
+      return
+    }
     setStatus('submitting')
     try {
       const res = await fetch('/api/ppdb', {
@@ -390,6 +417,9 @@ function PpdbForm({ programs }: { programs: Program[] }) {
         }}
       />
     )
+  }
+  if (status === 'demo') {
+    return <DemoPanel onReset={() => setStatus('idle')} />
   }
   if (status === 'error') {
     return <ErrorPanel message={serverMsg} onRetry={() => setStatus('idle')} />

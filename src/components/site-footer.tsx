@@ -2,7 +2,7 @@ import { NAV_LINKS, SITE, whatsappHref } from '@/lib/site'
 import { PaperEdge, Sun } from '@/components/illustrations'
 
 export function SiteFooter() {
-  const waHref = whatsappHref('Halo MXDP, saya ingin bertanya tentang sekolah.')
+  const waHref = whatsappHref(`Halo ${SITE.name}, saya ingin bertanya tentang sekolah.`)
   const hasContact = Boolean(SITE.email || SITE.phone || waHref)
   return (
     <footer className="site-footer">
@@ -11,7 +11,7 @@ export function SiteFooter() {
       <div className="sc-wrap">
         <div className="site-footer__grid">
           <div className="site-footer__brand">
-            <span className="wordmark__name" style={{ color: 'inherit' }}>MXDP</span>
+            <span className="wordmark__name" style={{ color: 'inherit' }}>{SITE.name}</span>
             <p>
               Kelompok bermain dan taman kanak-kanak yang hangat — tempat anak
               usia 1–6 tahun bertumbuh melalui bermain, rasa ingin tahu, dan

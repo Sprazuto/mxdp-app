@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Fredoka, Nunito } from 'next/font/google'
 import './globals.css'
 import { EducationalOrganizationJsonLd } from '@/components/JsonLd'
+import { SITE } from '@/lib/site'
 
 const fredoka = Fredoka({
   variable: '--font-display',
@@ -14,16 +15,16 @@ const nunito = Nunito({
 })
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://mxdp.vercel.app'),
+  metadataBase: new URL(SITE.url),
   title: {
-    default: 'MXDP - Platform Pendidikan Terdepan Indonesia',
-    template: '%s | MXDP',
+    default: `${SITE.fullName} - ${SITE.tagline}`,
+    template: `%s | ${SITE.name}`,
   },
   description: 'Platform pendidikan terdepan untuk masa depan anak Indonesia. Program unggulan, guru berpengalaman, fasilitas lengkap, dan lingkungan belajar yang aman.',
   keywords: ['pendidikan', 'sekolah', 'program belajar', 'guru', 'fasilitas sekolah', 'anak Indonesia', 'TK', 'PAUD', 'playgroup', 'toddler'],
-  authors: [{ name: 'MXDP' }],
-  creator: 'MXDP',
-  publisher: 'MXDP',
+  authors: [{ name: SITE.name }],
+  creator: SITE.name,
+  publisher: SITE.name,
   robots: 'index, follow',
   alternates: {
     canonical: '/',
@@ -31,22 +32,22 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     locale: 'id_ID',
-    url: 'https://mxdp.vercel.app',
-    siteName: 'MXDP',
-    title: 'MXDP - Platform Pendidikan Terdepan Indonesia',
+    url: SITE.url,
+    siteName: SITE.name,
+    title: `${SITE.fullName} - ${SITE.tagline}`,
     description: 'Platform pendidikan terdepan untuk masa depan anak Indonesia.',
     images: [
       {
         url: '/og-image.jpg',
         width: 1200,
         height: 630,
-        alt: 'MXDP Platform Pendidikan',
+        alt: `${SITE.fullName} - ${SITE.tagline}`,
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'MXDP - Platform Pendidikan Terdepan Indonesia',
+    title: `${SITE.fullName} - ${SITE.tagline}`,
     description: 'Platform pendidikan terdepan untuk masa depan anak Indonesia.',
     images: ['/og-image.jpg'],
   },
