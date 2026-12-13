@@ -219,13 +219,15 @@ Buka `https://<slug>.vercel.app/studio`, login dengan akun Sanity owner, isi:
 
 - **siteSettings** (singleton) — nama situs, deskripsi, logo, kontak
   (email/telepon/WhatsApp/alamat/jam), sosial media, SEO default + ogImage.
+- **homePage** (singleton "Halaman Beranda") — semua salinan beranda: hero,
+  filosofi, dan bagian lain; tulis `{site}` untuk menyisipkan nama sekolah.
 - **program** — program sekolah yang tampil di beranda (`isActive`, `order`).
 - **facility** — fasilitas/lingkungan.
 - **teacher** — profil pendidik.
 
-Tidak ada dokumen `homePage` — beranda disusun dari `siteSettings` +
-`program`/`facility`/`teacher` (lihat `src/lib/sanity/queries.ts`), dengan
-fallback data demo sampai konten diisi.
+Beranda disusun dari `homePage` + `siteSettings` + `program`/`facility`/
+`teacher` (lihat `src/lib/sanity/queries.ts`); sampai dokumen diisi, halaman
+memakai fallback di `src/content/defaults.ts`.
 
 ### 3.11 Matikan mode demo form
 
@@ -298,7 +300,7 @@ Variabel provisioner (bukan env app; hanya di shell saat menjalankan
 - [ ] `SITE.name`, `SITE.url` = identitas & domain klien di `src/lib/site.ts`
 - [ ] Semua env var **wajib** terisi di Vercel (Production)
 - [ ] User admin dibuat + emailnya ada di `ADMIN_EMAILS`; login `/admin` berhasil
-- [ ] `siteSettings` terisi (nama, kontak asli terverifikasi owner, SEO, ogImage) + minimal satu `program`/`facility`/`teacher`
+- [ ] `siteSettings` terisi (nama, kontak asli terverifikasi owner, SEO, ogImage) + `homePage` + minimal satu `program`/`facility`/`teacher`
 - [ ] `SITE.demoForms = false` + redeploy
 - [ ] `verify.mjs` lolos pada domain final (mode API dilaporkan `LIVE`)
 - [ ] Domain Resend terverifikasi jika email notifikasi dipakai

@@ -463,7 +463,7 @@ const steps = [
     id: 'manual-checklist',
     title: 'Langkah manual tersisa',
     describe: () => [
-      `# isi konten di ${cfg.productionUrl}/studio: siteSettings, program, facility, teacher`,
+      `# isi konten di ${cfg.productionUrl}/studio: siteSettings, homePage, program, facility, teacher`,
       `# edit src/lib/site.ts: SITE.name/fullName/url → ${cfg.displayName} / ${cfg.productionUrl}`,
       `# saat go-live: SITE.demoForms = false → redeploy`,
       `# opsional: verifikasi domain Resend${cfg.resendDomain ? ` (${cfg.resendDomain})` : ''}`,
