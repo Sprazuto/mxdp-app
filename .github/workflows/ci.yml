@@ -19,6 +19,7 @@ jobs:
       - run: npx tsc --noEmit
       - run: npx eslint src
       - run: npm test
+      - run: npm run build:scrollcraft && git diff --exit-code public/scrollcraft/scrollcraft.js
       - run: npm run build
 
   e2e:
