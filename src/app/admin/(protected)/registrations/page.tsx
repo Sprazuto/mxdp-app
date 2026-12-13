@@ -1,11 +1,13 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
+import { Download } from 'lucide-react'
 import { requireAdmin } from '@/lib/admin/auth'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { listRegistrations } from '@/lib/admin/data'
 import { clampPage, firstParam } from '@/lib/admin/access'
 import {
   formatDate,
+  queryString,
   REGISTRATION_STATUS_LABELS,
 } from '@/lib/admin/format'
 import { AdminFilters } from '@/components/admin/AdminFilters'
@@ -39,6 +41,12 @@ export default async function RegistrationsPage({
       <div className="adm-list__head">
         <h1>Pendaftaran PPDB</h1>
         <p>{result.total} registrasi</p>
+        <a
+          className="mx-btn mx-btn--ghost adm-export"
+          href={`/admin/export/registrations${queryString({ status, q })}`}
+        >
+          <Download aria-hidden="true" /> Ekspor CSV
+        </a>
       </div>
 
       <AdminFilters

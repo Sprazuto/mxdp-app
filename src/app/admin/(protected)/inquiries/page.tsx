@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
+import { Download } from 'lucide-react'
 import { requireAdmin } from '@/lib/admin/auth'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { listInquiries } from '@/lib/admin/data'
@@ -7,6 +8,7 @@ import { clampPage, firstParam } from '@/lib/admin/access'
 import {
   formatDate,
   formatDateTime,
+  queryString,
   INQUIRY_STATUS_LABELS,
 } from '@/lib/admin/format'
 import { AdminFilters } from '@/components/admin/AdminFilters'
@@ -40,6 +42,12 @@ export default async function InquiriesPage({
       <div className="adm-list__head">
         <h1>Inquiries</h1>
         <p>{result.total} permintaan kunjungan</p>
+        <a
+          className="mx-btn mx-btn--ghost adm-export"
+          href={`/admin/export/inquiries${queryString({ status, q })}`}
+        >
+          <Download aria-hidden="true" /> Ekspor CSV
+        </a>
       </div>
 
       <AdminFilters status={status} statusOptions={statusOptions} search={q} />

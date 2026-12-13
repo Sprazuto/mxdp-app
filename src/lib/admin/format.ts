@@ -1,5 +1,9 @@
 /* Presentation helpers shared by admin pages — pure, unit-testable. */
-import type { InquiryStatus, RegistrationStatus } from '@/types/admin'
+import type {
+  InquiryStatus,
+  RegistrationDocumentKind,
+  RegistrationStatus,
+} from '@/types/admin'
 
 export const INQUIRY_STATUS_LABELS: Record<InquiryStatus, string> = {
   NEW: 'Baru',
@@ -14,6 +18,13 @@ export const REGISTRATION_STATUS_LABELS: Record<RegistrationStatus, string> = {
   VERIFIED: 'Terverifikasi',
   ACCEPTED: 'Diterima',
   REJECTED: 'Ditolak',
+}
+
+export const REGISTRATION_DOCUMENT_KIND_LABELS: Record<RegistrationDocumentKind, string> = {
+  akta_kelahiran: 'Akta Kelahiran',
+  kartu_keluarga: 'Kartu Keluarga',
+  foto_anak: 'Foto Anak',
+  lainnya: 'Lainnya',
 }
 
 const DATE_FORMAT: Intl.DateTimeFormatOptions = {
@@ -34,6 +45,19 @@ export function formatDateTime(iso: string | null | undefined): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
   return d.toLocaleString('id-ID', { ...DATE_FORMAT, hour: '2-digit', minute: '2-digit' })
+}
+
+export function formatBytes(bytes: number | null | undefined): string {
+  if (!bytes || bytes <= 0) return '—'
+  const units = ['B', 'KB', 'MB', 'GB']
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit += 1
+  }
+  const rounded = value.toLocaleString('id-ID', { maximumFractionDigits: unit === 0 ? 0 : 1 })
+  return `${rounded} ${units[unit]}`
 }
 
 export function queryString(params: Record<string, string | number | undefined>): string {

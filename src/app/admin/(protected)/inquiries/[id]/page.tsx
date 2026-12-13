@@ -11,6 +11,7 @@ import {
 } from '@/lib/admin/format'
 import { BackLink, StatusChip, WaLink } from '@/components/admin/ui'
 import { StatusForm } from '@/components/admin/StatusForm'
+import { canEmailParent } from '@/lib/admin/notify'
 import { INQUIRY_STATUSES, type InquiryStatus } from '@/types/admin'
 
 export const metadata: Metadata = { title: 'Detail Inquiry — Panel Admin' }
@@ -67,6 +68,7 @@ export default async function InquiryDetailPage({
             id={inquiry.id}
             current={inquiry.status}
             action={updateInquiryStatusAction}
+            emailPossible={canEmailParent(process.env, inquiry.email)}
             options={INQUIRY_STATUSES.map((s) => ({ value: s, label: INQUIRY_STATUS_LABELS[s] }))}
           />
         </div>
