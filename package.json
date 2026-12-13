@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "build:scrollcraft": "node scripts/minify-scrollcraft.mjs",
-    "test": "node --test 'src/**/*.test.mjs'",
+    "test": "node --test 'src/**/*.test.mjs' 'scripts/**/*.test.mjs'",
     "test:e2e": "playwright test"
   },
   "dependencies": {

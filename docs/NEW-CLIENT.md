@@ -1,0 +1,322 @@
+# Runbook Provisioning Klien Baru
+
+Panduan ini menjelaskan cara meluncurkan template ini untuk satu klien sekolah
+baru. Model deployment: **satu deploy per klien** — setiap klien mendapatkan
+proyek Vercel, proyek Supabase, dan dataset Sanity sendiri dari codebase yang sama.
+
+Tooling pendamping ada di `scripts/new-client/`:
+
+- `check-env.mjs` — memvalidasi file env klien (nama variabel saja, nilai tidak pernah dicetak).
+- `provision.mjs` — orkestrasi langkah-langkah di bawah. **Dry-run secara default**; eksekusi nyata hanya dengan `--apply`.
+- `verify.mjs` — pemeriksaan read-only terhadap URL yang sudah deploy.
+
+Konfigurasi klien dideskripsikan oleh `clients/<slug>.json`
+(lihat `clients/example.json` dan `clients/schema.json`).
+
+---
+
+## 1. Prasyarat
+
+| Prasyarat | Keterangan |
+|---|---|
+| Node.js >= 20 (direkomendasikan 22) | Untuk menjalankan tooling dan `npx` |
+| Akun Supabase + organisasi | https://supabase.com/dashboard — perlu `supabase` CLI login (`supabase login`) |
+| Akun Sanity | https://www.sanity.io/manage — perlu `npx sanity@6.20.0 login` |
+| Akun Vercel (Hobby / tim) | https://vercel.com — login via `npx vercel@68.6.0 login` |
+| `supabase` CLI | https://supabase.com/docs/guides/cli |
+| Personal access token Supabase (opsional tapi direkomendasikan) | https://supabase.com/dashboard/account/tokens — dipakai langkah verifikasi RLS & konfigurasi Auth via Management API; ekspor sebagai `SUPABASE_ACCESS_TOKEN` di shell, **jangan** taruh di file repo |
+| Akun Resend (opsional) | https://resend.com — hanya jika email notifikasi dipakai |
+| Hak edit repo | Klien baru memerlukan commit perubahan identitas di `src/lib/site.ts` |
+
+Versi CLI yang dipakai provisioning dipin: `sanity@6.20.0` (mengikuti versi di
+repo) dan `vercel@68.6.0` (rilis >= 7 hari sebelum adopsi; perbarui dengan
+sengaja, jangan pakai `latest`).
+
+---
+
+## 2. Akun & nilai yang harus dikumpulkan dulu
+
+Sebelum mulai, siapkan:
+
+1. **Slug klien** — huruf kecil, tanpa spasi (mis. `sekolah-ceria`). Dipakai
+   untuk nama proyek Vercel/Supabase, folder `clients/<slug>/`, dan URL awal
+   `https://<slug>.vercel.app`.
+2. **Daftar email admin** — siapa yang boleh membuka `/admin` (masuk ke
+   `ADMIN_EMAILS`).
+3. **Email + password admin pertama** — user dibuat di Supabase Auth; password
+   sementara lewat env `ADMIN_USER_PASSWORD` saat provisioning (tidak dicatat).
+4. **`SUPABASE_DB_PASSWORD`** — password database untuk proyek baru, disediakan
+   lewat env shell saat `provision.mjs --apply` (tidak dicatat di log).
+5. File env klien `clients/<slug>/.env.local` — salin dari `.env.local.example`
+   lalu isi nilai nyata. Folder `clients/<slug>/` diabaikan git; jangan commit.
+
+Buat `clients/<slug>.json` dari `clients/example.json`, lalu:
+
+```sh
+node scripts/new-client/check-env.mjs clients/<slug>/.env.local
+node scripts/new-client/provision.mjs --config clients/<slug>.json          # dry-run
+node scripts/new-client/provision.mjs --config clients/<slug>.json --apply  # eksekusi
+```
+
+`provision.mjs` menjalankan langkah satu per satu dengan konfirmasi, memeriksa
+idempotensi sebelum setiap mutasi, dan menulis log ke
+`clients/<slug>/provision-log.md` (tanpa nilai rahasia).
+
+---
+
+## 3. Urutan langkah provisioning
+
+Urutan ini penting — misalnya env vars Vercel tidak bisa diisi sebelum proyek
+Supabase/Sanity ada, dan verifikasi RLS harus dilakukan sebelum go-live.
+
+### 3.1 Buat proyek Supabase
+
+```sh
+supabase projects create <slug> --org-id <ORG_ID> --region ap-southeast-1 --db-password "$SUPABASE_DB_PASSWORD"
+```
+
+Catat **project ref** dari output (atau `supabase projects list`). Region:
+pilih yang terdekat dengan pengguna (Indonesia → `ap-southeast-1`).
+
+### 3.2 Terapkan migrasi `supabase/migrations/01..04`
+
+**Jangan jalankan `supabase link`** — link menulis state ke `supabase/.temp/`
+di checkout ini, sehingga perintah `supabase` berikutnya dari repo ini tertuju
+ke proyek klien. Terapkan migrasi tanpa menautkan repo:
+
+```sh
+# Path A — push langsung ke DB klien (password lewat env shell, tidak dicatat):
+supabase db push --db-url "postgresql://postgres:$SUPABASE_DB_PASSWORD@db.<REF>.supabase.co:5432/postgres"
+```
+
+Catatan: `db push` mengharapkan nama file berversi timestamp; jika gagal (atau
+koneksi Postgres langsung tidak tersedia), gunakan Path B — terapkan tiap file
+`01..04` lewat SQL editor dashboard atau Management API:
+
+```sh
+curl -X POST "https://api.supabase.com/v1/projects/<REF>/database/query" \
+  -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"query\": \"<isi file migrasi>\"}"
+```
+
+Empat migrasi membuat: `inquiries` (01), `registrations` (02),
+`rate_limit_buckets` + RPC `check_rate_limit` (03), dan penguncian RLS data
+pelamar (04). `provision.mjs --apply` mencoba Path A lalu otomatis fallback ke
+Path B per file; Management API juga cara yang dipakai saat migrasi 04 pertama
+kali diterapkan (lihat catatan di file 04).
+
+### 3.3 Verifikasi RLS & rate limiter
+
+Jalankan SQL read-only ini (SQL editor atau Management API):
+
+```sql
+SELECT tablename, policyname, cmd FROM pg_policies
+  WHERE schemaname = 'public' ORDER BY 1, 2;
+SELECT proname FROM pg_proc WHERE proname = 'check_rate_limit';
+SELECT relname, relrowsecurity FROM pg_class
+  WHERE relname IN ('inquiries', 'registrations', 'rate_limit_buckets');
+```
+
+Yang diharapkan:
+
+- `pg_policies` hanya berisi policy **INSERT** publik (`Allow public insert …`)
+  untuk `inquiries` dan `registrations`. Tidak ada policy SELECT/UPDATE.
+- `check_rate_limit` ada (dipakai `src/lib/rate-limit.ts` via service role).
+- `relrowsecurity = true` untuk ketiga tabel; `rate_limit_buckets` tanpa
+  policy sama sekali (hanya service_role yang menembus).
+
+### 3.4 Matikan signup publik + set site_url & redirect allowlist
+
+Konfigurasi Auth tidak bisa diekspresikan lewat SQL — gunakan dashboard
+(**Authentication → Sign In / Providers** matikan *Allow new users to sign up*,
+dan **URL Configuration**) atau Management API:
+
+```sh
+curl -X PATCH "https://api.supabase.com/v1/projects/<REF>/config/auth" \
+  -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "disable_signup": true,
+    "site_url": "https://<slug>.vercel.app",
+    "uri_allow_list": "https://<slug>.vercel.app,https://<slug>.vercel.app/**,http://localhost:3000,http://localhost:3000/**"
+  }'
+```
+
+`disable_signup: true` memastikan hanya akun yang dibuat owner yang ada;
+`uri_allow_list` membatasi redirect auth ke domain klien + localhost dev.
+
+### 3.5 Buat dataset Sanity (+ origin CORS)
+
+Dataset `production` dibuat otomatis di proyek Sanity baru, jadi biasanya cukup
+buat proyeknya. Jika perlu dataset baru di proyek yang sudah ada:
+
+```sh
+npx sanity@6.20.0 dataset list --project-id <PROJECT_ID>
+npx sanity@6.20.0 dataset create production --project-id <PROJECT_ID>
+```
+
+Tambahkan origin CORS untuk domain klien (diperlukan agar Studio yang
+ter-embed di `/studio` bisa mengakses API Sanity):
+
+```sh
+npx sanity@6.20.0 cors list --project-id <PROJECT_ID>
+npx sanity@6.20.0 cors add https://<slug>.vercel.app --credentials
+```
+
+Jika klien punya domain kustom, tambahkan juga origin tersebut nanti.
+
+### 3.6 Sesuaikan identitas situs di kode
+
+Ini satu-satunya langkah yang mengubah kode, dilakukan di branch klien
+(`src/lib/site.ts`):
+
+- `SITE.name` / `SITE.fullName` → nama sekolah klien.
+- `SITE.url` → `https://<slug>.vercel.app` (dipakai `robots.ts`, `sitemap.ts`,
+  canonical/OG URL).
+- `SITE.demoForms` → biarkan `true` untuk deploy pertama; set `false` saat
+  go-live (lihat 3.10).
+
+Nilai yang dioverride Sanity `siteSettings` (nama, deskripsi, kontak, sosmed,
+SEO) boleh diisi nanti lewat Studio — `resolveSite()` menjatuhkan balik ke
+`SITE` untuk field yang kosong.
+
+### 3.7 Buat proyek Vercel + env vars
+
+```sh
+npx vercel@68.6.0 project add <slug>
+```
+
+**Jangan jalankan `vercel link` di repo ini** — link menimpa
+`.vercel/project.json` checkout Anda, sehingga deploy berikutnya dari repo ini
+tertuju ke proyek klien. `provision.mjs` malah menautkan perintah lewat env
+proses anak `VERCEL_ORG_ID` + `VERCEL_PROJECT_ID`, yang id-nya dibaca dari
+config (`vercelProjectId`/`vercelOrgId`), REST API dengan `VERCEL_TOKEN`, atau
+output `vercel project inspect` — `.vercel/` tidak disentuh.
+
+Hubungkan repo Git klien (fork/branch klien) di dashboard
+**Settings → Git**, lalu isi semua env var wajib dari
+`clients/<slug>/.env.local` ke environment **Production** (dan Preview bila
+perlu). `provision.mjs --apply` melakukan ini lewat `vercel env add` dengan
+nilai di-pipe persis via stdin — nilai tidak pernah muncul di argv/log.
+
+### 3.8 Deploy pertama
+
+```sh
+VERCEL_ORG_ID=<org> VERCEL_PROJECT_ID=<prj> npx vercel@68.6.0 deploy --prod
+```
+
+(env linkage yang sama seperti langkah env vars — tanpa `.vercel/` di repo)
+atau push ke branch yang terhubung. Deploy pertama aman dengan `demoForms`
+masih `true` — form publik menjawab 503 tanpa menulis apa pun.
+
+### 3.9 Buat user admin + `ADMIN_EMAILS`
+
+Signup publik sudah mati, jadi user dibuat via Auth Admin API dengan service
+key (dilakukan `provision.mjs`, atau manual di dashboard **Authentication →
+Users → Add user**):
+
+```sh
+curl -X POST "<NEXT_PUBLIC_SUPABASE_URL>/auth/v1/admin/users" \
+  -H "apikey: <SUPABASE_SERVICE_ROLE_KEY>" \
+  -H "Authorization: Bearer <SUPABASE_SERVICE_ROLE_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@klien.id","password":"<sementara>","email_confirm":true}'
+```
+
+Pastikan email yang sama ada di `ADMIN_EMAILS` (env var, comma-separated) —
+`isAdminEmail()` di `src/lib/admin/access.ts` adalah gerbang `/admin`.
+
+### 3.10 Isi konten Sanity
+
+Buka `https://<slug>.vercel.app/studio`, login dengan akun Sanity owner, isi:
+
+- **siteSettings** (singleton) — nama situs, deskripsi, logo, kontak
+  (email/telepon/WhatsApp/alamat/jam), sosial media, SEO default + ogImage.
+- **homePage** (singleton "Halaman Beranda") — semua salinan beranda: hero,
+  filosofi, dan bagian lain; tulis `{site}` untuk menyisipkan nama sekolah.
+- **program** — program sekolah yang tampil di beranda (`isActive`, `order`).
+- **facility** — fasilitas/lingkungan.
+- **teacher** — profil pendidik.
+
+Beranda disusun dari `homePage` + `siteSettings` + `program`/`facility`/
+`teacher` (lihat `src/lib/sanity/queries.ts`); sampai dokumen diisi, halaman
+memakai fallback di `src/content/defaults.ts`.
+
+### 3.11 Matikan mode demo form
+
+Saat konten siap dan form sudah diuji, set `SITE.demoForms = false` di
+`src/lib/site.ts` (branch klien) lalu redeploy. Sejak saat itu `POST
+/api/contact` dan `/api/ppdb` menulis ke Supabase + mengirim email Resend.
+
+### 3.12 Opsional: domain Resend
+
+Verifikasi domain pengirim di https://resend.com/domains, lalu set
+`RESEND_FROM_EMAIL` ke alamat pada domain tersebut. Tanpa ini email tetap
+terkirim dari domain default Resend, atau notifikasi dilewati bila
+`RESEND_API_KEY` kosong (form tetap tersimpan — lihat handler API).
+
+### 3.13 Jalankan verifikasi pasca-deploy
+
+```sh
+node scripts/new-client/verify.mjs https://<slug>.vercel.app
+```
+
+Memeriksa: beranda 200 & tidak mengandung `MXDP`, `/admin` → 307 ke login,
+`robots.txt`/`sitemap.xml`, header CSP, dan respons mode demo/live API tanpa
+membuat baris apa pun.
+
+---
+
+## 4. Tabel environment variables
+
+Dibaca langsung dari kode (`process.env.*`). `Publik?` = dikirim ke browser
+(prefiks `NEXT_PUBLIC_` atau dipakai di client bundle).
+
+| Nama | Scope | Sumber | Wajib? | Publik? |
+|---|---|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Server + client | Supabase → Settings → API (`https://<ref>.supabase.co`) | **Wajib** | Ya |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Server + client | Supabase → Settings → API (anon/public key, JWT `eyJ…`) | **Wajib** | Ya — aman karena RLS |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server saja | Supabase → Settings → API (service_role, JWT `eyJ…`) | **Wajib** | Tidak — **rahasia**, bypass RLS |
+| `ADMIN_EMAILS` | Server saja | Owner — daftar email admin comma-separated | **Wajib** untuk `/admin` | Tidak |
+| `NEXT_PUBLIC_SANITY_PROJECT_ID` | Server + client + Studio | https://www.sanity.io/manage → project | **Wajib** | Ya |
+| `NEXT_PUBLIC_SANITY_DATASET` | Server + client + Studio | Dataset Sanity (`production`) | **Wajib** | Ya |
+| `NEXT_PUBLIC_SANITY_API_VERSION` | Server + client | Tanggal API `YYYY-MM-DD` (default kode `2024-01-01`) | **Wajib** (eksplisit per klien) | Ya |
+| `SANITY_API_TOKEN` | Server/tooling | sanity.io/manage → API → Tokens | Opsional — tidak dibaca kode app saat ini; dipakai tooling seed/import | Tidak — rahasia |
+| `RESEND_API_KEY` | Server saja | https://resend.com/api-keys (`re_…`) | Opsional — tanpa ini form tersimpan tapi email dilewati | Tidak — rahasia |
+| `RESEND_FROM_EMAIL` | Server saja | Alamat pada domain terverifikasi Resend | Opsional (dibutuhkan agar email terkirim) | Tidak |
+| `ADMIN_EMAIL` | Server saja | Email penerima notifikasi form | Opsional (dibutuhkan agar notifikasi admin terkirim) | Tidak |
+| `GOOGLE_SITE_VERIFICATION` | Server (metadata) | Google Search Console | Opsional | Tidak |
+| `NEXT_PUBLIC_APP_URL` | — | URL situs | Opsional — dideklarasikan di template; kode saat ini memakai `SITE.url` | Ya |
+| `NEXT_PUBLIC_APP_NAME` | — | Nama aplikasi | Opsional — dideklarasikan di template; belum dibaca kode | Ya |
+| `NEXT_PUBLIC_VERCEL_URL` | — | Diisi otomatis oleh Vercel | Opsional — jangan set manual | Ya |
+| `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` | — | Cloudinary console | Opsional — dicadangkan; belum dibaca kode | Ya |
+| `CLOUDINARY_API_KEY` | — | Cloudinary console | Opsional — dicadangkan; belum dibaca kode | Tidak — rahasia |
+| `CLOUDINARY_API_SECRET` | — | Cloudinary console | Opsional — dicadangkan; belum dibaca kode | Tidak — rahasia |
+
+Variabel provisioner (bukan env app; hanya di shell saat menjalankan
+`provision.mjs --apply`, jangan pernah masuk file repo):
+
+| Nama | Dipakai untuk |
+|---|---|
+| `SUPABASE_ACCESS_TOKEN` | Management API — verifikasi RLS (read-only) & PATCH config Auth |
+| `SUPABASE_DB_PASSWORD` | Password DB proyek Supabase baru |
+| `VERCEL_TOKEN` | Opsional — membaca project/org id Vercel lewat REST API |
+| `ADMIN_USER_PASSWORD` | Password sementara user admin pertama |
+
+---
+
+## 5. Checklist go-live
+
+- [ ] Migrasi 01–04 terpasang; verifikasi SQL 3.3 lolos (RLS on, hanya INSERT publik, RPC ada)
+- [ ] `disable_signup: true`, `site_url` & `uri_allow_list` = domain klien (+localhost dev)
+- [ ] Dataset Sanity `production` ada; origin CORS domain klien terdaftar
+- [ ] `SITE.name`, `SITE.url` = identitas & domain klien di `src/lib/site.ts`
+- [ ] Semua env var **wajib** terisi di Vercel (Production)
+- [ ] User admin dibuat + emailnya ada di `ADMIN_EMAILS`; login `/admin` berhasil
+- [ ] `siteSettings` terisi (nama, kontak asli terverifikasi owner, SEO, ogImage) + `homePage` + minimal satu `program`/`facility`/`teacher`
+- [ ] `SITE.demoForms = false` + redeploy
+- [ ] `verify.mjs` lolos pada domain final (mode API dilaporkan `LIVE`)
+- [ ] Domain Resend terverifikasi jika email notifikasi dipakai
+- [ ] Tidak ada string `MXDP` di UI publik, `/admin`, `/studio`
+- [ ] Domain kustom (jika ada): DNS → Vercel, tambah origin CORS Sanity, update `SITE.url` + `site_url`/allowlist Supabase
