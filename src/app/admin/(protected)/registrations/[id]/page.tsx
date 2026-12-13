@@ -3,13 +3,18 @@ import type { Metadata } from 'next'
 import { requireAdmin } from '@/lib/admin/auth'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getRegistration } from '@/lib/admin/data'
+import { listRegistrationDocuments } from '@/lib/admin/documents'
 import { updateRegistrationStatusAction } from '@/lib/admin/actions'
 import {
+  formatBytes,
   formatDate,
   formatDateTime,
+  REGISTRATION_DOCUMENT_KIND_LABELS,
   REGISTRATION_STATUS_LABELS,
 } from '@/lib/admin/format'
+import { canEmailParent } from '@/lib/admin/notify'
 import { BackLink, StatusChip, WaLink } from '@/components/admin/ui'
+import { DocumentList } from '@/components/admin/DocumentList'
 import { StatusForm } from '@/components/admin/StatusForm'
 import { REGISTRATION_STATUSES } from '@/types/admin'
 
@@ -22,8 +27,17 @@ export default async function RegistrationDetailPage({
 }) {
   await requireAdmin()
   const { id } = await params
-  const registration = await getRegistration(createServiceRoleClient(), id)
+  const client = createServiceRoleClient()
+  const registration = await getRegistration(client, id)
   if (!registration) notFound()
+  const documents = await listRegistrationDocuments(client, registration.id)
+  const docViews = documents.map((d) => ({
+    id: d.id,
+    kindLabel: REGISTRATION_DOCUMENT_KIND_LABELS[d.kind] ?? d.kind,
+    name: d.original_name,
+    sizeLabel: formatBytes(d.size_bytes),
+    dateLabel: formatDate(d.created_at),
+  }))
 
   const fields: [string, React.ReactNode][] = [
     ['No. Registrasi', <span key="n" className="adm-mono">{registration.registration_number}</span>],
@@ -70,6 +84,7 @@ export default async function RegistrationDetailPage({
             id={registration.id}
             current={registration.status}
             action={updateRegistrationStatusAction}
+            emailPossible={canEmailParent(process.env, registration.parent_email)}
             options={REGISTRATION_STATUSES.map((s) => ({
               value: s,
               label: REGISTRATION_STATUS_LABELS[s],
@@ -77,6 +92,15 @@ export default async function RegistrationDetailPage({
           />
         </div>
       </div>
+
+      <section className="mx-card adm-docs" aria-labelledby="adm-docs-title">
+        <h2 id="adm-docs-title">Dokumen</h2>
+        {docViews.length === 0 ? (
+          <p className="adm-docs__empty">Belum ada dokumen yang diunggah.</p>
+        ) : (
+          <DocumentList documents={docViews} />
+        )}
+      </section>
     </div>
   )
 }

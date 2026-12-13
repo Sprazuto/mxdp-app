@@ -76,24 +76,43 @@ async function selectPage<Row>(
   return { rows, total, pageCount: Math.max(1, pageCount) }
 }
 
+/* Shared filter application: list pages page through this with `selectPage`,
+   CSV exports take the same filters but a single bounded range. */
+function filteredInquiries(client: QueryClient, status: string | undefined, term: string) {
+  let query = client
+    .from('inquiries')
+    .select('*', { count: 'exact' })
+    .order('created_at', { ascending: false })
+  if (status) query = query.eq('status', status)
+  if (term) {
+    query = query.or(INQUIRY_SEARCH_COLUMNS.map((c) => `${c}.ilike.%${term}%`).join(','))
+  }
+  return query
+}
+
+function filteredRegistrations(client: QueryClient, status: string | undefined, term: string) {
+  let query = client
+    .from('registrations')
+    .select('*', { count: 'exact' })
+    .order('created_at', { ascending: false })
+  if (status) query = query.eq('status', status)
+  if (term) {
+    query = query.or(REGISTRATION_SEARCH_COLUMNS.map((c) => `${c}.ilike.%${term}%`).join(','))
+  }
+  return query
+}
+
 export async function listInquiries(
   client: QueryClient,
   { status, search, page = 1 }: ListQuery,
   pageSize = ADMIN_PAGE_SIZE
 ): Promise<ListResult<Inquiry>> {
   const term = sanitizeSearch(search ?? '')
-  const build = () => {
-    let query = client
-      .from('inquiries')
-      .select('*', { count: 'exact' })
-      .order('created_at', { ascending: false })
-    if (status) query = query.eq('status', status)
-    if (term) {
-      query = query.or(INQUIRY_SEARCH_COLUMNS.map((c) => `${c}.ilike.%${term}%`).join(','))
-    }
-    return query
-  }
-  const result = await selectPage<Inquiry>(build, page, pageSize)
+  const result = await selectPage<Inquiry>(
+    () => filteredInquiries(client, status, term),
+    page,
+    pageSize
+  )
   return { ...result, page: Math.min(page, result.pageCount), pageSize }
 }
 
@@ -121,18 +140,11 @@ export async function listRegistrations(
   pageSize = ADMIN_PAGE_SIZE
 ): Promise<ListResult<Registration>> {
   const term = sanitizeSearch(search ?? '')
-  const build = () => {
-    let query = client
-      .from('registrations')
-      .select('*', { count: 'exact' })
-      .order('created_at', { ascending: false })
-    if (status) query = query.eq('status', status)
-    if (term) {
-      query = query.or(REGISTRATION_SEARCH_COLUMNS.map((c) => `${c}.ilike.%${term}%`).join(','))
-    }
-    return query
-  }
-  const result = await selectPage<Registration>(build, page, pageSize)
+  const result = await selectPage<Registration>(
+    () => filteredRegistrations(client, status, term),
+    page,
+    pageSize
+  )
   return { ...result, page: Math.min(page, result.pageCount), pageSize }
 }
 
@@ -159,6 +171,36 @@ export async function updateRegistrationStatus(
   }
   const { error } = await client.from('registrations').update({ status }).eq('id', id)
   if (error) throw new AdminDataError(error.message)
+}
+
+/* Single bounded read for CSV export — the filtered query minus pagination,
+   hard-capped so a huge table cannot turn an export into a memory problem. */
+export const EXPORT_MAX_ROWS = 5000
+
+export async function exportInquiries(
+  client: QueryClient,
+  { status, search }: ListQuery
+): Promise<Inquiry[]> {
+  const term = sanitizeSearch(search ?? '')
+  const { data, error } = await filteredInquiries(client, status, term).range(
+    0,
+    EXPORT_MAX_ROWS - 1
+  )
+  if (error) throw new AdminDataError(error.message)
+  return (data ?? []) as Inquiry[]
+}
+
+export async function exportRegistrations(
+  client: QueryClient,
+  { status, search }: ListQuery
+): Promise<Registration[]> {
+  const term = sanitizeSearch(search ?? '')
+  const { data, error } = await filteredRegistrations(client, status, term).range(
+    0,
+    EXPORT_MAX_ROWS - 1
+  )
+  if (error) throw new AdminDataError(error.message)
+  return (data ?? []) as Registration[]
 }
 
 /* Dashboard summary: counts are cheap here because applicant tables are
