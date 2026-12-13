@@ -1,0 +1,478 @@
+#!/usr/bin/env node
+/**
+ * provision.mjs — orkestrasi provisioning klien baru (satu deploy per klien).
+ *
+ * DRY-RUN secara default: hanya mencetak perintah/panggilan API yang akan
+ * dijalankan. Eksekusi nyata memerlukan --apply dan konfirmasi per langkah.
+ * Setiap langkah memeriksa idempotensi (sudah ada → dilewati) dan hasilnya
+ * dicatat ke clients/<slug>/provision-log.md — nilai rahasia tidak pernah
+ * dicetak ke stdout maupun log.
+ *
+ * Pemakaian:
+ *   node scripts/new-client/provision.mjs --config clients/<slug>.json [--apply] [--yes]
+ *
+ * Kredensial provisioner lewat env shell (jangan taruh di repo):
+ *   SUPABASE_ACCESS_TOKEN  — token personal untuk Management API
+ *   SUPABASE_DB_PASSWORD   — password DB proyek Supabase baru
+ *   ADMIN_USER_PASSWORD    — password sementara user admin (nama var bisa
+ *                            diganti via adminUser.passwordEnvVar di config)
+ */
+
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import readline from 'node:readline/promises'
+import { parseEnvFile, validateEnv } from './check-env.mjs'
+
+const SANITY_PIN = 'sanity@6.20.0'
+const VERCEL_PIN = 'vercel@68.6.0'
+const MGMT_API = 'https://api.supabase.com'
+
+const args = process.argv.slice(2)
+const APPLY = args.includes('--apply')
+const ASSUME_YES = args.includes('--yes')
+const configIdx = args.indexOf('--config')
+const configPath = configIdx >= 0 ? args[configIdx + 1] : null
+
+if (!configPath) {
+  console.error('Pemakaian: node provision.mjs --config clients/<slug>.json [--apply] [--yes]')
+  process.exit(2)
+}
+
+const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
+
+async function confirm(question) {
+  if (ASSUME_YES) return true
+  const answer = await rl.question(`${question} [y/N] `)
+  return answer.trim().toLowerCase() === 'y'
+}
+
+function run(cmd, cmdArgs, { input, capture = true } = {}) {
+  return execFileSync(cmd, cmdArgs, {
+    input,
+    encoding: 'utf8',
+    stdio: capture ? ['pipe', 'pipe', 'pipe'] : 'inherit',
+  })
+}
+
+function loadConfig(path) {
+  const cfg = JSON.parse(readFileSync(path, 'utf8')).client
+  const required = [
+    'slug', 'displayName', 'productionUrl', 'vercelProjectName',
+    'supabaseProjectName', 'supabaseOrgId', 'supabaseRegion',
+    'sanityProjectId', 'sanityDataset', 'envFile', 'adminEmails', 'adminUser',
+  ]
+  const missing = required.filter((k) => cfg[k] === undefined || cfg[k] === null || cfg[k] === '')
+  if (missing.length) throw new Error(`Config tidak lengkap: ${missing.join(', ')}`)
+  if (!/^[a-z0-9][a-z0-9-]{0,48}$/.test(cfg.slug)) throw new Error('slug tidak valid')
+  cfg.adminUser.passwordEnvVar ||= 'ADMIN_USER_PASSWORD'
+  cfg.extraAuthRedirectUrls ||= ['http://localhost:3000']
+  return cfg
+}
+
+const cfg = loadConfig(configPath)
+const clientDir = resolve('clients', cfg.slug)
+const logPath = resolve(clientDir, 'provision-log.md')
+const statePath = resolve(clientDir, 'state.json')
+
+let state = {}
+if (existsSync(statePath)) {
+  try { state = JSON.parse(readFileSync(statePath, 'utf8')) } catch { state = {} }
+}
+function saveState() {
+  mkdirSync(clientDir, { recursive: true })
+  writeFileSync(statePath, JSON.stringify(state, null, 2) + '\n')
+}
+function log(line) {
+  mkdirSync(clientDir, { recursive: true })
+  appendFileSync(logPath, `${line}\n`)
+}
+
+// --- kredensial & env klien -------------------------------------------------
+
+const envFilePath = resolve(cfg.envFile)
+let clientEnv = new Map()
+if (existsSync(envFilePath)) {
+  clientEnv = parseEnvFile(readFileSync(envFilePath, 'utf8'))
+}
+const envValue = (name) => clientEnv.get(name)?.trim()
+
+const MGMT_TOKEN = process.env.SUPABASE_ACCESS_TOKEN
+const DB_PASSWORD = process.env.SUPABASE_DB_PASSWORD
+
+async function managementApi(ref, method, path, body) {
+  if (!MGMT_TOKEN) throw new Error('SUPABASE_ACCESS_TOKEN belum di-set di shell')
+  const res = await fetch(`${MGMT_API}/v1/projects/${ref}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${MGMT_TOKEN}`, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(`Management API ${method} ${path} → ${res.status}`)
+  const text = await res.text()
+  return text ? JSON.parse(text) : null
+}
+
+const runSql = (ref, query) =>
+  managementApi(ref, 'POST', '/database/query', { query })
+
+// --- langkah-langkah --------------------------------------------------------
+
+const sanity = (...a) => run('npx', ['--yes', SANITY_PIN, ...a])
+const vercel = (...a) => run('npx', ['--yes', VERCEL_PIN, ...a])
+const supa = (...a) => run('supabase', a)
+
+const steps = [
+  {
+    id: 'preflight',
+    title: 'Preflight: CLI & kredensial tersedia',
+    describe: () => [
+      `supabase --version`,
+      `npx --yes ${SANITY_PIN} --version   (butuh \`sanity login\`)`,
+      `npx --yes ${VERCEL_PIN} --version   (butuh \`vercel login\`)`,
+      `env: SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD`,
+    ],
+    async check() {
+      try {
+        run('supabase', ['--version'])
+        sanity('--version')
+        vercel('--version')
+        return 'pending'
+      } catch (err) {
+        throw new Error(`CLI tidak tersedia: ${err.message}`)
+      }
+    },
+    async run() {
+      if (!MGMT_TOKEN) console.log('  ! SUPABASE_ACCESS_TOKEN kosong — langkah Management API akan dilewati/diminta manual')
+      if (!DB_PASSWORD) console.log('  ! SUPABASE_DB_PASSWORD kosong — dibutuhkan saat create project')
+    },
+  },
+  {
+    id: 'env-check',
+    title: 'Validasi file env klien',
+    describe: () => [`node scripts/new-client/check-env.mjs ${cfg.envFile}`],
+    async check() {
+      if (!existsSync(envFilePath)) throw new Error(`File env tidak ada: ${cfg.envFile}`)
+      const { missing, invalid } = validateEnv(clientEnv)
+      if (missing.length || invalid.length) {
+        throw new Error(
+          `Env belum valid — hilang: ${missing.join(', ') || '-'}; ` +
+          `invalid: ${invalid.map((i) => i.name).join(', ') || '-'}`
+        )
+      }
+      return 'pending'
+    },
+    async run() {
+      console.log('  Semua variabel wajib terisi dengan format valid.')
+    },
+  },
+  {
+    id: 'supabase-project',
+    title: 'Buat proyek Supabase',
+    describe: () => [
+      `supabase projects list   # cari "${cfg.supabaseProjectName}" → project ref`,
+      `supabase projects create ${cfg.supabaseProjectName} --org-id ${cfg.supabaseOrgId} --region ${cfg.supabaseRegion} --db-password "$SUPABASE_DB_PASSWORD"`,
+    ],
+    async check() {
+      const out = supa('projects', 'list', '--output', 'json')
+      const found = JSON.parse(out).find((p) => p.name === cfg.supabaseProjectName)
+      if (found) {
+        state.supabaseProjectRef = found.id
+        saveState()
+        return 'done'
+      }
+      return 'pending'
+    },
+    async run() {
+      if (!DB_PASSWORD) throw new Error('SUPABASE_DB_PASSWORD wajib di-set di shell')
+      const out = supa('projects', 'create', cfg.supabaseProjectName,
+        '--org-id', cfg.supabaseOrgId, '--region', cfg.supabaseRegion,
+        '--db-password', DB_PASSWORD)
+      const match = out.match(/\b[a-z]{20}\b/) // project ref = 20 huruf kecil
+      const listed = JSON.parse(supa('projects', 'list', '--output', 'json'))
+      const found = listed.find((p) => p.name === cfg.supabaseProjectName)
+      state.supabaseProjectRef = found?.id ?? match?.[0] ?? null
+      if (!state.supabaseProjectRef) throw new Error('project ref tidak ditemukan setelah create')
+      saveState()
+      console.log(`  Project ref tercatat di clients/${cfg.slug}/state.json`)
+    },
+  },
+  {
+    id: 'supabase-migrations',
+    title: 'Terapkan migrasi supabase/migrations/01..04',
+    describe: (ref) => [
+      `supabase link --project-ref ${ref}`,
+      `supabase migration list --linked   # semua migrasi harus "applied"`,
+      `supabase db push   # alternatif: Management API POST /v1/projects/${ref}/database/query`,
+    ],
+    async check(ref) {
+      if (!state.supabaseProjectRef) return 'pending'
+      try {
+        const rows = await runSql(ref,
+          `SELECT version FROM supabase_migrations.schema_migrations ORDER BY version`)
+        if (Array.isArray(rows) && rows.length >= 4) return 'done'
+      } catch { /* token tidak ada → biarkan check lokal */ }
+      return 'pending'
+    },
+    async run(ref) {
+      supa('link', '--project-ref', ref)
+      const out = supa('db', 'push')
+      console.log(out.trim().split('\n').slice(0, 5).join('\n'))
+    },
+  },
+  {
+    id: 'supabase-verify-rls',
+    title: 'Verifikasi RLS & rate limiter (read-only)',
+    describe: (ref) => [
+      `POST ${MGMT_API}/v1/projects/${ref}/database/query  (Bearer $SUPABASE_ACCESS_TOKEN)`,
+      `  SELECT policies pg_policies — hanya "Allow public insert …"`,
+      `  SELECT pg_proc — check_rate_limit ada`,
+      `  SELECT pg_class — relrowsecurity = true untuk 3 tabel`,
+    ],
+    async check() { return 'pending' }, // read-only — selalu jalankan
+    async run(ref) {
+      const policies = await runSql(ref,
+        `SELECT tablename, policyname, cmd FROM pg_policies WHERE schemaname='public' ORDER BY 1,2`)
+      const nonInsert = policies.filter((p) => p.cmd !== 'INSERT')
+      if (nonInsert.length) {
+        throw new Error(`Policy non-INSERT masih ada: ${nonInsert.map((p) => p.policyname).join(', ')}`)
+      }
+      const rpc = await runSql(ref,
+        `SELECT proname FROM pg_proc WHERE proname='check_rate_limit'`)
+      if (!rpc.length) throw new Error('RPC check_rate_limit tidak ditemukan — migrasi 03?')
+      const rls = await runSql(ref,
+        `SELECT relname, relrowsecurity FROM pg_class WHERE relname IN ('inquiries','registrations','rate_limit_buckets')`)
+      const off = rls.filter((r) => !r.relrowsecurity)
+      if (off.length) throw new Error(`RLS mati pada: ${off.map((r) => r.relname).join(', ')}`)
+      console.log('  RLS aktif, hanya INSERT publik, RPC check_rate_limit ada.')
+      log(`- RLS/limiter terverifikasi: ${policies.length} policy INSERT, RPC ada`)
+    },
+  },
+  {
+    id: 'supabase-auth-config',
+    title: 'Auth: disable_signup + site_url + redirect allowlist',
+    describe: (ref) => {
+      const allow = [cfg.productionUrl, `${cfg.productionUrl}/**`,
+        ...cfg.extraAuthRedirectUrls.flatMap((u) => [u, `${u}/**`])].join(',')
+      return [
+        `GET  ${MGMT_API}/v1/projects/${ref}/config/auth`,
+        `PATCH …/config/auth {"disable_signup":true,"site_url":"${cfg.productionUrl}","uri_allow_list":"${allow}"}`,
+      ]
+    },
+    async check(ref) {
+      try {
+        const current = await managementApi(ref, 'GET', '/config/auth')
+        return current.disable_signup === true && current.site_url === cfg.productionUrl
+          ? 'done' : 'pending'
+      } catch { return 'unknown' }
+    },
+    async run(ref) {
+      const allow = [cfg.productionUrl, `${cfg.productionUrl}/**`,
+        ...cfg.extraAuthRedirectUrls.flatMap((u) => [u, `${u}/**`])].join(',')
+      await managementApi(ref, 'PATCH', '/config/auth', {
+        disable_signup: true,
+        site_url: cfg.productionUrl,
+        uri_allow_list: allow,
+      })
+      console.log('  disable_signup=true, site_url & allowlist diset.')
+      log(`- Auth config: signup mati, site_url=${cfg.productionUrl}`)
+    },
+  },
+  {
+    id: 'sanity-dataset-cors',
+    title: 'Dataset Sanity + origin CORS',
+    describe: () => [
+      `npx --yes ${SANITY_PIN} dataset list --project-id ${cfg.sanityProjectId}`,
+      `npx --yes ${SANITY_PIN} dataset create ${cfg.sanityDataset} --project-id ${cfg.sanityProjectId}   # bila belum ada`,
+      `npx --yes ${SANITY_PIN} cors list --project-id ${cfg.sanityProjectId}`,
+      `npx --yes ${SANITY_PIN} cors add ${cfg.productionUrl} --credentials --project-id ${cfg.sanityProjectId}`,
+    ],
+    async check() {
+      const datasets = sanity('dataset', 'list', '--project-id', cfg.sanityProjectId)
+      const cors = sanity('cors', 'list', '--project-id', cfg.sanityProjectId)
+      const hasDs = datasets.split('\n').some((l) => l.trim() === cfg.sanityDataset)
+      const hasCors = cors.includes(cfg.productionUrl)
+      state._sanity = { hasDs, hasCors }
+      return hasDs && hasCors ? 'done' : 'pending'
+    },
+    async run() {
+      if (!state._sanity?.hasDs) {
+        sanity('dataset', 'create', cfg.sanityDataset, '--project-id', cfg.sanityProjectId)
+        console.log(`  Dataset ${cfg.sanityDataset} dibuat.`)
+      }
+      if (!state._sanity?.hasCors) {
+        sanity('cors', 'add', cfg.productionUrl, '--credentials', '--project-id', cfg.sanityProjectId)
+        console.log('  Origin CORS ditambahkan.')
+      }
+      log(`- Sanity: dataset ${cfg.sanityDataset} siap, CORS ${cfg.productionUrl}`)
+    },
+  },
+  {
+    id: 'vercel-project',
+    title: 'Proyek Vercel + env vars',
+    describe: () => [
+      `npx --yes ${VERCEL_PIN} project add ${cfg.vercelProjectName}${cfg.vercelScope ? ` --scope ${cfg.vercelScope}` : ''}`,
+      `npx --yes ${VERCEL_PIN} link --yes --project ${cfg.vercelProjectName}`,
+      `npx --yes ${VERCEL_PIN} env ls production`,
+      `npx --yes ${VERCEL_PIN} env add <NAMA> production   # nilai di-pipe dari ${cfg.envFile} via stdin — tidak pernah dicetak`,
+      `# hubungkan repo Git di dashboard: Settings → Git`,
+    ],
+    async check() {
+      try {
+        const out = vercel('project', 'ls')
+        return out.split('\n').some((l) => l.includes(cfg.vercelProjectName)) ? 'done' : 'pending'
+      } catch { return 'unknown' }
+    },
+    async run() {
+      vercel('project', 'add', cfg.vercelProjectName)
+      vercel('link', '--yes', '--project', cfg.vercelProjectName)
+      const existing = vercel('env', 'ls', 'production')
+      const added = []
+      for (const [name, value] of clientEnv) {
+        if (!value) continue
+        if (existing.split('\n').some((l) => l.trim().startsWith(name))) continue
+        execFileSync('npx', ['--yes', VERCEL_PIN, 'env', 'add', name, 'production'],
+          { input: `${value}\n`, stdio: ['pipe', 'pipe', 'pipe'] })
+        added.push(name)
+      }
+      console.log(`  Env vars diset: ${added.length ? added.join(', ') : '(tidak ada yang baru)'}`)
+      log(`- Vercel: proyek ${cfg.vercelProjectName}, env diset: ${added.join(', ') || 'sudah lengkap'}`)
+      console.log('  ! Hubungkan repo Git klien di dashboard Vercel (Settings → Git).')
+    },
+  },
+  {
+    id: 'deploy',
+    title: 'Deploy pertama',
+    describe: () => [
+      `npx --yes ${VERCEL_PIN} deploy --prod`,
+      `# atau push ke branch Git yang terhubung ke proyek`,
+    ],
+    async check() { return 'pending' },
+    async run() {
+      const out = vercel('deploy', '--prod')
+      state.lastDeploy = new Date().toISOString()
+      saveState()
+      const url = out.trim().split('\n').pop()
+      console.log(`  Deploy: ${url}`)
+      log(`- Deploy pertama: ${url}`)
+    },
+  },
+  {
+    id: 'admin-user',
+    title: 'Buat user admin + pastikan ADMIN_EMAILS',
+    describe: () => [
+      `POST <NEXT_PUBLIC_SUPABASE_URL>/auth/v1/admin/users`,
+      `  {"email":"${cfg.adminUser.email}","password":"$${cfg.adminUser.passwordEnvVar}","email_confirm":true}`,
+      `  header: apikey + Authorization Bearer <SUPABASE_SERVICE_ROLE_KEY>`,
+      `# pastikan ${cfg.adminUser.email} tercakup di ADMIN_EMAILS`,
+    ],
+    async check() {
+      const url = envValue('NEXT_PUBLIC_SUPABASE_URL')
+      const key = envValue('SUPABASE_SERVICE_ROLE_KEY')
+      if (!url || !key) return 'unknown'
+      const res = await fetch(`${url}/auth/v1/admin/users`, {
+        headers: { apikey: key, Authorization: `Bearer ${key}` },
+      })
+      if (!res.ok) return 'unknown'
+      const { users } = await res.json()
+      return users.some((u) => u.email === cfg.adminUser.email) ? 'done' : 'pending'
+    },
+    async run() {
+      const url = envValue('NEXT_PUBLIC_SUPABASE_URL')
+      const key = envValue('SUPABASE_SERVICE_ROLE_KEY')
+      const password = process.env[cfg.adminUser.passwordEnvVar]
+      if (!url || !key) throw new Error('Supabase env belum terisi di file env klien')
+      if (!password) throw new Error(`Password admin: set env ${cfg.adminUser.passwordEnvVar} di shell`)
+      if (!cfg.adminEmails.includes(cfg.adminUser.email)) {
+        console.log(`  ! ${cfg.adminUser.email} tidak ada di adminEmails config — cek ADMIN_EMAILS`)
+      }
+      const res = await fetch(`${url}/auth/v1/admin/users`, {
+        method: 'POST',
+        headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cfg.adminUser.email, password, email_confirm: true }),
+      })
+      if (!res.ok) throw new Error(`Gagal membuat user admin: HTTP ${res.status}`)
+      console.log(`  User admin ${cfg.adminUser.email} dibuat.`)
+      log(`- User admin ${cfg.adminUser.email} dibuat (password tidak dicatat)`)
+    },
+  },
+  {
+    id: 'manual-checklist',
+    title: 'Langkah manual tersisa',
+    describe: () => [
+      `# isi konten di ${cfg.productionUrl}/studio: siteSettings, program, facility, teacher`,
+      `# edit src/lib/site.ts: SITE.name/fullName/url → ${cfg.displayName} / ${cfg.productionUrl}`,
+      `# saat go-live: SITE.demoForms = false → redeploy`,
+      `# opsional: verifikasi domain Resend${cfg.resendDomain ? ` (${cfg.resendDomain})` : ''}`,
+      `node scripts/new-client/verify.mjs ${cfg.productionUrl}`,
+    ],
+    async check() { return 'pending' },
+    async run() {
+      log(`- Checklist manual diberikan ke operator`)
+    },
+  },
+]
+
+// --- runner -----------------------------------------------------------------
+
+function ref() {
+  return state.supabaseProjectRef ?? '<project-ref>'
+}
+
+async function main() {
+  console.log(`Provisioning klien: ${cfg.displayName} (${cfg.slug})`)
+  console.log(APPLY ? 'Mode: APPLY — setiap langkah dimintai konfirmasi.' : 'Mode: DRY-RUN — hanya mencetak rencana.')
+  if (APPLY) {
+    mkdirSync(clientDir, { recursive: true })
+    if (!existsSync(logPath)) {
+      writeFileSync(logPath, `# Provision log — ${cfg.slug}\n\nMulai: ${new Date().toISOString()}\n\n`)
+    }
+  }
+
+  for (const [i, step] of steps.entries()) {
+    console.log(`\n[${i + 1}/${steps.length}] ${step.title}`)
+    for (const line of step.describe(ref())) console.log(`    ${line}`)
+    if (!APPLY) continue
+
+    let status = 'unknown'
+    try {
+      status = await step.check(ref())
+    } catch (err) {
+      console.log(`    ! pemeriksaan idempotensi gagal: ${err.message}`)
+      log(`- [${step.id}] check gagal: ${err.message}`)
+    }
+    if (status === 'done') {
+      console.log('    ✓ sudah selesai — dilewati (idempotent)')
+      log(`- [${step.id}] dilewati: sudah selesai`)
+      continue
+    }
+
+    if (!(await confirm('    Jalankan langkah ini?'))) {
+      console.log('    dilewati oleh operator')
+      log(`- [${step.id}] dilewati operator`)
+      continue
+    }
+    try {
+      await step.run(ref())
+      log(`- [${step.id}] OK ${new Date().toISOString()}`)
+    } catch (err) {
+      console.log(`    ✗ GAGAL: ${err.message}`)
+      log(`- [${step.id}] GAGAL: ${err.message}`)
+      console.log('    Perbaiki lalu jalankan ulang — langkah sebelumnya idempotent.')
+      break
+    }
+  }
+
+  if (!APPLY) {
+    console.log('\nDry-run selesai. Jalankan ulang dengan --apply untuk eksekusi (konfirmasi per langkah).')
+  } else {
+    log(`\nSelesai: ${new Date().toISOString()}\n`)
+    console.log(`\nLog tertulis di ${logPath}`)
+  }
+  rl.close()
+}
+
+main().catch((err) => {
+  console.error(`Error: ${err.message}`)
+  rl.close()
+  process.exit(1)
+})

@@ -1,0 +1,23 @@
+{
+  "$schema": "./schema.json",
+  "client": {
+    "slug": "sekolah-contoh",
+    "displayName": "Sekolah Contoh",
+    "productionUrl": "https://sekolah-contoh.vercel.app",
+    "vercelProjectName": "sekolah-contoh",
+    "vercelScope": "nama-user-atau-team",
+    "supabaseProjectName": "sekolah-contoh",
+    "supabaseOrgId": "<org-id-dari-supabase-dashboard>",
+    "supabaseRegion": "ap-southeast-1",
+    "sanityProjectId": "<project-id-dari-sanity-manage>",
+    "sanityDataset": "production",
+    "envFile": "clients/sekolah-contoh/.env.local",
+    "adminEmails": ["admin@sekolah-contoh.id"],
+    "adminUser": {
+      "email": "admin@sekolah-contoh.id",
+      "passwordEnvVar": "ADMIN_USER_PASSWORD"
+    },
+    "resendDomain": "sekolah-contoh.id",
+    "extraAuthRedirectUrls": ["http://localhost:3000"]
+  }
+}

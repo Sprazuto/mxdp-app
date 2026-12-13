@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mxdp.local/clients/schema.json",
+  "title": "Konfigurasi provisioning klien",
+  "type": "object",
+  "required": ["client"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "client": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slug",
+        "displayName",
+        "productionUrl",
+        "vercelProjectName",
+        "supabaseProjectName",
+        "supabaseOrgId",
+        "supabaseRegion",
+        "sanityProjectId",
+        "sanityDataset",
+        "envFile",
+        "adminEmails",
+        "adminUser"
+      ],
+      "properties": {
+        "slug": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,48}$",
+          "description": "Huruf kecil tanpa spasi; dipakai untuk nama proyek dan folder clients/<slug>/."
+        },
+        "displayName": { "type": "string", "minLength": 1 },
+        "productionUrl": {
+          "type": "string",
+          "pattern": "^https://[a-z0-9][a-z0-9.-]*[a-z0-9]$",
+          "description": "URL final tanpa trailing slash, mis. https://<slug>.vercel.app."
+        },
+        "vercelProjectName": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-_]{0,98}$"
+        },
+        "vercelScope": {
+          "type": "string",
+          "description": "Nama user/team Vercel pemilik proyek (opsional bila personal)."
+        },
+        "supabaseProjectName": { "type": "string", "minLength": 1 },
+        "supabaseOrgId": { "type": "string", "minLength": 1 },
+        "supabaseRegion": {
+          "type": "string",
+          "description": "Region Supabase, mis. ap-southeast-1."
+        },
+        "sanityProjectId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{1,30}$"
+        },
+        "sanityDataset": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "default": "production"
+        },
+        "envFile": {
+          "type": "string",
+          "description": "Path file env klien (diabaikan git), mis. clients/<slug>/.env.local."
+        },
+        "adminEmails": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "format": "email" },
+          "description": "Isi env var ADMIN_EMAILS — email yang boleh membuka /admin."
+        },
+        "adminUser": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["email"],
+          "properties": {
+            "email": { "type": "string", "format": "email" },
+            "passwordEnvVar": {
+              "type": "string",
+              "default": "ADMIN_USER_PASSWORD",
+              "description": "Nama env var shell yang memuat password sementara admin."
+            }
+          }
+        },
+        "resendDomain": {
+          "type": "string",
+          "description": "Domain pengirim Resend yang sudah diverifikasi (opsional)."
+        },
+        "extraAuthRedirectUrls": {
+          "type": "array",
+          "items": { "type": "string", "format": "uri" },
+          "default": ["http://localhost:3000"],
+          "description": "Origin tambahan untuk uri_allow_list Auth Supabase."
+        }
+      }
+    }
+  }
+}

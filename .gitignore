@@ -98,3 +98,8 @@ playwright-report/
 
 # worker scratch backups - never commit or upload
 .worker-backups/
+
+# per-client provisioning configs & logs - only the example and schema are committed
+/clients/*
+!/clients/example.json
+!/clients/schema.json
