@@ -1175,6 +1175,90 @@ section { position: relative; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ============================================================================
+   REGISTRATION STATUS — /pendaftaran/status self-service page
+   ========================================================================== */
+.status-check {
+  padding-top: calc(var(--mx-header-h) + var(--sc-7));
+  padding-bottom: var(--sc-9);
+  background:
+    linear-gradient(180deg, var(--mx-sky-soft) 0%, transparent 32rem),
+    var(--sc-canvas);
+}
+.status-check__lead {
+  display: flex; flex-direction: column; gap: var(--sc-4);
+  max-width: 44rem; margin-bottom: var(--sc-6);
+}
+.status-lookup { max-width: 44rem; }
+.status-result {
+  display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--sc-5); align-items: start;
+}
+.status-card__head { display: flex; justify-content: flex-start; margin-bottom: var(--sc-3); }
+.status-card__explain { margin: 0 0 var(--sc-5); color: var(--sc-ink-soft); font-size: var(--sc-t-sm); }
+.status-facts { display: flex; flex-direction: column; gap: var(--sc-3); margin: 0; }
+.status-facts > div {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: var(--sc-3); padding-bottom: var(--sc-3);
+  border-bottom: 1.5px solid var(--sc-hairline);
+}
+.status-facts > div:last-child { border-bottom: 0; padding-bottom: 0; }
+.status-facts dt {
+  font-size: var(--sc-t-xs); font-weight: 800; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--sc-ink-soft);
+}
+.status-facts dd { margin: 0; font-weight: 700; text-align: right; }
+.status-facts .reg-no {
+  font-family: var(--sc-font-mono); font-weight: 700; font-size: var(--sc-t-sm);
+  padding: var(--sc-1) var(--sc-3); border-radius: var(--sc-r-sm);
+  background: var(--mx-sheen), var(--mx-peach); color: var(--mx-peach-deep);
+  border: 1.5px dashed color-mix(in oklab, var(--mx-peach-deep) 50%, transparent);
+}
+.status-card__reset {
+  margin-top: var(--sc-4); padding: 0; border: 0; background: none; cursor: pointer;
+}
+.status-docs__title {
+  display: flex; align-items: center; gap: var(--sc-2);
+  margin: 0 0 var(--sc-4);
+  font-family: var(--sc-font-display); font-weight: 600; font-size: var(--sc-t-lg);
+}
+.status-docs__title svg { width: 1.2em; height: 1.2em; color: var(--mx-mint-deep); }
+.status-docs__empty { margin: 0 0 var(--sc-4); color: var(--sc-ink-soft); font-size: var(--sc-t-sm); }
+.doc-list {
+  list-style: none; margin: 0 0 var(--sc-4); padding: 0;
+  display: flex; flex-direction: column; gap: var(--sc-2);
+}
+.doc-list li {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sc-3);
+  padding: 0.65rem 0.9rem; border-radius: var(--sc-r-md);
+  border: 1.5px solid var(--sc-hairline); background: var(--sc-canvas);
+}
+.doc-list__kind { font-weight: 800; font-size: var(--sc-t-sm); }
+.doc-list__date { font-size: var(--sc-t-xs); color: var(--sc-ink-soft); }
+.status-docs__upload { border-top: 1.5px solid var(--sc-hairline); padding-top: var(--sc-5); }
+.dropzone__label { font-size: var(--sc-t-sm); font-weight: 800; }
+.dropzone {
+  width: 100%;
+  display: flex; flex-direction: column; align-items: center; gap: var(--sc-2);
+  padding: var(--sc-6) var(--sc-4);
+  border-radius: var(--sc-r-lg);
+  border: 2px dashed var(--sc-hairline-strong);
+  background: var(--sc-canvas); cursor: pointer; text-align: center;
+  color: var(--sc-ink-soft);
+  transition: border-color var(--sc-d-fast), background var(--sc-d-fast);
+}
+.dropzone svg { width: 2rem; height: 2rem; color: var(--mx-sky-deep); }
+.dropzone:hover, .dropzone--active {
+  border-color: var(--mx-sky-deep);
+  background: var(--mx-sky-soft);
+}
+.dropzone--invalid {
+  border-color: #b3261e;
+  box-shadow: 0 0 0 4px color-mix(in oklab, #b3261e 12%, transparent);
+}
+.dropzone__main { font-weight: 800; color: var(--sc-ink); font-size: var(--sc-t-sm); }
+.dropzone__hint { font-size: var(--sc-t-xs); }
+
+/* ============================================================================
    CLOSING — invitation band before footer
    ========================================================================== */
 .act-closing {
@@ -1232,6 +1316,7 @@ section { position: relative; }
   .philosophy-lead { grid-template-columns: 1fr; gap: var(--sc-5); }
   .pillar-grid, .env-grid, .edu-grid { grid-template-columns: repeat(2, 1fr); }
   .admissions-grid { grid-template-columns: 1fr; }
+  .status-result { grid-template-columns: 1fr; }
   .safety-grid { grid-template-columns: 1fr; gap: var(--sc-6); align-content: center; }
   .site-footer__grid { grid-template-columns: 1fr 1fr; }
 }

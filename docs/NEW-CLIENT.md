@@ -78,7 +78,7 @@ supabase projects create <slug> --org-id <ORG_ID> --region ap-southeast-1 --db-p
 Catat **project ref** dari output (atau `supabase projects list`). Region:
 pilih yang terdekat dengan pengguna (Indonesia → `ap-southeast-1`).
 
-### 3.2 Terapkan migrasi `supabase/migrations/01..04`
+### 3.2 Terapkan migrasi `supabase/migrations/01..05`
 
 **Jangan jalankan `supabase link`** — link menulis state ke `supabase/.temp/`
 di checkout ini, sehingga perintah `supabase` berikutnya dari repo ini tertuju
@@ -91,7 +91,7 @@ supabase db push --db-url "postgresql://postgres:$SUPABASE_DB_PASSWORD@db.<REF>.
 
 Catatan: `db push` mengharapkan nama file berversi timestamp; jika gagal (atau
 koneksi Postgres langsung tidak tersedia), gunakan Path B — terapkan tiap file
-`01..04` lewat SQL editor dashboard atau Management API:
+`01..05` lewat SQL editor dashboard atau Management API:
 
 ```sh
 curl -X POST "https://api.supabase.com/v1/projects/<REF>/database/query" \
@@ -100,11 +100,12 @@ curl -X POST "https://api.supabase.com/v1/projects/<REF>/database/query" \
   -d "{\"query\": \"<isi file migrasi>\"}"
 ```
 
-Empat migrasi membuat: `inquiries` (01), `registrations` (02),
-`rate_limit_buckets` + RPC `check_rate_limit` (03), dan penguncian RLS data
-pelamar (04). `provision.mjs --apply` mencoba Path A lalu otomatis fallback ke
-Path B per file; Management API juga cara yang dipakai saat migrasi 04 pertama
-kali diterapkan (lihat catatan di file 04).
+Lima migrasi membuat: `inquiries` (01), `registrations` (02),
+`rate_limit_buckets` + RPC `check_rate_limit` (03), penguncian RLS data
+pelamar (04), dan `registration_documents` + bucket Storage privat
+`ppdb-documents` (05). `provision.mjs --apply` mencoba Path A lalu otomatis
+fallback ke Path B per file; Management API juga cara yang dipakai saat
+migrasi 04 dan 05 pertama kali diterapkan (lihat catatan di tiap file).
 
 ### 3.3 Verifikasi RLS & rate limiter
 
@@ -115,7 +116,9 @@ SELECT tablename, policyname, cmd FROM pg_policies
   WHERE schemaname = 'public' ORDER BY 1, 2;
 SELECT proname FROM pg_proc WHERE proname = 'check_rate_limit';
 SELECT relname, relrowsecurity FROM pg_class
-  WHERE relname IN ('inquiries', 'registrations', 'rate_limit_buckets');
+  WHERE relname IN ('inquiries', 'registrations', 'rate_limit_buckets', 'registration_documents');
+SELECT id, public, file_size_limit, allowed_mime_types
+  FROM storage.buckets WHERE id = 'ppdb-documents';
 ```
 
 Yang diharapkan:
@@ -123,8 +126,14 @@ Yang diharapkan:
 - `pg_policies` hanya berisi policy **INSERT** publik (`Allow public insert …`)
   untuk `inquiries` dan `registrations`. Tidak ada policy SELECT/UPDATE.
 - `check_rate_limit` ada (dipakai `src/lib/rate-limit.ts` via service role).
-- `relrowsecurity = true` untuk ketiga tabel; `rate_limit_buckets` tanpa
-  policy sama sekali (hanya service_role yang menembus).
+- `relrowsecurity = true` untuk keempat tabel; `rate_limit_buckets` dan
+  `registration_documents` tanpa policy sama sekali (hanya service_role yang
+  menembus).
+- Bucket `ppdb-documents` ada dengan `public = false` (privat — dokumen PPDB
+  tidak pernah bisa dijangkau lewat URL publik), `file_size_limit = 4194304`
+  (4 MiB), dan `allowed_mime_types` = `application/pdf`, `image/jpeg`,
+  `image/png`, `image/webp`. Tidak ada policy `storage.objects` — hanya
+  service_role yang membaca/menulis objeknya.
 
 ### 3.4 Matikan signup publik + set site_url & redirect allowlist
 
@@ -318,7 +327,7 @@ Variabel provisioner (bukan env app; hanya di shell saat menjalankan
 
 ## 5. Checklist go-live
 
-- [ ] Migrasi 01–04 terpasang; verifikasi SQL 3.3 lolos (RLS on, hanya INSERT publik, RPC ada)
+- [ ] Migrasi 01–05 terpasang; verifikasi SQL 3.3 lolos (RLS on, hanya INSERT publik, RPC ada, bucket `ppdb-documents` privat)
 - [ ] `disable_signup: true`, `site_url` & `uri_allow_list` = domain klien (+localhost dev)
 - [ ] Dataset Sanity `production` ada; origin CORS domain klien terdaftar
 - [ ] `NEXT_PUBLIC_SITE_NAME`, `NEXT_PUBLIC_SITE_URL` = identitas & domain klien di env Vercel

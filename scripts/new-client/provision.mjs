@@ -251,13 +251,13 @@ const steps = [
   },
   {
     id: 'supabase-migrations',
-    title: 'Terapkan migrasi supabase/migrations/01..04',
+    title: 'Terapkan migrasi supabase/migrations/01..05',
     describe: (ref) => [
       `# TANPA \`supabase link\` — link menulis state ke supabase/.temp/ repo ini`,
       `# sehingga perintah supabase berikutnya dari checkout ini salah proyek.`,
       `supabase db push --db-url "postgresql://postgres:$SUPABASE_DB_PASSWORD@db.${ref}.supabase.co:5432/postgres"`,
       `#  (butuh nama file migrasi berversi timestamp; fallback bila gagal:)`,
-      `POST ${MGMT_API}/v1/projects/${ref}/database/query   # tiap file 01..04, Bearer $SUPABASE_ACCESS_TOKEN`,
+      `POST ${MGMT_API}/v1/projects/${ref}/database/query   # tiap file 01..05, Bearer $SUPABASE_ACCESS_TOKEN`,
       `#  verifikasi: SELECT pada supabase_migrations.schema_migrations atau to_regclass(...)`,
     ],
     async check(ref) {
@@ -265,15 +265,18 @@ const steps = [
       try {
         const rows = await runSql(ref,
           `SELECT count(*) AS n FROM supabase_migrations.schema_migrations`)
-        if (rows?.[0] && Number(rows[0].n) >= 4) return 'done'
+        if (rows?.[0] && Number(rows[0].n) >= 5) return 'done'
       } catch { /* ledger belum ada (schema tak dibuat) atau token tak ada */ }
       try {
         const rows = await runSql(ref, `SELECT
           to_regclass('public.inquiries') AS t1,
           to_regclass('public.registrations') AS t2,
           to_regclass('public.rate_limit_buckets') AS t3,
-          (SELECT count(*) FROM pg_proc WHERE proname = 'check_rate_limit') AS rpc`)
-        if (rows?.[0]?.t1 && rows?.[0]?.t2 && rows?.[0]?.t3 && Number(rows[0].rpc) >= 1) {
+          to_regclass('public.registration_documents') AS t4,
+          (SELECT count(*) FROM pg_proc WHERE proname = 'check_rate_limit') AS rpc,
+          (SELECT count(*) FROM storage.buckets WHERE id = 'ppdb-documents') AS bucket`)
+        if (rows?.[0]?.t1 && rows?.[0]?.t2 && rows?.[0]?.t3 && rows?.[0]?.t4
+          && Number(rows[0].rpc) >= 1 && Number(rows[0].bucket) >= 1) {
           return 'done'
         }
         return 'pending'
@@ -315,12 +318,13 @@ const steps = [
   },
   {
     id: 'supabase-verify-rls',
-    title: 'Verifikasi RLS & rate limiter (read-only)',
+    title: 'Verifikasi RLS, rate limiter & bucket dokumen (read-only)',
     describe: (ref) => [
       `POST ${MGMT_API}/v1/projects/${ref}/database/query  (Bearer $SUPABASE_ACCESS_TOKEN)`,
       `  SELECT policies pg_policies — hanya "Allow public insert …"`,
       `  SELECT pg_proc — check_rate_limit ada`,
-      `  SELECT pg_class — relrowsecurity = true untuk 3 tabel`,
+      `  SELECT pg_class — relrowsecurity = true untuk 4 tabel`,
+      `  SELECT storage.buckets — ppdb-documents privat, 4 MiB, 4 mime`,
     ],
     async check() { return 'pending' }, // read-only — selalu jalankan
     async run(ref) {
@@ -334,11 +338,21 @@ const steps = [
         `SELECT proname FROM pg_proc WHERE proname='check_rate_limit'`)
       if (!rpc.length) throw new Error('RPC check_rate_limit tidak ditemukan — migrasi 03?')
       const rls = await runSql(ref,
-        `SELECT relname, relrowsecurity FROM pg_class WHERE relname IN ('inquiries','registrations','rate_limit_buckets')`)
+        `SELECT relname, relrowsecurity FROM pg_class WHERE relname IN ('inquiries','registrations','rate_limit_buckets','registration_documents')`)
       const off = rls.filter((r) => !r.relrowsecurity)
       if (off.length) throw new Error(`RLS mati pada: ${off.map((r) => r.relname).join(', ')}`)
-      console.log('  RLS aktif, hanya INSERT publik, RPC check_rate_limit ada.')
-      log(`- RLS/limiter terverifikasi: ${policies.length} policy INSERT, RPC ada`)
+      const bucket = await runSql(ref,
+        `SELECT id, public, file_size_limit, allowed_mime_types FROM storage.buckets WHERE id='ppdb-documents'`)
+      if (!bucket.length) throw new Error('Bucket ppdb-documents tidak ditemukan — migrasi 05?')
+      const b = bucket[0]
+      if (b.public !== false) throw new Error('Bucket ppdb-documents harus privat (public=false)')
+      if (Number(b.file_size_limit) !== 4194304) throw new Error('Bucket ppdb-documents file_size_limit harus 4194304')
+      const mimes = b.allowed_mime_types ?? []
+      for (const m of ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']) {
+        if (!mimes.includes(m)) throw new Error(`Bucket ppdb-documents: mime ${m} tidak diizinkan`)
+      }
+      console.log('  RLS aktif, hanya INSERT publik, RPC ada, bucket ppdb-documents privat.')
+      log(`- RLS/limiter/bucket terverifikasi: ${policies.length} policy INSERT, RPC ada, bucket privat`)
     },
   },
   {
