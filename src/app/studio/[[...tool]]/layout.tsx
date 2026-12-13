@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'MXDP Studio - CMS',
-  description: 'Sanity Studio for MXDP content management.',
+  title: 'Studio Konten',
+  description: 'Pengelolaan konten situs sekolah.',
   robots: 'noindex, nofollow',
 }
 

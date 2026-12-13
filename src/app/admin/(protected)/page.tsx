@@ -11,7 +11,7 @@ import {
 } from '@/lib/admin/format'
 import type { InquiryStatus, RegistrationStatus } from '@/types/admin'
 
-export const metadata: Metadata = { title: 'Ringkasan — MXDP Admin' }
+export const metadata: Metadata = { title: 'Ringkasan — Panel Admin' }
 
 export default async function AdminDashboardPage() {
   await requireAdmin()

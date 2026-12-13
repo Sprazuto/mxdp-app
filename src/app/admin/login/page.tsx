@@ -2,13 +2,13 @@ import type { Metadata } from 'next'
 import { LoginForm } from '@/components/admin/LoginForm'
 
 export const metadata: Metadata = {
-  title: 'Masuk — MXDP Admin',
+  title: 'Masuk — Panel Admin',
   robots: 'noindex, nofollow',
 }
 
 const NOTICES: Record<string, string> = {
-  auth: 'Silakan masuk untuk mengakses MXDP Admin.',
-  forbidden: 'Akun Anda tidak memiliki akses ke MXDP Admin.',
+  auth: 'Silakan masuk untuk mengakses Panel Admin.',
+  forbidden: 'Akun Anda tidak memiliki akses ke Panel Admin.',
   config: 'Layanan belum dikonfigurasi. Hubungi pemilik situs.',
 }
 
@@ -24,7 +24,7 @@ export default async function AdminLoginPage({
   return (
     <main className="adm-login">
       <div className="mx-card adm-login__card">
-        <p className="adm-login__brand">MXDP Admin</p>
+        <p className="adm-login__brand">Panel Admin</p>
         <h1>Masuk</h1>
         <p className="adm-login__hint">
           Area internal untuk memproses inquiry dan pendaftaran PPDB.

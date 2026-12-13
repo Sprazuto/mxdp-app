@@ -13,7 +13,7 @@ import { AdminFilters } from '@/components/admin/AdminFilters'
 import { AdminPagination, StatusChip, WaLink } from '@/components/admin/ui'
 import { INQUIRY_STATUSES, type InquiryStatus } from '@/types/admin'
 
-export const metadata: Metadata = { title: 'Inquiries — MXDP Admin' }
+export const metadata: Metadata = { title: 'Inquiries — Panel Admin' }
 
 const statusOptions = [
   { value: '', label: 'Semua status' },

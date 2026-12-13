@@ -7,7 +7,7 @@ const dataset = process.env.NEXT_PUBLIC_SANITY_DATASET || 'production'
 
 export default defineConfig({
   name: 'mxdp-studio',
-  title: 'MXDP Studio',
+  title: 'Studio Konten',
 
   projectId,
   dataset,

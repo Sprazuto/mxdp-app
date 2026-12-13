@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'MXDP Admin',
-  description: 'Internal back office for MXDP applicant follow-up.',
+  title: 'Panel Admin',
+  description: 'Panel internal untuk menindaklanjuti calon peserta didik.',
   robots: 'noindex, nofollow',
 }
 

@@ -13,7 +13,7 @@ import { BackLink, StatusChip, WaLink } from '@/components/admin/ui'
 import { StatusForm } from '@/components/admin/StatusForm'
 import { INQUIRY_STATUSES, type InquiryStatus } from '@/types/admin'
 
-export const metadata: Metadata = { title: 'Detail Inquiry — MXDP Admin' }
+export const metadata: Metadata = { title: 'Detail Inquiry — Panel Admin' }
 
 export default async function InquiryDetailPage({
   params,

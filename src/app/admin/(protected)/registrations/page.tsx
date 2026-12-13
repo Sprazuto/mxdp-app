@@ -12,7 +12,7 @@ import { AdminFilters } from '@/components/admin/AdminFilters'
 import { AdminPagination, StatusChip, WaLink } from '@/components/admin/ui'
 import { REGISTRATION_STATUSES, type RegistrationStatus } from '@/types/admin'
 
-export const metadata: Metadata = { title: 'Pendaftaran PPDB — MXDP Admin' }
+export const metadata: Metadata = { title: 'Pendaftaran PPDB — Panel Admin' }
 
 const statusOptions = [
   { value: '', label: 'Semua status' },
