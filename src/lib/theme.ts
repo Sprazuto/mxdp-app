@@ -38,7 +38,10 @@ export function isHexColor(value: string | null | undefined): boolean {
 }
 
 /* Invalid or missing CMS values fall back per key, so a half-filled theme in
-   Studio never breaks the palette. */
+   Studio never breaks the palette. This server-side check is the real
+   boundary — the schema's hex validation is only Studio-side UX and can be
+   bypassed through the API — so a hostile value can never reach the inline
+   style on <html>. */
 export function resolveTheme(cms: SiteThemeSettings | null | undefined): BrandTheme {
   const pick = (value: string | null | undefined, fallback: string) => {
     const trimmed = value?.trim()

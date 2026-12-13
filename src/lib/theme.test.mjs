@@ -47,6 +47,31 @@ test('resolveTheme merges valid CMS hexes and ignores invalid ones', () => {
   assert.equal(theme.lav, DEFAULT_THEME.lav)
 })
 
+test('resolveTheme rejects CSS injection values that bypass Studio validation', () => {
+  // Sanity schema validation is Studio-side only; API writes can carry
+  // arbitrary strings. Anything that is not a hex color must never reach
+  // the inline style on <html>.
+  const hostile = [
+    'red;}body{display:none',
+    '#fff;position:fixed',
+    'expression(alert(1))',
+    'url(https://evil.example/x.css)',
+    'var(--sc-ink)',
+  ]
+  for (const value of hostile) {
+    assert.equal(isHexColor(value), false, value)
+    assert.equal(resolveTheme({ pink: value }).pink, DEFAULT_THEME.pink, value)
+  }
+  const theme = resolveTheme({
+    pink: 'red;}body{display:none',
+    peach: 'red;}body{display:none',
+    mint: 'red;}body{display:none',
+    sky: 'red;}body{display:none',
+    lav: 'red;}body{display:none',
+  })
+  assert.deepEqual(theme, DEFAULT_THEME)
+})
+
 test('themeToCssVars maps each color to its --mx-* custom property', () => {
   assert.deepEqual(themeToCssVars(DEFAULT_THEME), {
     '--mx-pink': '#ff9fc8',
