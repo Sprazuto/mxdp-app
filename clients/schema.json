@@ -44,6 +44,15 @@
           "type": "string",
           "description": "Nama user/team Vercel pemilik proyek (opsional bila personal)."
         },
+        "vercelProjectId": {
+          "type": "string",
+          "pattern": "^prj_",
+          "description": "Opsional — escape hatch bila id tidak terbaca otomatis (VERCEL_TOKEN API / vercel project inspect)."
+        },
+        "vercelOrgId": {
+          "type": "string",
+          "description": "Opsional — id org/team Vercel (accountId), dipasangkan dengan vercelProjectId."
+        },
         "supabaseProjectName": { "type": "string", "minLength": 1 },
         "supabaseOrgId": { "type": "string", "minLength": 1 },
         "supabaseRegion": {

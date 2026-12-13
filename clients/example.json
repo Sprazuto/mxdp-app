@@ -6,6 +6,8 @@
     "productionUrl": "https://sekolah-contoh.vercel.app",
     "vercelProjectName": "sekolah-contoh",
     "vercelScope": "nama-user-atau-team",
+    "vercelProjectId": "<opsional-prj_xxxx-jika-tidak-terbaca-otomatis>",
+    "vercelOrgId": "<opsional-account-id>",
     "supabaseProjectName": "sekolah-contoh",
     "supabaseOrgId": "<org-id-dari-supabase-dashboard>",
     "supabaseRegion": "ap-southeast-1",

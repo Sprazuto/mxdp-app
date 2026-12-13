@@ -170,22 +170,29 @@ SEO) boleh diisi nanti lewat Studio — `resolveSite()` menjatuhkan balik ke
 ### 3.7 Buat proyek Vercel + env vars
 
 ```sh
-npx vercel@68.6.0 link --yes --project <slug>
-# atau buat dulu: npx vercel@68.6.0 project add <slug>
+npx vercel@68.6.0 project add <slug>
 ```
+
+**Jangan jalankan `vercel link` di repo ini** — link menimpa
+`.vercel/project.json` checkout Anda, sehingga deploy berikutnya dari repo ini
+tertuju ke proyek klien. `provision.mjs` malah menautkan perintah lewat env
+proses anak `VERCEL_ORG_ID` + `VERCEL_PROJECT_ID`, yang id-nya dibaca dari
+config (`vercelProjectId`/`vercelOrgId`), REST API dengan `VERCEL_TOKEN`, atau
+output `vercel project inspect` — `.vercel/` tidak disentuh.
 
 Hubungkan repo Git klien (fork/branch klien) di dashboard
 **Settings → Git**, lalu isi semua env var wajib dari
 `clients/<slug>/.env.local` ke environment **Production** (dan Preview bila
 perlu). `provision.mjs --apply` melakukan ini lewat `vercel env add` dengan
-nilai di-pipe via stdin — nilai tidak pernah muncul di argv/log.
+nilai di-pipe persis via stdin — nilai tidak pernah muncul di argv/log.
 
 ### 3.8 Deploy pertama
 
 ```sh
-npx vercel@68.6.0 deploy --prod
+VERCEL_ORG_ID=<org> VERCEL_PROJECT_ID=<prj> npx vercel@68.6.0 deploy --prod
 ```
 
+(env linkage yang sama seperti langkah env vars — tanpa `.vercel/` di repo)
 atau push ke branch yang terhubung. Deploy pertama aman dengan `demoForms`
 masih `true` — form publik menjawab 503 tanpa menulis apa pun.
 
@@ -278,6 +285,7 @@ Variabel provisioner (bukan env app; hanya di shell saat menjalankan
 |---|---|
 | `SUPABASE_ACCESS_TOKEN` | Management API — verifikasi RLS (read-only) & PATCH config Auth |
 | `SUPABASE_DB_PASSWORD` | Password DB proyek Supabase baru |
+| `VERCEL_TOKEN` | Opsional — membaca project/org id Vercel lewat REST API |
 | `ADMIN_USER_PASSWORD` | Password sementara user admin pertama |
 
 ---

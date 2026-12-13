@@ -14,6 +14,8 @@
  * Kredensial provisioner lewat env shell (jangan taruh di repo):
  *   SUPABASE_ACCESS_TOKEN  — token personal untuk Management API
  *   SUPABASE_DB_PASSWORD   — password DB proyek Supabase baru
+ *   VERCEL_TOKEN           — opsional; dipakai membaca project/org id lewat
+ *                            REST API (fallback: `vercel project inspect`)
  *   ADMIN_USER_PASSWORD    — password sementara user admin (nama var bisa
  *                            diganti via adminUser.passwordEnvVar di config)
  */
@@ -23,6 +25,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } fr
 import { resolve } from 'node:path'
 import readline from 'node:readline/promises'
 import { parseEnvFile, validateEnv } from './check-env.mjs'
+import { tableFirstColumn } from './lib.mjs'
 
 const SANITY_PIN = 'sanity@6.20.0'
 const VERCEL_PIN = 'vercel@68.6.0'
@@ -47,9 +50,10 @@ async function confirm(question) {
   return answer.trim().toLowerCase() === 'y'
 }
 
-function run(cmd, cmdArgs, { input, capture = true } = {}) {
+function run(cmd, cmdArgs, { input, env, capture = true } = {}) {
   return execFileSync(cmd, cmdArgs, {
     input,
+    env,
     encoding: 'utf8',
     stdio: capture ? ['pipe', 'pipe', 'pipe'] : 'inherit',
   })
@@ -120,6 +124,55 @@ const runSql = (ref, query) =>
 const sanity = (...a) => run('npx', ['--yes', SANITY_PIN, ...a])
 const vercel = (...a) => run('npx', ['--yes', VERCEL_PIN, ...a])
 const supa = (...a) => run('supabase', a)
+
+/**
+ * Isi state.vercelProjectId/vercelOrgId tanpa `vercel link` — link menimpa
+ * .vercel/project.json checkout operator sehingga deploy berikutnya dari repo
+ * ini bisa tertuju ke proyek klien. Sumber id, urutan prioritas:
+ *   1. config (vercelProjectId / vercelOrgId) — escape hatch manual
+ *   2. REST API dengan VERCEL_TOKEN (field `id` + `accountId`)
+ *   3. output `vercel project inspect` (prj_… / team_…)
+ */
+async function resolveVercelIds() {
+  if (state.vercelProjectId && state.vercelOrgId) return
+  let prj = cfg.vercelProjectId
+  let org = cfg.vercelOrgId
+  if ((!prj || !org) && process.env.VERCEL_TOKEN) {
+    const res = await fetch(
+      `https://api.vercel.com/v9/projects/${encodeURIComponent(cfg.vercelProjectName)}`,
+      { headers: { Authorization: `Bearer ${process.env.VERCEL_TOKEN}` } }
+    )
+    if (res.ok) {
+      const data = await res.json()
+      prj ||= data.id
+      org ||= data.accountId
+    }
+  }
+  if (!prj || !org) {
+    const out = vercel('project', 'inspect', cfg.vercelProjectName)
+    prj ||= out.match(/prj_[A-Za-z0-9]+/)?.[0]
+    org ||= out.match(/team_[A-Za-z0-9]+/)?.[0]
+  }
+  if (!prj || !org) {
+    throw new Error(
+      'VERCEL_PROJECT_ID/ORG_ID tidak terbaca — isi vercelProjectId & vercelOrgId ' +
+      'di config, atau set VERCEL_TOKEN di shell'
+    )
+  }
+  state.vercelProjectId = prj
+  state.vercelOrgId = org
+  saveState()
+}
+
+/** Env proses-anak yang menautkan perintah vercel ke proyek klien (tanpa .vercel/). */
+async function vercelChildEnv() {
+  await resolveVercelIds()
+  return {
+    ...process.env,
+    VERCEL_ORG_ID: state.vercelOrgId,
+    VERCEL_PROJECT_ID: state.vercelProjectId,
+  }
+}
 
 const steps = [
   {
@@ -311,27 +364,36 @@ const steps = [
     title: 'Proyek Vercel + env vars',
     describe: () => [
       `npx --yes ${VERCEL_PIN} project add ${cfg.vercelProjectName}${cfg.vercelScope ? ` --scope ${cfg.vercelScope}` : ''}`,
-      `npx --yes ${VERCEL_PIN} link --yes --project ${cfg.vercelProjectName}`,
-      `npx --yes ${VERCEL_PIN} env ls production`,
-      `npx --yes ${VERCEL_PIN} env add <NAMA> production   # nilai di-pipe dari ${cfg.envFile} via stdin — tidak pernah dicetak`,
+      `# JANGAN \`vercel link\` di repo ini — .vercel/project.json checkout operator`,
+      `# akan tertimpa dan deploy berikutnya salah proyek. Sebagai gantinya id`,
+      `# dibaca (config / VERCEL_TOKEN API / \`vercel project inspect\`) lalu`,
+      `# proses anak berjalan dengan VERCEL_ORG_ID + VERCEL_PROJECT_ID:`,
+      `VERCEL_ORG_ID=<org> VERCEL_PROJECT_ID=<prj> npx --yes ${VERCEL_PIN} env ls production`,
+      `… env add <NAMA> production   # nilai di-pipe persis (tanpa newline) dari ${cfg.envFile}`,
       `# hubungkan repo Git di dashboard: Settings → Git`,
     ],
     async check() {
       try {
-        const out = vercel('project', 'ls')
-        return out.split('\n').some((l) => l.includes(cfg.vercelProjectName)) ? 'done' : 'pending'
+        const names = tableFirstColumn(vercel('project', 'ls'))
+        return names.has(cfg.vercelProjectName) ? 'done' : 'pending'
       } catch { return 'unknown' }
     },
     async run() {
-      vercel('project', 'add', cfg.vercelProjectName)
-      vercel('link', '--yes', '--project', cfg.vercelProjectName)
-      const existing = vercel('env', 'ls', 'production')
+      const names = tableFirstColumn(vercel('project', 'ls'))
+      if (!names.has(cfg.vercelProjectName)) {
+        const addArgs = ['project', 'add', cfg.vercelProjectName]
+        if (cfg.vercelScope) addArgs.push('--scope', cfg.vercelScope)
+        vercel(...addArgs)
+      }
+      const childEnv = await vercelChildEnv()
+      const existing = tableFirstColumn(
+        run('npx', ['--yes', VERCEL_PIN, 'env', 'ls', 'production'], { env: childEnv })
+      )
       const added = []
       for (const [name, value] of clientEnv) {
-        if (!value) continue
-        if (existing.split('\n').some((l) => l.trim().startsWith(name))) continue
+        if (!value || existing.has(name)) continue
         execFileSync('npx', ['--yes', VERCEL_PIN, 'env', 'add', name, 'production'],
-          { input: `${value}\n`, stdio: ['pipe', 'pipe', 'pipe'] })
+          { input: value, env: childEnv, stdio: ['pipe', 'pipe', 'pipe'] })
         added.push(name)
       }
       console.log(`  Env vars diset: ${added.length ? added.join(', ') : '(tidak ada yang baru)'}`)
@@ -343,12 +405,14 @@ const steps = [
     id: 'deploy',
     title: 'Deploy pertama',
     describe: () => [
-      `npx --yes ${VERCEL_PIN} deploy --prod`,
+      `VERCEL_ORG_ID=<org> VERCEL_PROJECT_ID=<prj> npx --yes ${VERCEL_PIN} deploy --prod`,
+      `# env linkage sama seperti langkah env vars — .vercel/ tidak disentuh`,
       `# atau push ke branch Git yang terhubung ke proyek`,
     ],
     async check() { return 'pending' },
     async run() {
-      const out = vercel('deploy', '--prod')
+      const childEnv = await vercelChildEnv()
+      const out = run('npx', ['--yes', VERCEL_PIN, 'deploy', '--prod'], { env: childEnv })
       state.lastDeploy = new Date().toISOString()
       saveState()
       const url = out.trim().split('\n').pop()
