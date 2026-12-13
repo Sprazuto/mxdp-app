@@ -1,10 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { contactFormSchema } from '@/lib/validations/contact'
-import { createSupabaseServerClient } from '@/lib/supabase/client'
+import { createSupabaseServerClient, isSupabaseConfigured } from '@/lib/supabase/client'
+import { checkRateLimitDistributed, getClientIp } from '@/lib/rate-limit'
 import { Resend } from 'resend'
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@mxdp.id'
-const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'noreply@mxdp.id'
+// No guessed defaults: ADMIN_EMAIL is the recipient for applicant PII and
+// FROM_EMAIL must be a Resend-verified sender — emailing a placeholder
+// address would leak data to a mailbox we do not control.
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL
+const FROM_EMAIL = process.env.RESEND_FROM_EMAIL
+
+// Max 5 contact submissions per IP per minute. Enforced atomically in
+// Postgres across instances once migration 03_rate_limiting.sql is applied;
+// degrades to an instance-local limiter otherwise. See src/lib/rate-limit.ts.
+const RATE_LIMIT = { limit: 5, windowMs: 60_000 }
+
+// Honeypot field name shared with src/components/admission-forms.tsx.
+// Bots that fill it get a fake success so the trap is not revealed.
+const HONEYPOT_FIELD = 'website'
 
 function getResendClient() {
   const apiKey = process.env.RESEND_API_KEY
@@ -14,10 +27,39 @@ function getResendClient() {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json()
-    
+    const ip = getClientIp(request)
+    const rate = await checkRateLimitDistributed(`contact:${ip}`, RATE_LIMIT.limit, RATE_LIMIT.windowMs)
+    if (rate.degraded) {
+      console.warn('[contact] distributed rate limiter unavailable; decision is instance-local only')
+    }
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { message: 'Terlalu banyak permintaan. Silakan coba lagi nanti.' },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } }
+      )
+    }
+
+    let body: unknown
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json(
+        { message: 'Data tidak valid', errors: {} },
+        { status: 400 }
+      )
+    }
+
+    const honeypot =
+      body && typeof body === 'object'
+        ? (body as Record<string, unknown>)[HONEYPOT_FIELD]
+        : undefined
+    if (typeof honeypot === 'string' && honeypot.trim().length > 0) {
+      console.warn('[contact] honeypot triggered; dropping submission without storing')
+      return NextResponse.json({ message: 'Formulir berhasil dikirim', success: true })
+    }
+
     const validationResult = contactFormSchema.safeParse(body)
-    
+
     if (!validationResult.success) {
       return NextResponse.json(
         { message: 'Data tidak valid', errors: validationResult.error.flatten().fieldErrors },
@@ -27,20 +69,28 @@ export async function POST(request: NextRequest) {
 
     const data = validationResult.data
 
+    if (!isSupabaseConfigured()) {
+      console.error('[contact] Supabase env vars missing; cannot store inquiry')
+      return NextResponse.json(
+        { message: 'Layanan formulir belum dikonfigurasi. Silakan coba lagi nanti.' },
+        { status: 503 }
+      )
+    }
+
     const supabase = createSupabaseServerClient()
 
+    // Column names match supabase/migrations/01_inquiries.sql exactly.
     const { error: dbError } = await supabase
       .from('inquiries')
       .insert({
         parent_name: data.parentName,
         child_name: data.childName,
-        child_age: data.childAge,
-        whatsapp: data.whatsapp,
+        child_age: String(data.childAge),
+        phone_number: data.whatsapp,
         email: data.email || null,
-        preferred_date: data.preferredDate,
+        preferred_visit_date: data.preferredDate || null,
         notes: data.notes || null,
-        status: 'new',
-        created_at: new Date().toISOString(),
+        status: 'NEW',
       })
 
     if (dbError) {
@@ -52,11 +102,18 @@ export async function POST(request: NextRequest) {
     }
 
     const resend = getResendClient()
-    
-    if (resend) {
+
+    if (!resend) {
+      console.warn('[contact] RESEND_API_KEY not set; inquiry stored but notification emails skipped')
+    } else if (!FROM_EMAIL) {
+      console.warn('[contact] RESEND_FROM_EMAIL not set; notification emails skipped')
+    } else {
+      if (!ADMIN_EMAIL) {
+        console.warn('[contact] ADMIN_EMAIL not set; admin notification skipped')
+      }
       try {
-        await Promise.all([
-          resend.emails.send({
+        const results = await Promise.all([
+          ADMIN_EMAIL ? resend.emails.send({
             from: FROM_EMAIL,
             to: ADMIN_EMAIL,
             subject: `📩 Inquiry Baru: ${data.parentName} - ${data.childName}`,
@@ -113,7 +170,7 @@ export async function POST(request: NextRequest) {
                 </body>
               </html>
             `,
-          }),
+          }) : Promise.resolve(null),
           data.email ? resend.emails.send({
             from: FROM_EMAIL,
             to: data.email,
@@ -133,7 +190,7 @@ export async function POST(request: NextRequest) {
                   <div style="background: #f9fafb; padding: 30px; border-radius: 0 0 12px 12px; border: 1px solid #e5e7eb; border-top: none;">
                     <p style="font-size: 16px; margin-bottom: 20px;">Halo <strong>${data.parentName}</strong>,</p>
                     <p style="margin-bottom: 20px;">Kami telah menerima permintaan kunjungan sekolah untuk anak Anda, <strong>${data.childName}</strong> (${data.childAge} tahun). Tim kami akan menghubungi Anda via WhatsApp (<a href="https://wa.me/${data.whatsapp.replace(/\D/g, '')}" style="color: #0d9488;">${data.whatsapp}</a>) dalam 1x24 jam untuk mengonfirmasi jadwal.</p>
-                    
+
                     <div style="background: white; padding: 20px; border-radius: 8px; border: 1px solid #e5e7eb; margin: 20px 0;">
                       <h3 style="margin: 0 0 12px; font-size: 16px; color: #1f2937;">Detail Pendaftaran:</h3>
                       <ul style="margin: 0; padding-left: 20px; color: #374151;">
@@ -144,16 +201,22 @@ export async function POST(request: NextRequest) {
                         ${data.notes ? `<li><strong>Catatan:</strong> ${data.notes}</li>` : ''}
                       </ul>
                     </div>
-                    
+
                     <p style="font-size: 14px; color: #6b7280; margin-top: 24px;">Jika Anda memiliki pertanyaan, silakan balas email ini atau hubungi kami via WhatsApp.</p>
                     <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
-                    <p style="font-size: 12px; color: #9ca3af; margin: 0; text-align: center;">MXDP Edukasi • Jl. Pendidikan No. 123, Jakarta Selatan</p>
+                    <p style="font-size: 12px; color: #9ca3af; margin: 0; text-align: center;">MXDP Edukasi</p>
                   </div>
                 </body>
               </html>
             `,
-          }) : Promise.resolve(),
+          }) : Promise.resolve(null),
         ])
+
+        for (const result of results) {
+          if (result?.error) {
+            console.error('[contact] Resend send failed:', result.error.message)
+          }
+        }
       } catch (emailError) {
         console.error('Email error:', emailError)
       }

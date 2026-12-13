@@ -13,7 +13,7 @@ export const ppdbChildSchema = z.object({
   childFullName: z.string().min(2, 'Nama lengkap anak minimal 2 karakter').max(100, 'Nama terlalu panjang'),
   childNickname: z.string().max(50, 'Nama panggilan maksimal 50 karakter').optional(),
   childDob: z.string().min(1, 'Tanggal lahir wajib diisi'),
-  gender: z.enum(['L', 'P']).optional().refine(val => val === 'L' || val === 'P', 'Jenis kelamin wajib dipilih'),
+  gender: z.enum(['L', 'P'], 'Jenis kelamin wajib dipilih'),
 })
 
 export const ppdbProgramSchema = z.object({

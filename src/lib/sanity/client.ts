@@ -1,5 +1,5 @@
 import { createClient } from 'next-sanity'
-import imageUrlBuilder from '@sanity/image-url'
+import { createImageUrlBuilder } from '@sanity/image-url'
 import { apiVersion, dataset, projectId } from './config'
 
 const hasConfig = Boolean(projectId && dataset)
@@ -28,7 +28,7 @@ export function isSanityConfigured(): boolean {
   return hasConfig
 }
 
-const builder = hasConfig && sanityClient ? imageUrlBuilder(sanityClient) : null
+const builder = hasConfig && sanityClient ? createImageUrlBuilder(sanityClient) : null
 
 export function urlFor(source: SanityImage | null | undefined) {
   if (!builder) return null

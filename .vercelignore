@@ -1,0 +1,22 @@
+# Files excluded from `vercel deploy` uploads.
+# Belt-and-suspenders with .gitignore: secrets and worker scratch must
+# never reach Vercel's build infrastructure.
+
+# secrets — never upload
+.env*
+*.pem
+
+# worker scratch backups/reports — never upload
+.worker-backups/
+
+# local tooling output
+.next/
+node_modules/
+*.tsbuildinfo
+.orca-daemon-*/
+.orca-ab-*/
+cbm-daemon-*/
+*.log
+
+# vercel link metadata (CLI-internal)
+.vercel

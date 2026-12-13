@@ -1,15 +1,75 @@
 /** @type {import('next').NextConfig} */
+
+const isDev = process.env.NODE_ENV === 'development'
+
+/* Static (nonce-free) CSP: 'unsafe-inline' in script-src/style-src is
+   required because Next.js emits inline RSC/hydration scripts and next/font
+   injects inline <style> tags; nonces would force every route dynamic.
+   'unsafe-eval'/ws: are dev-only (React refresh/HMR);
+   upgrade-insecure-requests is prod-only so http://localhost keeps working.
+   core.sanity-cdn.com serves Sanity Studio's bridge script and
+   design-system-static.sanity.io its Inter font — both required by the
+   embedded Studio at /studio; exact origins, no wildcards. */
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://core.sanity-cdn.com`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data: https://cdn.sanity.io https://*.tile.openstreetmap.org",
+  "font-src 'self' data: https://design-system-static.sanity.io",
+  `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.sanity.io wss://*.sanity.io${isDev ? ' ws:' : ''}`,
+  "media-src 'self'",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  ...(isDev ? [] : ['upgrade-insecure-requests']),
+].join('; ')
+
+const securityHeaders = [
+  { key: 'Content-Security-Policy', value: contentSecurityPolicy },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  {
+    key: 'Permissions-Policy',
+    value: 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
+  },
+  {
+    key: 'Strict-Transport-Security',
+    value: 'max-age=63072000; includeSubDomains',
+  },
+]
+
 const nextConfig = {
-  experimental: {
-    turbo: {
-      rules: {
-        "*.css": {
-          loaders: ["@tailwindcss/turbopack"],
-          as: "*.css",
-        },
+  turbopack: {
+    rules: {
+      '*.css': {
+        loaders: ['@tailwindcss/turbopack'],
+        as: '*.css',
       },
     },
   },
-};
+  headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: securityHeaders,
+      },
+      {
+        /* scrollcraft assets are unversioned (no content hash), so immutable
+           long-cache is unsafe; 1h browser cache + 1d SWR replaces the public/
+           default of max-age=0 must-revalidate. */
+        source: '/scrollcraft/:path*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=3600, stale-while-revalidate=86400',
+          },
+        ],
+      },
+    ]
+  },
+}
 
-module.exports = nextConfig;
+module.exports = nextConfig

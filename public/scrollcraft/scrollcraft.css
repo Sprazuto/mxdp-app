@@ -398,8 +398,19 @@ video[data-sc-scrub].sc-has-clip { opacity: 1; }
      region instead, so the same items are all still gettable without motion.
      A build that would rather re-lay the rail out as a grid can still do that;
      this is the floor, not the ceiling. */
+  /* The pinned acts keep their chapter fades but lose most of the scroll
+     track: the engine writes span*100vh inline, so the sheet shortens the
+     traverse with a max-height cap rather than fighting the attribute. */
+  [data-sc-act="pin"],
+  [data-sc-act="scrub"] { max-height: 160vh !important; }
+  /* A pan act is already a native horizontal scroller here, so its pinned
+     span is dead vertical scroll. Collapse it outright — the same shape a
+     mobile degrade uses — rather than merely shortening it. */
+  [data-sc-act="pan"] { height: auto !important; }
   [data-sc-act="pan"] .sc-stage,
   [data-sc-act="pan"] [data-sc-stage] {
+    position: static !important;
+    height: auto !important; min-height: 0 !important;
     overflow-x: auto; overflow-y: hidden;
     overscroll-behavior-x: contain;
     scroll-snap-type: x proximity;
