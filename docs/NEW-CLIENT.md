@@ -80,17 +80,31 @@ pilih yang terdekat dengan pengguna (Indonesia → `ap-southeast-1`).
 
 ### 3.2 Terapkan migrasi `supabase/migrations/01..04`
 
+**Jangan jalankan `supabase link`** — link menulis state ke `supabase/.temp/`
+di checkout ini, sehingga perintah `supabase` berikutnya dari repo ini tertuju
+ke proyek klien. Terapkan migrasi tanpa menautkan repo:
+
 ```sh
-supabase link --project-ref <REF>
-supabase db push
+# Path A — push langsung ke DB klien (password lewat env shell, tidak dicatat):
+supabase db push --db-url "postgresql://postgres:$SUPABASE_DB_PASSWORD@db.<REF>.supabase.co:5432/postgres"
+```
+
+Catatan: `db push` mengharapkan nama file berversi timestamp; jika gagal (atau
+koneksi Postgres langsung tidak tersedia), gunakan Path B — terapkan tiap file
+`01..04` lewat SQL editor dashboard atau Management API:
+
+```sh
+curl -X POST "https://api.supabase.com/v1/projects/<REF>/database/query" \
+  -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"query\": \"<isi file migrasi>\"}"
 ```
 
 Empat migrasi membuat: `inquiries` (01), `registrations` (02),
 `rate_limit_buckets` + RPC `check_rate_limit` (03), dan penguncian RLS data
-pelamar (04). Jika `db push` tidak bisa dipakai (mis. koneksi Postgres
-langsung tidak tersedia), terapkan tiap file lewat SQL editor dashboard atau
-Management API `POST /v1/projects/<REF>/database/query` — cara ini juga yang
-dipakai saat migrasi 04 pertama kali diterapkan (lihat catatan di file 04).
+pelamar (04). `provision.mjs --apply` mencoba Path A lalu otomatis fallback ke
+Path B per file; Management API juga cara yang dipakai saat migrasi 04 pertama
+kali diterapkan (lihat catatan di file 04).
 
 ### 3.3 Verifikasi RLS & rate limiter
 

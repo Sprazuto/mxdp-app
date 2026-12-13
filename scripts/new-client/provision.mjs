@@ -21,8 +21,8 @@
  */
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import readline from 'node:readline/promises'
 import { parseEnvFile, validateEnv } from './check-env.mjs'
 import { tableFirstColumn } from './lib.mjs'
@@ -253,23 +253,64 @@ const steps = [
     id: 'supabase-migrations',
     title: 'Terapkan migrasi supabase/migrations/01..04',
     describe: (ref) => [
-      `supabase link --project-ref ${ref}`,
-      `supabase migration list --linked   # semua migrasi harus "applied"`,
-      `supabase db push   # alternatif: Management API POST /v1/projects/${ref}/database/query`,
+      `# TANPA \`supabase link\` — link menulis state ke supabase/.temp/ repo ini`,
+      `# sehingga perintah supabase berikutnya dari checkout ini salah proyek.`,
+      `supabase db push --db-url "postgresql://postgres:$SUPABASE_DB_PASSWORD@db.${ref}.supabase.co:5432/postgres"`,
+      `#  (butuh nama file migrasi berversi timestamp; fallback bila gagal:)`,
+      `POST ${MGMT_API}/v1/projects/${ref}/database/query   # tiap file 01..04, Bearer $SUPABASE_ACCESS_TOKEN`,
+      `#  verifikasi: SELECT pada supabase_migrations.schema_migrations atau to_regclass(...)`,
     ],
     async check(ref) {
       if (!state.supabaseProjectRef) return 'pending'
       try {
         const rows = await runSql(ref,
-          `SELECT version FROM supabase_migrations.schema_migrations ORDER BY version`)
-        if (Array.isArray(rows) && rows.length >= 4) return 'done'
-      } catch { /* token tidak ada → biarkan check lokal */ }
-      return 'pending'
+          `SELECT count(*) AS n FROM supabase_migrations.schema_migrations`)
+        if (rows?.[0] && Number(rows[0].n) >= 4) return 'done'
+      } catch { /* ledger belum ada (schema tak dibuat) atau token tak ada */ }
+      try {
+        const rows = await runSql(ref, `SELECT
+          to_regclass('public.inquiries') AS t1,
+          to_regclass('public.registrations') AS t2,
+          to_regclass('public.rate_limit_buckets') AS t3,
+          (SELECT count(*) FROM pg_proc WHERE proname = 'check_rate_limit') AS rpc`)
+        if (rows?.[0]?.t1 && rows?.[0]?.t2 && rows?.[0]?.t3 && Number(rows[0].rpc) >= 1) {
+          return 'done'
+        }
+        return 'pending'
+      } catch { return 'unknown' }
     },
     async run(ref) {
-      supa('link', '--project-ref', ref)
-      const out = supa('db', 'push')
-      console.log(out.trim().split('\n').slice(0, 5).join('\n'))
+      if (DB_PASSWORD) {
+        const dbUrl =
+          `postgresql://postgres:${encodeURIComponent(DB_PASSWORD)}@db.${ref}.supabase.co:5432/postgres`
+        try {
+          // Output tidak dicetak; pesan error ditelan agar db-url (password)
+          // tidak pernah muncul via err.message.
+          run('supabase', ['db', 'push', '--db-url', dbUrl])
+          console.log('  Migrasi diterapkan via db push --db-url.')
+          log('- Migrasi via supabase db push --db-url (repo tidak di-link)')
+          return
+        } catch {
+          console.log('  ! db push --db-url gagal — fallback Management API per file')
+        }
+      }
+      if (!MGMT_TOKEN) {
+        throw new Error(
+          'Butuh SUPABASE_DB_PASSWORD (db push --db-url) atau SUPABASE_ACCESS_TOKEN (Management API)'
+        )
+      }
+      const dir = resolve('supabase/migrations')
+      const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()
+      const applied = new Set(state.appliedMigrations ?? [])
+      for (const f of files) {
+        if (applied.has(f)) continue
+        await runSql(ref, readFileSync(join(dir, f), 'utf8'))
+        applied.add(f)
+        state.appliedMigrations = [...applied]
+        saveState()
+        console.log(`  ${f} diterapkan via Management API.`)
+        log(`- Migrasi ${f} via Management API`)
+      }
     },
   },
   {
