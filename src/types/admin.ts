@@ -35,3 +35,24 @@ export interface Registration {
   status: RegistrationStatus
   notes: string | null
 }
+
+/* Mirrors supabase/migrations/05_registration_documents.sql; objects live in
+   the private `ppdb-documents` bucket at `<registration_id>/<document_id>.<ext>`. */
+export const REGISTRATION_DOCUMENT_KINDS = [
+  'akta_kelahiran',
+  'kartu_keluarga',
+  'foto_anak',
+  'lainnya',
+] as const
+export type RegistrationDocumentKind = (typeof REGISTRATION_DOCUMENT_KINDS)[number]
+
+export interface RegistrationDocument {
+  id: string
+  registration_id: string
+  kind: RegistrationDocumentKind
+  storage_path: string
+  original_name: string
+  mime_type: string
+  size_bytes: number
+  created_at: string
+}

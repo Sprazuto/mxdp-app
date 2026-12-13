@@ -1548,8 +1548,71 @@ section { position: relative; }
 .adm-detail__side { padding: var(--sc-4) var(--sc-5); position: sticky; top: calc(var(--sc-8) + 1rem); }
 .adm-status { display: flex; flex-direction: column; gap: var(--sc-3); }
 .adm-status .mx-btn { width: 100%; }
+.adm-status .adm-wa--cta { align-self: flex-start; }
 .adm-flash { margin: 0; font-size: var(--sc-t-sm); font-weight: 700; }
 .adm-flash--ok { color: var(--mx-mint-deep); }
+
+.adm-check {
+  display: inline-flex; align-items: center; gap: var(--sc-2);
+  font-size: var(--sc-t-sm); font-weight: 700; cursor: pointer;
+}
+.adm-check__box {
+  flex: none; width: 1.3rem; height: 1.3rem; border-radius: var(--sc-r-sm);
+  display: grid; place-items: center;
+  background: var(--sc-canvas); border: 1.5px solid var(--sc-hairline-strong);
+  color: var(--sc-accent-ink); transition: background var(--sc-d-fast) var(--sc-ease-out);
+}
+.adm-check__box:hover { border-color: var(--sc-accent); }
+.adm-check__box[data-checked] { background: var(--sc-accent); border-color: var(--sc-accent); }
+.adm-check__box[data-disabled] { opacity: 0.5; cursor: not-allowed; }
+.adm-check__box:focus-visible {
+  outline: none; border-color: var(--sc-accent);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--mx-lav) 55%, transparent);
+}
+.adm-check__mark { display: grid; place-items: center; }
+.adm-check__mark svg { width: 0.9em; height: 0.9em; stroke-width: 3; }
+
+/* ---- export + documents ---------------------------------------------------- */
+.adm-export { margin-left: auto; align-self: center; }
+
+.adm-docs { margin-top: var(--sc-4); padding: var(--sc-4) var(--sc-5); }
+.adm-docs h2 {
+  margin: 0 0 var(--sc-2); font-family: var(--sc-font-display); font-weight: 600;
+  font-size: var(--sc-t-lg); letter-spacing: var(--sc-track-tight);
+}
+.adm-docs__empty { margin: 0; padding: var(--sc-4) 0; color: var(--sc-ink-soft); font-weight: 600; }
+.adm-docs__list { list-style: none; margin: 0; padding: 0; }
+.adm-docs__row {
+  display: flex; align-items: center; gap: var(--sc-3); flex-wrap: wrap;
+  padding: var(--sc-3) 0; border-bottom: 1px solid var(--sc-hairline);
+}
+.adm-docs__row:last-child { border-bottom: 0; }
+.adm-docs__kind { flex: none; }
+.adm-docs__name { flex: 1; min-width: 10rem; font-weight: 700; overflow-wrap: anywhere; }
+.adm-docs__meta { font-size: var(--sc-t-xs); font-weight: 700; color: var(--sc-ink-soft); white-space: nowrap; }
+.adm-docs__actions { margin-left: auto; display: flex; gap: var(--sc-2); }
+.adm-docs__actions .mx-btn { min-height: 2.4rem; padding: 0.4rem 0.9rem; font-size: var(--sc-t-sm); }
+.adm-docs__delete { color: var(--mx-pink-deep); }
+.adm-docs .field__err { margin-top: var(--sc-3); }
+
+/* ---- confirm dialog -------------------------------------------------------- */
+.adm-dialog__backdrop {
+  position: fixed; inset: 0; z-index: calc(var(--sc-z-nav) + 20);
+  background: color-mix(in oklab, var(--sc-ink) 45%, transparent);
+}
+.adm-dialog {
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  z-index: calc(var(--sc-z-nav) + 21);
+  width: min(26rem, calc(100vw - 2rem)); padding: var(--sc-5);
+  background: var(--sc-surface); border: 1.5px solid var(--sc-hairline);
+  border-radius: var(--sc-r-lg); box-shadow: var(--sc-e3);
+}
+.adm-dialog__title {
+  margin: 0 0 var(--sc-2); font-family: var(--sc-font-display); font-weight: 600;
+  font-size: var(--sc-t-lg); letter-spacing: var(--sc-track-tight);
+}
+.adm-dialog__desc { margin: 0; font-size: var(--sc-t-sm); color: var(--sc-ink-soft); overflow-wrap: anywhere; }
+.adm-dialog__actions { display: flex; justify-content: flex-end; gap: var(--sc-2); margin-top: var(--sc-4); }
 
 /* ---- login --------------------------------------------------------------- */
 .adm-login {
