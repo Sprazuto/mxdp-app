@@ -3,6 +3,7 @@ import { Fredoka, Nunito } from 'next/font/google'
 import './globals.css'
 import { EducationalOrganizationJsonLd } from '@/components/JsonLd'
 import { getSite } from '@/lib/site-server'
+import { themeToCssVars } from '@/lib/theme'
 
 const fredoka = Fredoka({
   variable: '--font-display',
@@ -18,11 +19,15 @@ export async function generateMetadata(): Promise<Metadata> {
   const site = await getSite()
   const title = site.seo.title ?? `${site.fullName} - ${site.tagline}`
   const description = site.seo.description ?? site.description
-  const images = site.seo.ogImageUrl
-    ? [{ url: site.seo.ogImageUrl }]
-    : [{ url: '/og-image.jpg', width: 1200, height: 630, alt: title }]
+  /* Sanity seo.ogImage wins when set; otherwise the generated
+     opengraph-image/twitter-image file conventions apply — so the `images`
+     key is only emitted for the CMS override. */
+  const images = site.seo.ogImageUrl ? { images: [{ url: site.seo.ogImageUrl }] } : {}
   return {
     metadataBase: new URL(site.url),
+    icons: {
+      icon: [{ url: site.faviconUrl ?? '/logo.png' }],
+    },
     title: {
       default: title,
       template: `%s | ${site.name}`,
@@ -43,13 +48,13 @@ export async function generateMetadata(): Promise<Metadata> {
       siteName: site.name,
       title,
       description,
-      images,
+      ...images,
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description,
-      images: [images[0].url],
+      ...(site.seo.ogImageUrl ? { images: [site.seo.ogImageUrl] } : {}),
     },
     /* Rendered only when GOOGLE_SITE_VERIFICATION is set at build/deploy
        time; the resolver skips undefined values so no placeholder meta
@@ -67,11 +72,16 @@ export const viewport: Viewport = {
   maximumScale: 5,
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const site = await getSite()
   return (
-    <html lang="id" className={`${fredoka.variable} ${nunito.variable}`}>
+    <html
+      lang="id"
+      className={`${fredoka.variable} ${nunito.variable}`}
+      style={themeToCssVars(site.theme)}
+    >
       <body>
         <EducationalOrganizationJsonLd />
         {children}

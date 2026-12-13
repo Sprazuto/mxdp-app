@@ -11,5 +11,7 @@ export async function getSite(): Promise<SiteInfo> {
   const site = resolveSite(settings)
   const ogImageUrl = settings?.seo?.ogImage ? urlFor(settings.seo.ogImage)?.url() : null
   if (ogImageUrl) site.seo.ogImageUrl = ogImageUrl
+  site.logoUrl = settings?.logo ? urlFor(settings.logo)?.url() ?? null : null
+  site.faviconUrl = settings?.favicon ? urlFor(settings.favicon)?.url() ?? null : null
   return site
 }

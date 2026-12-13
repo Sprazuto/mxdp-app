@@ -37,6 +37,23 @@ export const siteSettings = defineType({
       options: { hotspot: true },
     }),
     defineField({
+      name: 'theme',
+      title: 'Brand Colors',
+      description: 'Hex colors for the five pastel brand anchors. Leave empty to keep the defaults.',
+      type: 'object',
+      fields: (['pink', 'peach', 'mint', 'sky', 'lav'] as const).map((color) =>
+        defineField({
+          name: color,
+          title: color === 'lav' ? 'Lavender' : color[0].toUpperCase() + color.slice(1),
+          type: 'string',
+          validation: (rule) =>
+            rule.regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, {
+              name: 'hex color (contoh: #ff9fc8)',
+            }),
+        })
+      ),
+    }),
+    defineField({
       name: 'contactEmail',
       title: 'Contact Email',
       type: 'string',

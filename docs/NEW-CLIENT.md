@@ -26,7 +26,7 @@ Konfigurasi klien dideskripsikan oleh `clients/<slug>.json`
 | `supabase` CLI | https://supabase.com/docs/guides/cli |
 | Personal access token Supabase (opsional tapi direkomendasikan) | https://supabase.com/dashboard/account/tokens — dipakai langkah verifikasi RLS & konfigurasi Auth via Management API; ekspor sebagai `SUPABASE_ACCESS_TOKEN` di shell, **jangan** taruh di file repo |
 | Akun Resend (opsional) | https://resend.com — hanya jika email notifikasi dipakai |
-| Hak edit repo | Klien baru memerlukan commit perubahan identitas di `src/lib/site.ts` |
+| Hak edit repo | Hanya untuk mengubah template; identitas klien diatur lewat env vars + Sanity, tanpa edit kode |
 
 Versi CLI yang dipakai provisioning dipin: `sanity@6.20.0` (mengikuti versi di
 repo) dan `vercel@68.6.0` (rilis >= 7 hari sebelum adopsi; perbarui dengan
@@ -166,16 +166,20 @@ npx sanity@6.20.0 cors add https://<slug>.vercel.app --credentials
 
 Jika klien punya domain kustom, tambahkan juga origin tersebut nanti.
 
-### 3.6 Sesuaikan identitas situs di kode
+### 3.6 Sesuaikan identitas situs lewat env vars
 
-Ini satu-satunya langkah yang mengubah kode, dilakukan di branch klien
-(`src/lib/site.ts`):
+Identitas diatur lewat env vars di `clients/<slug>/.env.local` (disalin ke
+Vercel pada langkah 3.7) — tidak ada edit kode per klien:
 
-- `SITE.name` / `SITE.fullName` → nama sekolah klien.
-- `SITE.url` → `https://<slug>.vercel.app` (dipakai `robots.ts`, `sitemap.ts`,
-  canonical/OG URL).
-- `SITE.demoForms` → biarkan `true` untuk deploy pertama; set `false` saat
-  go-live (lihat 3.10).
+- `NEXT_PUBLIC_SITE_NAME` → nama sekolah klien (dipakai `SITE.name`/`fullName`
+  sebagai fallback sebelum `siteSettings.siteName` terisi).
+- `NEXT_PUBLIC_SITE_URL` → `https://<slug>.vercel.app` (dipakai `robots.ts`,
+  `sitemap.ts`, canonical/OG URL). Bila kosong, fallback ke
+  `https://${VERCEL_PROJECT_PRODUCTION_URL}` yang diisi otomatis Vercel,
+  lalu `http://localhost:3000`.
+- `NEXT_PUBLIC_SITE_TAGLINE` → tagline untuk title metadata/OG default.
+- `NEXT_PUBLIC_DEMO_FORMS` → biarkan `true` untuk deploy pertama; set `false`
+  saat go-live (lihat 3.11).
 
 Nilai yang dioverride Sanity `siteSettings` (nama, deskripsi, kontak, sosmed,
 SEO) boleh diisi nanti lewat Studio — `resolveSite()` menjatuhkan balik ke
@@ -207,8 +211,9 @@ VERCEL_ORG_ID=<org> VERCEL_PROJECT_ID=<prj> npx vercel@68.6.0 deploy --prod
 ```
 
 (env linkage yang sama seperti langkah env vars — tanpa `.vercel/` di repo)
-atau push ke branch yang terhubung. Deploy pertama aman dengan `demoForms`
-masih `true` — form publik menjawab 503 tanpa menulis apa pun.
+atau push ke branch yang terhubung. Deploy pertama aman dengan
+`NEXT_PUBLIC_DEMO_FORMS=true` — form publik menjawab 503 tanpa menulis apa
+pun.
 
 ### 3.9 Buat user admin + `ADMIN_EMAILS`
 
@@ -231,7 +236,8 @@ Pastikan email yang sama ada di `ADMIN_EMAILS` (env var, comma-separated) —
 
 Buka `https://<slug>.vercel.app/studio`, login dengan akun Sanity owner, isi:
 
-- **siteSettings** (singleton) — nama situs, deskripsi, logo, kontak
+- **siteSettings** (singleton) — nama situs, deskripsi, logo + favicon,
+  warna tema (5 anchor pastel, opsional), kontak
   (email/telepon/WhatsApp/alamat/jam), sosial media, SEO default + ogImage.
 - **homePage** (singleton "Halaman Beranda") — semua salinan beranda: hero,
   filosofi, dan bagian lain; tulis `{site}` untuk menyisipkan nama sekolah.
@@ -245,9 +251,9 @@ memakai fallback di `src/content/defaults.ts`.
 
 ### 3.11 Matikan mode demo form
 
-Saat konten siap dan form sudah diuji, set `SITE.demoForms = false` di
-`src/lib/site.ts` (branch klien) lalu redeploy. Sejak saat itu `POST
-/api/contact` dan `/api/ppdb` menulis ke Supabase + mengirim email Resend.
+Saat konten siap dan form sudah diuji, set `NEXT_PUBLIC_DEMO_FORMS=false`
+di environment Vercel lalu redeploy. Sejak saat itu `POST /api/contact` dan
+`/api/ppdb` menulis ke Supabase + mengirim email Resend.
 
 ### 3.12 Opsional: domain Resend
 
@@ -287,6 +293,10 @@ Dibaca langsung dari kode (`process.env.*`). `Publik?` = dikirim ke browser
 | `RESEND_FROM_EMAIL` | Server saja | Alamat pada domain terverifikasi Resend | Opsional (dibutuhkan agar email terkirim) | Tidak |
 | `ADMIN_EMAIL` | Server saja | Email penerima notifikasi form | Opsional (dibutuhkan agar notifikasi admin terkirim) | Tidak |
 | `GOOGLE_SITE_VERIFICATION` | Server (metadata) | Google Search Console | Opsional | Tidak |
+| `NEXT_PUBLIC_SITE_URL` | Server (metadata) | Origin publik situs untuk canonical/OG/sitemap/robots; fallback `https://${VERCEL_PROJECT_PRODUCTION_URL}` lalu `http://localhost:3000` | Opsional — direkomendasikan per klien | Ya |
+| `NEXT_PUBLIC_SITE_NAME` | Server + client | Nama sekolah — fallback `SITE.name`/`fullName` sebelum `siteSettings.siteName` terisi | Opsional — direkomendasikan per klien | Ya |
+| `NEXT_PUBLIC_SITE_TAGLINE` | Server + client | Tagline untuk title metadata/OG default | Opsional | Ya |
+| `NEXT_PUBLIC_DEMO_FORMS` | Server + client | `true`/`false`; `false` mengaktifkan submit form nyata | Opsional — default `true` | Ya |
 | `NEXT_PUBLIC_APP_URL` | — | URL situs | Opsional — dideklarasikan di template; kode saat ini memakai `SITE.url` | Ya |
 | `NEXT_PUBLIC_APP_NAME` | — | Nama aplikasi | Opsional — dideklarasikan di template; belum dibaca kode | Ya |
 | `NEXT_PUBLIC_VERCEL_URL` | — | Diisi otomatis oleh Vercel | Opsional — jangan set manual | Ya |
@@ -311,12 +321,12 @@ Variabel provisioner (bukan env app; hanya di shell saat menjalankan
 - [ ] Migrasi 01–04 terpasang; verifikasi SQL 3.3 lolos (RLS on, hanya INSERT publik, RPC ada)
 - [ ] `disable_signup: true`, `site_url` & `uri_allow_list` = domain klien (+localhost dev)
 - [ ] Dataset Sanity `production` ada; origin CORS domain klien terdaftar
-- [ ] `SITE.name`, `SITE.url` = identitas & domain klien di `src/lib/site.ts`
+- [ ] `NEXT_PUBLIC_SITE_NAME`, `NEXT_PUBLIC_SITE_URL` = identitas & domain klien di env Vercel
 - [ ] Semua env var **wajib** terisi di Vercel (Production)
 - [ ] User admin dibuat + emailnya ada di `ADMIN_EMAILS`; login `/admin` berhasil
 - [ ] `siteSettings` terisi (nama, kontak asli terverifikasi owner, SEO, ogImage) + `homePage` + minimal satu `program`/`facility`/`teacher`
-- [ ] `SITE.demoForms = false` + redeploy
+- [ ] `NEXT_PUBLIC_DEMO_FORMS=false` + redeploy
 - [ ] `verify.mjs` lolos pada domain final (mode API dilaporkan `LIVE`)
 - [ ] Domain Resend terverifikasi jika email notifikasi dipakai
 - [ ] Tidak ada string `MXDP` di UI publik, `/admin`, `/studio`
-- [ ] Domain kustom (jika ada): DNS → Vercel, tambah origin CORS Sanity, update `SITE.url` + `site_url`/allowlist Supabase
+- [ ] Domain kustom (jika ada): DNS → Vercel, tambah origin CORS Sanity, update `NEXT_PUBLIC_SITE_URL` + `site_url`/allowlist Supabase

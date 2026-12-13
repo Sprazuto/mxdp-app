@@ -1,12 +1,21 @@
 import type { HomeIconKey } from '@/content/icons'
 import type { SanityImage } from '@/lib/sanity/client'
 
+export interface SiteThemeSettings {
+  pink?: string | null
+  peach?: string | null
+  mint?: string | null
+  sky?: string | null
+  lav?: string | null
+}
+
 export interface SiteSettings {
   _id: string
   siteName?: string | null
   siteDescription?: string | null
   logo?: SanityImage | null
   favicon?: SanityImage | null
+  theme?: SiteThemeSettings | null
   contactEmail?: string | null
   contactPhone?: string | null
   whatsappNumber?: string | null

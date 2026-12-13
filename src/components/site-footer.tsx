@@ -23,6 +23,10 @@ export function SiteFooter({ site }: { site: SiteInfo }) {
       <div className="sc-wrap">
         <div className="site-footer__grid">
           <div className="site-footer__brand">
+            {site.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- arbitrary CMS-hosted mark; sized by .wordmark__mark
+              <img src={site.logoUrl} alt="" className="wordmark__mark" />
+            ) : null}
             <span className="wordmark__name" style={{ color: 'inherit' }}>{site.name}</span>
             <p>
               Kelompok bermain dan taman kanak-kanak yang hangat — tempat anak

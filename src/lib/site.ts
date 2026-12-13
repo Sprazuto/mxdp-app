@@ -1,16 +1,54 @@
 import type { SiteSettings } from '@/types'
+import { resolveTheme } from './theme.ts'
+import type { BrandTheme } from './theme.ts'
+
+const nonEmpty = (value: string | null | undefined): string | null => {
+  const trimmed = value?.trim()
+  return trimmed ? trimmed : null
+}
+
+/* Canonical origin for metadataBase, canonical, robots, sitemap, JSON-LD and
+   OG tags. Resolution order: explicit NEXT_PUBLIC_SITE_URL, then the Vercel
+   project's production domain, then the local dev server. A bare hostname
+   gets https:// and trailing slashes are stripped. */
+function normalizeSiteUrl(raw: string): string {
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`
+  return withScheme.replace(/\/+$/, '')
+}
+
+export function resolveSiteUrl(
+  env: { readonly [key: string]: string | undefined } = process.env
+): string {
+  const explicit = nonEmpty(env.NEXT_PUBLIC_SITE_URL)
+  if (explicit) return normalizeSiteUrl(explicit)
+  const vercel = nonEmpty(env.VERCEL_PROJECT_PRODUCTION_URL)
+  if (vercel) return normalizeSiteUrl(vercel)
+  return 'http://localhost:3000'
+}
+
+/* Demo mode is ON unless NEXT_PUBLIC_DEMO_FORMS is exactly 'false'. Server
+   API routes read the same SITE.demoForms value. */
+export function resolveDemoForms(value: string | null | undefined): boolean {
+  return value?.trim().toLowerCase() !== 'false'
+}
+
+const envSiteName = nonEmpty(process.env.NEXT_PUBLIC_SITE_NAME)
 
 /**
- * Public site facts.
+ * Public site facts — the white-label defaults a fresh client deploy shows
+ * before Sanity is filled. Name, tagline, URL and demo mode are overridable
+ * via NEXT_PUBLIC_* env vars; everything else merges over these values.
  * No official email, phone, WhatsApp, address, or operating hours have been
  * provided or published in the configured CMS, so every contact channel is
  * null. Do not fill these in without owner-verified values.
  */
 export const SITE = {
-  name: 'Sekolah Ceria',
-  fullName: 'Sekolah Ceria',
-  tagline: 'Kelompok Bermain & Taman Kanak-Kanak',
-  url: 'https://mxdp.vercel.app',
+  name: envSiteName ?? 'Sekolah Ceria',
+  fullName: envSiteName ?? 'Sekolah Ceria',
+  tagline:
+    nonEmpty(process.env.NEXT_PUBLIC_SITE_TAGLINE) ??
+    'Kelompok Bermain & Taman Kanak-Kanak',
+  url: resolveSiteUrl(),
   description:
     'Platform pendidikan terdepan untuk masa depan anak Indonesia. Program unggulan, guru berpengalaman, fasilitas lengkap, dan lingkungan belajar yang aman.',
   email: null as string | null,
@@ -18,7 +56,7 @@ export const SITE = {
   whatsappNumber: null as string | null,
   address: null as string | null,
   hours: null as string | null,
-  demoForms: true,
+  demoForms: resolveDemoForms(process.env.NEXT_PUBLIC_DEMO_FORMS),
 } as const
 
 export interface SiteSocial {
@@ -40,17 +78,15 @@ export interface SiteInfo {
   address: string | null
   hours: string | null
   demoForms: boolean
+  logoUrl: string | null
+  faviconUrl: string | null
+  theme: BrandTheme
   social: SiteSocial
   seo: {
     title: string | null
     description: string | null
     ogImageUrl: string | null
   }
-}
-
-const nonEmpty = (value: string | null | undefined): string | null => {
-  const trimmed = value?.trim()
-  return trimmed ? trimmed : null
 }
 
 /* CMS siteSettings wins for every field it provides; blank or missing values
@@ -75,6 +111,9 @@ export function resolveSite(cms: SiteSettings | null | undefined): SiteInfo {
     address: nonEmpty(cms?.address) ?? SITE.address,
     hours: nonEmpty(cms?.operatingHours) ?? SITE.hours,
     demoForms: SITE.demoForms,
+    logoUrl: null,
+    faviconUrl: null,
+    theme: resolveTheme(cms?.theme),
     social,
     seo: {
       title: nonEmpty(cms?.seo?.defaultTitle),

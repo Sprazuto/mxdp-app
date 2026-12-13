@@ -4,7 +4,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { SITE, resolveSite, whatsappHref } from './site.ts'
+import { SITE, resolveDemoForms, resolveSite, resolveSiteUrl, whatsappHref } from './site.ts'
+import { DEFAULT_THEME } from './theme.ts'
 
 test('resolveSite(null) falls back to SITE defaults with null contacts', () => {
   const site = resolveSite(null)
@@ -21,6 +22,13 @@ test('resolveSite(null) falls back to SITE defaults with null contacts', () => {
   assert.equal(site.demoForms, SITE.demoForms)
   assert.deepEqual(site.social, {})
   assert.deepEqual(site.seo, { title: null, description: null, ogImageUrl: null })
+})
+
+test('resolveSite exposes null image URLs and the default theme', () => {
+  const site = resolveSite(null)
+  assert.equal(site.logoUrl, null)
+  assert.equal(site.faviconUrl, null)
+  assert.deepEqual(site.theme, DEFAULT_THEME)
 })
 
 test('resolveSite treats empty and whitespace CMS values as missing', () => {
@@ -108,6 +116,57 @@ test('resolveSite uses full CMS data for every mapped field', () => {
   assert.equal(site.tagline, SITE.tagline)
   assert.equal(site.url, SITE.url)
   assert.equal(site.demoForms, SITE.demoForms)
+})
+
+test('resolveSiteUrl prefers NEXT_PUBLIC_SITE_URL and normalizes it', () => {
+  assert.equal(
+    resolveSiteUrl({ NEXT_PUBLIC_SITE_URL: 'https://sekolah.example.com/' }),
+    'https://sekolah.example.com'
+  )
+  // Bare hostnames get https://.
+  assert.equal(
+    resolveSiteUrl({ NEXT_PUBLIC_SITE_URL: 'sekolah.example.com' }),
+    'https://sekolah.example.com'
+  )
+  // Explicit http:// is preserved (local testing).
+  assert.equal(
+    resolveSiteUrl({ NEXT_PUBLIC_SITE_URL: 'http://localhost:4000' }),
+    'http://localhost:4000'
+  )
+  // Beats the Vercel fallback when both are set.
+  assert.equal(
+    resolveSiteUrl({
+      NEXT_PUBLIC_SITE_URL: 'sekolah.example.com',
+      VERCEL_PROJECT_PRODUCTION_URL: 'app.vercel.app',
+    }),
+    'https://sekolah.example.com'
+  )
+})
+
+test('resolveSiteUrl falls back to the Vercel production domain then localhost', () => {
+  assert.equal(
+    resolveSiteUrl({ VERCEL_PROJECT_PRODUCTION_URL: 'my-app.vercel.app' }),
+    'https://my-app.vercel.app'
+  )
+  assert.equal(
+    resolveSiteUrl({ VERCEL_PROJECT_PRODUCTION_URL: '  my-app.vercel.app/  ' }),
+    'https://my-app.vercel.app'
+  )
+  assert.equal(resolveSiteUrl({}), 'http://localhost:3000')
+  assert.equal(
+    resolveSiteUrl({ NEXT_PUBLIC_SITE_URL: '   ', VERCEL_PROJECT_PRODUCTION_URL: '' }),
+    'http://localhost:3000'
+  )
+})
+
+test('resolveDemoForms is on unless the value is exactly false', () => {
+  assert.equal(resolveDemoForms(undefined), true)
+  assert.equal(resolveDemoForms(null), true)
+  assert.equal(resolveDemoForms(''), true)
+  assert.equal(resolveDemoForms('true'), true)
+  assert.equal(resolveDemoForms('1'), true)
+  assert.equal(resolveDemoForms('false'), false)
+  assert.equal(resolveDemoForms(' FALSE '), false)
 })
 
 test('whatsappHref builds a wa.me link only when a number exists', () => {

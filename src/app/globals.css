@@ -515,6 +515,7 @@ video[data-sc-scrub].sc-has-clip { opacity: 1; }
 
 .wordmark { position: relative; display: inline-flex; align-items: center; gap: 0.7rem; text-decoration: none; }
 .wordmark__mark { width: 2.5rem; height: 2.5rem; flex: none; }
+img.wordmark__mark { object-fit: contain; }
 .wordmark__text { display: flex; flex-direction: column; line-height: 1.05; }
 .wordmark__name {
   font-family: var(--sc-font-display); font-weight: 640;
