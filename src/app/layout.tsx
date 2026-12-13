@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Fredoka, Nunito } from 'next/font/google'
 import './globals.css'
 import { EducationalOrganizationJsonLd } from '@/components/JsonLd'
-import { SITE } from '@/lib/site'
+import { getSite } from '@/lib/site-server'
 
 const fredoka = Fredoka({
   variable: '--font-display',
@@ -14,48 +14,50 @@ const nunito = Nunito({
   subsets: ['latin'],
 })
 
-export const metadata: Metadata = {
-  metadataBase: new URL(SITE.url),
-  title: {
-    default: `${SITE.fullName} - ${SITE.tagline}`,
-    template: `%s | ${SITE.name}`,
-  },
-  description: 'Platform pendidikan terdepan untuk masa depan anak Indonesia. Program unggulan, guru berpengalaman, fasilitas lengkap, dan lingkungan belajar yang aman.',
-  keywords: ['pendidikan', 'sekolah', 'program belajar', 'guru', 'fasilitas sekolah', 'anak Indonesia', 'TK', 'PAUD', 'playgroup', 'toddler'],
-  authors: [{ name: SITE.name }],
-  creator: SITE.name,
-  publisher: SITE.name,
-  robots: 'index, follow',
-  alternates: {
-    canonical: '/',
-  },
-  openGraph: {
-    type: 'website',
-    locale: 'id_ID',
-    url: SITE.url,
-    siteName: SITE.name,
-    title: `${SITE.fullName} - ${SITE.tagline}`,
-    description: 'Platform pendidikan terdepan untuk masa depan anak Indonesia.',
-    images: [
-      {
-        url: '/og-image.jpg',
-        width: 1200,
-        height: 630,
-        alt: `${SITE.fullName} - ${SITE.tagline}`,
-      },
-    ],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: `${SITE.fullName} - ${SITE.tagline}`,
-    description: 'Platform pendidikan terdepan untuk masa depan anak Indonesia.',
-    images: ['/og-image.jpg'],
-  },
-  /* Rendered only when GOOGLE_SITE_VERIFICATION is set at build/deploy time;
-     the resolver skips undefined values so no placeholder meta is emitted. */
-  verification: {
-    google: process.env.GOOGLE_SITE_VERIFICATION,
-  },
+export async function generateMetadata(): Promise<Metadata> {
+  const site = await getSite()
+  const title = site.seo.title ?? `${site.fullName} - ${site.tagline}`
+  const description = site.seo.description ?? site.description
+  const images = site.seo.ogImageUrl
+    ? [{ url: site.seo.ogImageUrl }]
+    : [{ url: '/og-image.jpg', width: 1200, height: 630, alt: title }]
+  return {
+    metadataBase: new URL(site.url),
+    title: {
+      default: title,
+      template: `%s | ${site.name}`,
+    },
+    description,
+    keywords: ['pendidikan', 'sekolah', 'program belajar', 'guru', 'fasilitas sekolah', 'anak Indonesia', 'TK', 'PAUD', 'playgroup', 'toddler'],
+    authors: [{ name: site.name }],
+    creator: site.name,
+    publisher: site.name,
+    robots: 'index, follow',
+    alternates: {
+      canonical: '/',
+    },
+    openGraph: {
+      type: 'website',
+      locale: 'id_ID',
+      url: site.url,
+      siteName: site.name,
+      title,
+      description,
+      images,
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [images[0].url],
+    },
+    /* Rendered only when GOOGLE_SITE_VERIFICATION is set at build/deploy
+       time; the resolver skips undefined values so no placeholder meta
+       is emitted. */
+    verification: {
+      google: process.env.GOOGLE_SITE_VERIFICATION,
+    },
+  }
 }
 
 export const viewport: Viewport = {

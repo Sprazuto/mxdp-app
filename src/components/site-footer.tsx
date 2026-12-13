@@ -1,9 +1,21 @@
-import { NAV_LINKS, SITE, whatsappHref } from '@/lib/site'
+import { ArrowUpRight } from 'lucide-react'
+import { NAV_LINKS, whatsappHref } from '@/lib/site'
+import type { SiteInfo, SiteSocial } from '@/lib/site'
 import { PaperEdge, Sun } from '@/components/illustrations'
 
-export function SiteFooter() {
-  const waHref = whatsappHref(`Halo ${SITE.name}, saya ingin bertanya tentang sekolah.`)
-  const hasContact = Boolean(SITE.email || SITE.phone || waHref)
+const SOCIAL_LABELS: Record<keyof SiteSocial, string> = {
+  instagram: 'Instagram',
+  facebook: 'Facebook',
+  youtube: 'YouTube',
+  tiktok: 'TikTok',
+}
+
+export function SiteFooter({ site }: { site: SiteInfo }) {
+  const waHref = whatsappHref(site, `Halo ${site.name}, saya ingin bertanya tentang sekolah.`)
+  const hasContact = Boolean(site.email || site.phone || waHref)
+  const socialEntries = (Object.keys(SOCIAL_LABELS) as (keyof SiteSocial)[])
+    .map((key) => ({ key, label: SOCIAL_LABELS[key], url: site.social[key] }))
+    .filter((entry) => entry.url)
   return (
     <footer className="site-footer">
       <PaperEdge style={{ color: 'var(--mx-night)' }} />
@@ -11,18 +23,30 @@ export function SiteFooter() {
       <div className="sc-wrap">
         <div className="site-footer__grid">
           <div className="site-footer__brand">
-            <span className="wordmark__name" style={{ color: 'inherit' }}>{SITE.name}</span>
+            <span className="wordmark__name" style={{ color: 'inherit' }}>{site.name}</span>
             <p>
               Kelompok bermain dan taman kanak-kanak yang hangat — tempat anak
               usia 1–6 tahun bertumbuh melalui bermain, rasa ingin tahu, dan
               kasih sayang.
             </p>
-            {SITE.address || SITE.hours ? (
+            {site.address || site.hours ? (
               <p>
-                {SITE.address}
-                {SITE.address && SITE.hours ? <br /> : null}
-                {SITE.hours}
+                {site.address}
+                {site.address && site.hours ? <br /> : null}
+                {site.hours}
               </p>
+            ) : null}
+            {socialEntries.length ? (
+              <ul className="site-footer__social">
+                {socialEntries.map((entry) => (
+                  <li key={entry.key}>
+                    <a href={entry.url} target="_blank" rel="noopener noreferrer">
+                      <ArrowUpRight aria-hidden="true" />
+                      {entry.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
             ) : null}
           </div>
           <div>
@@ -42,14 +66,14 @@ export function SiteFooter() {
             <h3>Hubungi Kami</h3>
             {hasContact ? (
               <ul>
-                {SITE.email ? (
+                {site.email ? (
                   <li>
-                    <a href={`mailto:${SITE.email}`}>{SITE.email}</a>
+                    <a href={`mailto:${site.email}`}>{site.email}</a>
                   </li>
                 ) : null}
-                {SITE.phone ? (
+                {site.phone ? (
                   <li>
-                    <a href={`tel:${SITE.phone.replace(/\s/g, '')}`}>{SITE.phone}</a>
+                    <a href={`tel:${site.phone.replace(/\s/g, '')}`}>{site.phone}</a>
                   </li>
                 ) : null}
                 {waHref ? (
@@ -69,7 +93,7 @@ export function SiteFooter() {
           </div>
         </div>
         <div className="site-footer__legal">
-          <span>© {new Date().getFullYear()} {SITE.fullName}. Seluruh hak cipta dilindungi.</span>
+          <span>© {new Date().getFullYear()} {site.fullName}. Seluruh hak cipta dilindungi.</span>
           <span>Dibangun dengan hangat untuk keluarga Indonesia.</span>
         </div>
       </div>

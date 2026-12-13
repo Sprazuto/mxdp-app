@@ -2,24 +2,26 @@ import type { SanityImage } from '@/lib/sanity/client'
 
 export interface SiteSettings {
   _id: string
-  siteName: string
-  siteDescription: string
-  logo: SanityImage
-  favicon: SanityImage
-  contactEmail: string
-  contactPhone: string
-  address: string
-  socialMedia: {
-    instagram?: string
-    facebook?: string
-    youtube?: string
-    tiktok?: string
-  }
-  seo: {
-    defaultTitle: string
-    defaultDescription: string
-    ogImage: SanityImage
-  }
+  siteName?: string | null
+  siteDescription?: string | null
+  logo?: SanityImage | null
+  favicon?: SanityImage | null
+  contactEmail?: string | null
+  contactPhone?: string | null
+  whatsappNumber?: string | null
+  address?: string | null
+  operatingHours?: string | null
+  socialMedia?: {
+    instagram?: string | null
+    facebook?: string | null
+    youtube?: string | null
+    tiktok?: string | null
+  } | null
+  seo?: {
+    defaultTitle?: string | null
+    defaultDescription?: string | null
+    ogImage?: SanityImage | null
+  } | null
 }
 
 export interface Program {

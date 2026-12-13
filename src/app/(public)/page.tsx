@@ -28,7 +28,8 @@ import {
 import type { Program, Teacher } from '@/types'
 import { getPrograms, getTeachers } from '@/lib/sanity'
 import { programsFallback, teachersFallback } from '@/lib/fallback-data'
-import { SITE, whatsappHref } from '@/lib/site'
+import { whatsappHref } from '@/lib/site'
+import { getSite } from '@/lib/site-server'
 import {
   Butterfly,
   Cloud,
@@ -157,10 +158,10 @@ const SAFETY = [
   },
 ]
 
-const STEPS = [
+const admissionSteps = (hasWhatsapp: boolean) => [
   {
-    title: SITE.whatsappNumber ? 'Isi formulir atau sapa kami' : 'Isi formulir kunjungan',
-    desc: SITE.whatsappNumber
+    title: hasWhatsapp ? 'Isi formulir atau sapa kami' : 'Isi formulir kunjungan',
+    desc: hasWhatsapp
       ? 'Ceritakan nama dan usia anak Anda — lewat formulir di samping atau WhatsApp.'
       : 'Ceritakan nama dan usia anak Anda lewat formulir di samping.',
   },
@@ -181,15 +182,17 @@ const STEPS = [
 /* ------------------------------------------------------------------- page - */
 
 export default async function Home() {
-  const [programs, teachers] = await Promise.all([
+  const [programs, teachers, site] = await Promise.all([
     getPrograms().catch(() => [] as Program[]),
     getTeachers().catch(() => [] as Teacher[]),
+    getSite(),
   ])
   const programList: Program[] = programs.length ? programs : programsFallback
   const teacherList: Teacher[] = teachers.length ? teachers : teachersFallback
-  const visitWa = whatsappHref(`Halo ${SITE.name}, saya ingin menjadwalkan kunjungan sekolah untuk anak saya.`)
-  const contactWa = whatsappHref(`Halo ${SITE.name}, saya ingin bertanya tentang program dan pendaftaran.`)
-  const hasDirectContact = Boolean(SITE.hours || SITE.phone || SITE.email || SITE.address || visitWa)
+  const steps = admissionSteps(Boolean(site.whatsappNumber))
+  const visitWa = whatsappHref(site, `Halo ${site.name}, saya ingin menjadwalkan kunjungan sekolah untuk anak saya.`)
+  const contactWa = whatsappHref(site, `Halo ${site.name}, saya ingin bertanya tentang program dan pendaftaran.`)
+  const hasDirectContact = Boolean(site.hours || site.phone || site.email || site.address || visitWa)
 
   return (
     <>
@@ -235,7 +238,7 @@ export default async function Home() {
                 Hari-hari kecil yang tumbuh menjadi <em>besar.</em>
               </h1>
               <p className="sc-lede">
-                {SITE.name} adalah taman bermain-belajar yang hangat untuk batita dan
+                {site.name} adalah taman bermain-belajar yang hangat untuk batita dan
                 anak TK — tempat rasa ingin tahu dijaga, tangan kecil sibuk
                 berkarya, dan setiap anak dipanggil namanya.
               </p>
@@ -282,7 +285,7 @@ export default async function Home() {
                 </h2>
               </div>
               <p className="sc-body" data-sc-in>
-                Di {SITE.name}, belajar tidak duduk diam. Anak berhitung saat menyusun
+                Di {site.name}, belajar tidak duduk diam. Anak berhitung saat menyusun
                 balok, bercerita saat bermain peran, dan belajar sabar saat
                 menunggu giliran ayunan. Kurikulum kami memadukan Kurikulum
                 Merdeka dengan pendekatan <em>learning through play</em> — karena
@@ -331,7 +334,7 @@ export default async function Home() {
                 “Anak yang bermain dengan sungguh-sungguh sedang belajar paling
                 dalam.”
               </blockquote>
-              <cite>Cara kami melihat anak di {SITE.name}</cite>
+              <cite>Cara kami melihat anak di {site.name}</cite>
             </figure>
           </div>
         </section>
@@ -429,7 +432,7 @@ export default async function Home() {
                 </h2>
               </div>
               <p className="sc-body" data-sc-in>
-                Setiap sudut {SITE.name} dirancang untuk ukuran, ritme, dan rasa ingin
+                Setiap sudut {site.name} dirancang untuk ukuran, ritme, dan rasa ingin
                 tahu anak — terang, hangat, dan mudah diawasi guru.
               </p>
             </div>
@@ -565,7 +568,7 @@ export default async function Home() {
                   </p>
                 </div>
                 <ol className="steps" data-sc-in data-sc-stagger="80">
-                  {STEPS.map((s) => (
+                  {steps.map((s) => (
                     <li key={s.title}>
                       <div>
                         <h3>{s.title}</h3>
@@ -575,39 +578,39 @@ export default async function Home() {
                   ))}
                 </ol>
                 <div className="contact-card" data-sc-in>
-                  {SITE.hours ? (
+                  {site.hours ? (
                     <div className="contact-card__row">
                       <Clock aria-hidden="true" />
                       <div>
                         <strong>Jam kunjungan</strong>
-                        {SITE.hours}
+                        {site.hours}
                       </div>
                     </div>
                   ) : null}
-                  {SITE.phone ? (
+                  {site.phone ? (
                     <div className="contact-card__row">
                       <Phone aria-hidden="true" />
                       <div>
                         <strong>Telepon</strong>
-                        <a href={`tel:${SITE.phone.replace(/\s/g, '')}`}>{SITE.phone}</a>
+                        <a href={`tel:${site.phone.replace(/\s/g, '')}`}>{site.phone}</a>
                       </div>
                     </div>
                   ) : null}
-                  {SITE.email ? (
+                  {site.email ? (
                     <div className="contact-card__row">
                       <Mail aria-hidden="true" />
                       <div>
                         <strong>Email</strong>
-                        <a href={`mailto:${SITE.email}`}>{SITE.email}</a>
+                        <a href={`mailto:${site.email}`}>{site.email}</a>
                       </div>
                     </div>
                   ) : null}
-                  {SITE.address ? (
+                  {site.address ? (
                     <div className="contact-card__row">
                       <MapPin aria-hidden="true" />
                       <div>
                         <strong>Alamat</strong>
-                        {SITE.address}
+                        {site.address}
                       </div>
                     </div>
                   ) : null}
@@ -633,7 +636,7 @@ export default async function Home() {
               </div>
 
               <div data-sc-in>
-                <AdmissionForms programs={programList} />
+                <AdmissionForms programs={programList} site={site} />
               </div>
             </div>
           </div>
