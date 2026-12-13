@@ -1,3 +1,4 @@
+import type { ComponentType, ReactNode, SVGProps } from 'react'
 import {
   ArrowDown,
   ArrowRight,
@@ -25,9 +26,14 @@ import {
   TreePine,
   Utensils,
 } from 'lucide-react'
+import type { HomeIconKey } from '@/content/icons'
 import type { Program, Teacher } from '@/types'
-import { getPrograms, getTeachers } from '@/lib/sanity'
-import { programsFallback, teachersFallback } from '@/lib/fallback-data'
+import { getHomePage, getPrograms, getTeachers } from '@/lib/sanity'
+import {
+  programsFallback,
+  resolveHomePage,
+  teachersFallback,
+} from '@/content/defaults'
 import { whatsappHref } from '@/lib/site'
 import { getSite } from '@/lib/site-server'
 import {
@@ -79,119 +85,64 @@ const PROGRAM_CHECK = [
   'var(--mx-sky-deep)',
 ] as const
 
-/* environment icons cycle the five pastels in order, then repeat */
-const ENVIRONMENT = [
-  {
-    icon: Sun,
-    tint: 'var(--mx-peach)',
-    color: 'var(--mx-peach-deep)',
-    name: 'Ruang Kelas Cerah',
-    desc: 'Kelas terang dengan sudut-sudut aktivitas yang dirancang setinggi mata dan jangkauan anak.',
-  },
-  {
-    icon: TreePine,
-    tint: 'var(--mx-mint)',
-    color: 'var(--mx-mint-deep)',
-    name: 'Taman Bermain Luar',
-    desc: 'Area bermain terbuka dengan permukaan empuk dan peralatan yang dirawat untuk eksplorasi aman.',
-  },
-  {
-    icon: BookOpen,
-    tint: 'var(--mx-sky)',
-    color: 'var(--mx-sky-deep)',
-    name: 'Pojok Baca & Cerita',
-    desc: 'Koleksi buku cerita bergambar dan waktu bercerita harian yang menumbuhkan cinta literasi.',
-  },
-  {
-    icon: Palette,
-    tint: 'var(--mx-lav)',
-    color: 'var(--mx-lav-deep)',
-    name: 'Studio Seni & STEAM',
-    desc: 'Meja karya untuk warna, tekstur, eksperimen sederhana, dan proyek-proyek tangan kecil.',
-  },
-  {
-    icon: Droplets,
-    tint: 'var(--mx-pink)',
-    color: 'var(--mx-pink-deep)',
-    name: 'Kamar Kecil Ramah Anak',
-    desc: 'Fasilitas bersih berukuran anak yang mendukung kemandirian dan rutinitas sehat.',
-  },
-  {
-    icon: Utensils,
-    tint: 'var(--mx-peach)',
-    color: 'var(--mx-peach-deep)',
-    name: 'Area Makan Bersama',
-    desc: 'Waktu makan dan camilan bersama yang melatih tata krama, mandiri, dan berbagi.',
-  },
-]
+/* CMS list items keep the same pastel cycle the hardcoded cards used. */
+const PILLAR_TINT = [
+  ['var(--mx-pink)', 'var(--mx-pink-deep)'],
+  ['var(--mx-peach)', 'var(--mx-peach-deep)'],
+  ['var(--mx-mint)', 'var(--mx-mint-deep)'],
+  ['var(--mx-sky)', 'var(--mx-sky-deep)'],
+  ['var(--mx-lav)', 'var(--mx-lav-deep)'],
+] as const
 
-const SAFETY = [
-  {
-    icon: DoorOpen,
-    title: 'Gerbang & antar-jemput terpantau',
-    desc: 'Kedatangan dan kepulangan dicatat; anak hanya diserahkan kepada pendamping yang dikenali.',
-  },
-  {
-    icon: Cctv,
-    title: 'CCTV di area belajar & bermain',
-    desc: 'Sudut-sudut utama sekolah terpantau kamera untuk ketenangan orang tua dan guru.',
-  },
-  {
-    icon: Shapes,
-    title: 'Peralatan bermain sesuai standar',
-    desc: 'Mainan dan peralatan dipilih ramah anak serta dirawat dan diperiksa secara berkala.',
-  },
-  {
-    icon: Baby,
-    title: 'Rasio guru–anak terjaga',
-    desc: 'Kelompok kelas kecil sehingga setiap anak benar-benar terlihat, terdengar, dan terjaga.',
-  },
-  {
-    icon: Sparkles,
-    title: 'Bersih & higienis setiap hari',
-    desc: 'Ruang, alat bermain, dan area makan dibersihkan setiap hari sebelum anak tiba.',
-  },
-  {
-    icon: HeartHandshake,
-    title: 'Komunikasi terbuka dengan orang tua',
-    desc: 'Guru mudah dihubungi dan kabar perkembangan anak dibagikan secara rutin.',
-  },
-]
+const ENVIRONMENT_TINT = [
+  ['var(--mx-peach)', 'var(--mx-peach-deep)'],
+  ['var(--mx-mint)', 'var(--mx-mint-deep)'],
+  ['var(--mx-sky)', 'var(--mx-sky-deep)'],
+  ['var(--mx-lav)', 'var(--mx-lav-deep)'],
+  ['var(--mx-pink)', 'var(--mx-pink-deep)'],
+] as const
 
-const admissionSteps = (hasWhatsapp: boolean) => [
-  {
-    title: hasWhatsapp ? 'Isi formulir atau sapa kami' : 'Isi formulir kunjungan',
-    desc: hasWhatsapp
-      ? 'Ceritakan nama dan usia anak Anda — lewat formulir di samping atau WhatsApp.'
-      : 'Ceritakan nama dan usia anak Anda lewat formulir di samping.',
-  },
-  {
-    title: 'Kunjungi sekolah bersama si kecil',
-    desc: 'Lihat ruang belajar, bertemu guru, dan biarkan anak mencoba suasana kelas.',
-  },
-  {
-    title: 'Lengkapi pendaftaran PPDB',
-    desc: 'Formulir singkat, lalu tim kami menghubungi Anda untuk verifikasi.',
-  },
-  {
-    title: 'Hari pertama yang hangat',
-    desc: 'Masa orientasi lembut — anak beradaptasi dengan tenang, orang tua tenang.',
-  },
-]
+const HOME_ICON: Record<HomeIconKey, ComponentType<SVGProps<SVGSVGElement>>> = {
+  sun: Sun,
+  tree: TreePine,
+  book: BookOpen,
+  palette: Palette,
+  droplets: Droplets,
+  utensils: Utensils,
+  blocks: Blocks,
+  heart: HeartHandshake,
+  sprout: Sprout,
+  door: DoorOpen,
+  camera: Cctv,
+  shapes: Shapes,
+  baby: Baby,
+  sparkles: Sparkles,
+  rocket: Rocket,
+  'graduation-cap': GraduationCap,
+}
 
 /* ------------------------------------------------------------------- page - */
 
 export default async function Home() {
-  const [programs, teachers, site] = await Promise.all([
+  const [homeDoc, programs, teachers, site] = await Promise.all([
+    getHomePage().catch(() => null),
     getPrograms().catch(() => [] as Program[]),
     getTeachers().catch(() => [] as Teacher[]),
     getSite(),
   ])
+  const home = resolveHomePage(homeDoc)
   const programList: Program[] = programs.length ? programs : programsFallback
   const teacherList: Teacher[] = teachers.length ? teachers : teachersFallback
-  const steps = admissionSteps(Boolean(site.whatsappNumber))
-  const visitWa = whatsappHref(site, `Halo ${site.name}, saya ingin menjadwalkan kunjungan sekolah untuk anak saya.`)
-  const contactWa = whatsappHref(site, `Halo ${site.name}, saya ingin bertanya tentang program dan pendaftaran.`)
+  const fill = (text: string) => text.replaceAll('{site}', site.name)
+  const em = (text: string): ReactNode =>
+    fill(text)
+      .split('*')
+      .map((part, i) => (i % 2 ? <em key={i}>{part}</em> : part))
+  const steps = site.whatsappNumber
+    ? [home.admission.whatsappStep, ...home.admission.steps.slice(1)]
+    : home.admission.steps
+  const visitWa = whatsappHref(site, fill(home.whatsapp.visitMessage))
+  const contactWa = whatsappHref(site, fill(home.whatsapp.contactMessage))
   const hasDirectContact = Boolean(site.hours || site.phone || site.email || site.address || visitWa)
 
   return (
@@ -232,23 +183,21 @@ export default async function Home() {
             <div className="sc-copy sc-copy--lead hero-copy" data-sc-cue="0 0.5 0">
               <span className="mx-chip mx-chip--pink" style={{ marginBottom: 'var(--sc-4)' }}>
                 <Sparkles aria-hidden="true" />
-                Kelompok Bermain & TK · Usia 1–6 Tahun
+                {fill(home.hero.badge)}
               </span>
               <h1 id="hero-title" className="sc-display">
-                Hari-hari kecil yang tumbuh menjadi <em>besar.</em>
+                {em(home.hero.title)}
               </h1>
               <p className="sc-lede">
-                {site.name} adalah taman bermain-belajar yang hangat untuk batita dan
-                anak TK — tempat rasa ingin tahu dijaga, tangan kecil sibuk
-                berkarya, dan setiap anak dipanggil namanya.
+                {fill(home.hero.lede)}
               </p>
               <div className="hero-ctas">
                 <a href="#kunjung" className="mx-btn mx-btn--primary">
                   <CalendarDays aria-hidden="true" />
-                  Jadwalkan Kunjungan
+                  {fill(home.hero.primaryCta)}
                 </a>
                 <a href="#program" className="mx-btn mx-btn--ghost">
-                  Jelajahi Program
+                  {fill(home.hero.secondaryCta)}
                   <ArrowRight aria-hidden="true" />
                 </a>
               </div>
@@ -256,13 +205,12 @@ export default async function Home() {
 
             <div className="sc-copy sc-copy--center" data-sc-cue="0.55 0.97" style={{ maxWidth: '40rem' }}>
               <p className="sc-display sc-display--md" style={{ textAlign: 'center' }}>
-                Bukan sekadar sekolah — <em>pagi pertama</em> dari ribuan pagi
-                penuh tumbuh.
+                {em(home.hero.cue)}
               </p>
             </div>
 
             <span className="hero-hint" data-sc-cue="0 0.28 0">
-              Gulir untuk menjelajah
+              {fill(home.hero.scrollHint)}
               <ArrowDown aria-hidden="true" />
             </span>
           </div>
@@ -279,62 +227,38 @@ export default async function Home() {
           <div className="sc-wrap">
             <div className="philosophy-lead">
               <div className="sc-stack" data-sc-in>
-                <span className="sc-label">Filosofi Kami</span>
+                <span className="sc-label">{fill(home.philosophy.label)}</span>
                 <h2 id="filosofi-title" className="sc-display sc-display--lg" style={{ marginTop: 'var(--sc-4)' }}>
-                  Bermain adalah pekerjaan paling serius di dunia anak.
+                  {fill(home.philosophy.title)}
                 </h2>
               </div>
               <p className="sc-body" data-sc-in>
-                Di {site.name}, belajar tidak duduk diam. Anak berhitung saat menyusun
-                balok, bercerita saat bermain peran, dan belajar sabar saat
-                menunggu giliran ayunan. Kurikulum kami memadukan Kurikulum
-                Merdeka dengan pendekatan <em>learning through play</em> — karena
-                fondasi terbaik dibangun dengan gembira.
+                {em(home.philosophy.body)}
               </p>
             </div>
 
             <div className="pillar-grid" data-sc-in data-sc-stagger="90">
-              <article className="pillar">
-                <span className="pillar__icon" style={{ backgroundColor: 'var(--mx-pink)', color: 'var(--mx-pink-deep)' }}>
-                  <Blocks aria-hidden="true" />
-                </span>
-                <h3>Belajar Lewat Bermain</h3>
-                <p>
-                  Proyek, permainan bermakna, dan eksplorasi yang menumbuhkan
-                  berpikir kritis, bahasa, dan imajinasi — bukan hafalan.
-                </p>
-                <span className="pillar__foot">Berbasis proyek</span>
-              </article>
-              <article className="pillar">
-                <span className="pillar__icon" style={{ backgroundColor: 'var(--mx-peach)', color: 'var(--mx-peach-deep)' }}>
-                  <HeartHandshake aria-hidden="true" />
-                </span>
-                <h3>Dikenal &amp; Disayangi</h3>
-                <p>
-                  Kelompok kecil dengan perhatian penuh — setiap anak dipahami
-                  cara belajarnya, bukan dipaksa menjadi sama.
-                </p>
-                <span className="pillar__foot">Bimbingan individual</span>
-              </article>
-              <article className="pillar">
-                <span className="pillar__icon" style={{ backgroundColor: 'var(--mx-mint)', color: 'var(--mx-mint-deep)' }}>
-                  <Sprout aria-hidden="true" />
-                </span>
-                <h3>Tumbuh Utuh</h3>
-                <p>
-                  Motorik, kognitif, bahasa, sosial-emosional, seni, dan nilai
-                  moral dirawat bersama — tidak ada yang tertinggal.
-                </p>
-                <span className="pillar__foot">Enam area perkembangan</span>
-              </article>
+              {home.philosophy.pillars.map((p, i) => {
+                const Icon = HOME_ICON[p.icon]
+                const [tint, color] = PILLAR_TINT[i % PILLAR_TINT.length]
+                return (
+                  <article key={p.title} className="pillar">
+                    <span className="pillar__icon" style={{ backgroundColor: tint, color }}>
+                      <Icon aria-hidden="true" />
+                    </span>
+                    <h3>{fill(p.title)}</h3>
+                    <p>{fill(p.description)}</p>
+                    <span className="pillar__foot">{fill(p.footnote)}</span>
+                  </article>
+                )
+              })}
             </div>
 
             <figure className="pull-quote" data-sc-in>
               <blockquote>
-                “Anak yang bermain dengan sungguh-sungguh sedang belajar paling
-                dalam.”
+                {fill(home.philosophy.quote)}
               </blockquote>
-              <cite>Cara kami melihat anak di {site.name}</cite>
+              <cite>{fill(home.philosophy.quoteAttribution)}</cite>
             </figure>
           </div>
         </section>
@@ -352,16 +276,15 @@ export default async function Home() {
           <div data-sc-stage className="programs-stage">
             <div className="rail" data-sc-pan="0.12">
               <div className="rail__lead">
-                <span className="sc-label">Program Per Usia</span>
+                <span className="sc-label">{fill(home.programs.label)}</span>
                 <h2 id="program-title" className="sc-display sc-display--lg">
-                  Satu perjalanan, empat babak kecil.
+                  {fill(home.programs.title)}
                 </h2>
                 <p className="sc-body">
-                  Setiap kelompok usia punya ritme, ruang, dan tantangannya
-                  sendiri. Temukan babak yang pas untuk anak Anda.
+                  {fill(home.programs.body)}
                 </p>
                 <span className="rail__hint">
-                  Gulir untuk menggeser
+                  {fill(home.programs.scrollHint)}
                   <ArrowRight aria-hidden="true" />
                 </span>
               </div>
@@ -390,7 +313,7 @@ export default async function Home() {
                     </ul>
                     <div className="program-card__foot">
                       <a href="#kunjung" className="mx-link">
-                        Tanyakan program ini
+                        {fill(home.programs.cardCta)}
                         <ArrowRight aria-hidden="true" />
                       </a>
                     </div>
@@ -400,13 +323,12 @@ export default async function Home() {
 
               <div className="rail__cta">
                 <GraduationCap style={{ width: '2.5rem', height: '2.5rem', color: 'var(--mx-lav-deep)' }} aria-hidden="true" />
-                <h3 className="sc-display sc-display--md">Ragu memilih?</h3>
+                <h3 className="sc-display sc-display--md">{fill(home.programs.ctaTitle)}</h3>
                 <p className="sc-body" style={{ fontSize: 'var(--sc-t-sm)' }}>
-                  Ceritakan usia dan kebiasaan anak Anda — kami bantu memetakan
-                  program yang paling pas.
+                  {fill(home.programs.ctaBody)}
                 </p>
                 <a href="#kunjung" className="mx-btn mx-btn--ghost">
-                  Ceritakan anak Anda
+                  {fill(home.programs.ctaButton)}
                   <ArrowRight aria-hidden="true" />
                 </a>
               </div>
@@ -426,33 +348,35 @@ export default async function Home() {
           <div className="sc-wrap">
             <div className="philosophy-lead">
               <div className="sc-stack" data-sc-in>
-                <span className="sc-label">Lingkungan Belajar</span>
+                <span className="sc-label">{fill(home.environment.label)}</span>
                 <h2 id="lingkungan-title" className="sc-display sc-display--lg" style={{ marginTop: 'var(--sc-4)' }}>
-                  Ruang yang dibuat setinggi mata anak.
+                  {fill(home.environment.title)}
                 </h2>
               </div>
               <p className="sc-body" data-sc-in>
-                Setiap sudut {site.name} dirancang untuk ukuran, ritme, dan rasa ingin
-                tahu anak — terang, hangat, dan mudah diawasi guru.
+                {fill(home.environment.body)}
               </p>
             </div>
 
             <div className="env-grid" data-sc-in data-sc-stagger="70">
-              {ENVIRONMENT.map((f) => (
-                <article key={f.name} className="env-card">
-                  <span className="env-card__icon" style={{ backgroundColor: f.tint, color: f.color }}>
-                    <f.icon aria-hidden="true" />
-                  </span>
-                  <h3>{f.name}</h3>
-                  <p>{f.desc}</p>
-                </article>
-              ))}
+              {home.environment.items.map((f, i) => {
+                const Icon = HOME_ICON[f.icon]
+                const [tint, color] = ENVIRONMENT_TINT[i % ENVIRONMENT_TINT.length]
+                return (
+                  <article key={f.name} className="env-card">
+                    <span className="env-card__icon" style={{ backgroundColor: tint, color }}>
+                      <Icon aria-hidden="true" />
+                    </span>
+                    <h3>{fill(f.name)}</h3>
+                    <p>{fill(f.description)}</p>
+                  </article>
+                )
+              })}
             </div>
 
             <p className="env-note" data-sc-in>
               <Rocket aria-hidden="true" />
-              Foto dan dokumentasi fasilitas terbaru kami bagikan langsung saat
-              kunjungan sekolah — datang dan lihat sendiri.
+              {fill(home.environment.note)}
             </p>
           </div>
         </section>
@@ -469,14 +393,13 @@ export default async function Home() {
           <div className="sc-wrap">
             <div className="philosophy-lead">
               <div className="sc-stack" data-sc-in>
-                <span className="sc-label">Tim Pendidik</span>
+                <span className="sc-label">{fill(home.educators.label)}</span>
                 <h2 id="pendidik-title" className="sc-display sc-display--lg" style={{ marginTop: 'var(--sc-4)' }}>
-                  Orang-orang di balik pagi yang hangat.
+                  {fill(home.educators.title)}
                 </h2>
               </div>
               <p className="sc-body" data-sc-in>
-                Guru yang tahu bahwa pelajaran paling penting di usia dini
-                adalah merasa aman, berani mencoba, dan disayangi.
+                {fill(home.educators.body)}
               </p>
             </div>
 
@@ -518,27 +441,29 @@ export default async function Home() {
               <div className="safety-grid">
                 <div className="safety-copy" data-sc-cue="0 0.92 0">
                   <Lantern className="safety-lantern" />
-                  <span className="sc-label">Keamanan &amp; Perawatan</span>
+                  <span className="sc-label">{fill(home.safety.label)}</span>
                   <h2 id="keamanan-title" className="sc-display sc-display--lg" style={{ marginTop: 'var(--sc-4)' }}>
-                    Tenang menitipkan, <em>senang</em> menjemput.
+                    {em(home.safety.title)}
                   </h2>
                   <p className="sc-lede">
-                    Kepercayaan Anda adalah hal paling serius yang kami jaga —
-                    lewat rutinitas kecil yang dilakukan teliti setiap hari.
+                    {fill(home.safety.lede)}
                   </p>
                 </div>
                 <ul className="safety-list">
-                  {SAFETY.map((s, i) => (
-                    <li key={s.title} className="safety-item" data-sc-cue={`${0.08 + i * 0.07} 0.98`}>
-                      <span className="safety-item__icon">
-                        <s.icon aria-hidden="true" />
-                      </span>
-                      <div>
-                        <h3>{s.title}</h3>
-                        <p>{s.desc}</p>
-                      </div>
-                    </li>
-                  ))}
+                  {home.safety.items.map((s, i) => {
+                    const Icon = HOME_ICON[s.icon]
+                    return (
+                      <li key={s.title} className="safety-item" data-sc-cue={`${0.08 + i * 0.07} 0.98`}>
+                        <span className="safety-item__icon">
+                          <Icon aria-hidden="true" />
+                        </span>
+                        <div>
+                          <h3>{fill(s.title)}</h3>
+                          <p>{fill(s.description)}</p>
+                        </div>
+                      </li>
+                    )
+                  })}
                 </ul>
               </div>
             </div>
@@ -558,21 +483,20 @@ export default async function Home() {
             <div className="admissions-grid">
               <div>
                 <div className="sc-stack" data-sc-in>
-                  <span className="sc-label">Admisi &amp; Kunjungan</span>
+                  <span className="sc-label">{fill(home.admission.label)}</span>
                   <h2 id="admisi-title" className="sc-display sc-display--lg" style={{ marginTop: 'var(--sc-4)' }}>
-                    Mulai dari sebuah kunjungan singkat.
+                    {fill(home.admission.title)}
                   </h2>
                   <p className="sc-body">
-                    Cara terbaik mengenal sekolah adalah datang langsung.
-                    Empat langkah kecil ini membawa anak Anda ke hari pertamanya.
+                    {fill(home.admission.body)}
                   </p>
                 </div>
                 <ol className="steps" data-sc-in data-sc-stagger="80">
                   {steps.map((s) => (
                     <li key={s.title}>
                       <div>
-                        <h3>{s.title}</h3>
-                        <p>{s.desc}</p>
+                        <h3>{fill(s.title)}</h3>
+                        <p>{fill(s.description)}</p>
                       </div>
                     </li>
                   ))}
@@ -582,7 +506,7 @@ export default async function Home() {
                     <div className="contact-card__row">
                       <Clock aria-hidden="true" />
                       <div>
-                        <strong>Jam kunjungan</strong>
+                        <strong>{fill(home.admission.hoursLabel)}</strong>
                         {site.hours}
                       </div>
                     </div>
@@ -591,7 +515,7 @@ export default async function Home() {
                     <div className="contact-card__row">
                       <Phone aria-hidden="true" />
                       <div>
-                        <strong>Telepon</strong>
+                        <strong>{fill(home.admission.phoneLabel)}</strong>
                         <a href={`tel:${site.phone.replace(/\s/g, '')}`}>{site.phone}</a>
                       </div>
                     </div>
@@ -600,7 +524,7 @@ export default async function Home() {
                     <div className="contact-card__row">
                       <Mail aria-hidden="true" />
                       <div>
-                        <strong>Email</strong>
+                        <strong>{fill(home.admission.emailLabel)}</strong>
                         <a href={`mailto:${site.email}`}>{site.email}</a>
                       </div>
                     </div>
@@ -609,7 +533,7 @@ export default async function Home() {
                     <div className="contact-card__row">
                       <MapPin aria-hidden="true" />
                       <div>
-                        <strong>Alamat</strong>
+                        <strong>{fill(home.admission.addressLabel)}</strong>
                         {site.address}
                       </div>
                     </div>
@@ -623,13 +547,12 @@ export default async function Home() {
                       style={{ marginTop: 'var(--sc-2)' }}
                     >
                       <MessageCircle aria-hidden="true" />
-                      Sapa via WhatsApp
+                      {fill(home.admission.whatsappLabel)}
                     </a>
                   ) : null}
                   {!hasDirectContact ? (
                     <p className="contact-card__row" style={{ margin: 0 }}>
-                      Kontak langsung segera tersedia — sementara ini silakan
-                      gunakan formulir kunjungan di samping.
+                      {fill(home.admission.emptyNote)}
                     </p>
                   ) : null}
                 </div>
@@ -652,16 +575,15 @@ export default async function Home() {
           <div className="sc-wrap closing-inner" data-sc-in>
             <SunScene className="closing-sun" />
             <h2 id="closing-title" className="sc-display sc-display--lg">
-              Pagi yang baik untuk memulai.
+              {fill(home.closing.title)}
             </h2>
             <p className="sc-lede">
-              Datang, lihat langsung, dan biarkan si kecil yang memutuskan —
-              biasanya mereka tahu lebih dulu.
+              {fill(home.closing.lede)}
             </p>
             <div className="closing-ctas">
               <a href="#kunjung" className="mx-btn mx-btn--primary">
                 <CalendarDays aria-hidden="true" />
-                Jadwalkan Kunjungan
+                {fill(home.closing.primaryCta)}
               </a>
               {contactWa ? (
                 <a
@@ -671,7 +593,7 @@ export default async function Home() {
                   className="mx-btn mx-btn--ghost"
                 >
                   <MessageCircle aria-hidden="true" />
-                  WhatsApp Kami
+                  {fill(home.closing.whatsappCta)}
                 </a>
               ) : null}
             </div>

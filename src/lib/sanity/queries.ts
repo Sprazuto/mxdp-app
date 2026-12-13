@@ -1,7 +1,24 @@
 import { sanityClient, isSanityConfigured } from './client'
 import { urlFor } from './client'
+import type { HomePage } from '@/types'
 
 const cacheOptions = { next: { revalidate: 3600 } }
+
+export async function getHomePage(): Promise<HomePage | null> {
+  if (!isSanityConfigured() || !sanityClient) return null
+  return sanityClient.fetch<HomePage | null>(`*[_type == "homePage"][0] {
+    _id,
+    hero,
+    philosophy,
+    programs,
+    environment,
+    educators,
+    safety,
+    admission,
+    closing,
+    whatsapp
+  }`, {}, cacheOptions)
+}
 
 export async function getSiteSettings() {
   if (!isSanityConfigured() || !sanityClient) return null
