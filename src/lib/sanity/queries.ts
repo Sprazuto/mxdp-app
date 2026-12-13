@@ -28,6 +28,7 @@ export async function getSiteSettings() {
     siteDescription,
     logo,
     favicon,
+    theme,
     contactEmail,
     contactPhone,
     whatsappNumber,

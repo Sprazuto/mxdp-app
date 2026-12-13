@@ -72,6 +72,10 @@ export function MobileNav({ site }: { site: SiteInfo }) {
       <div className="mnav" data-open={open} ref={panelRef} role="dialog" aria-modal="true" aria-label="Menu navigasi" aria-hidden={!open}>
         <div className="mnav__top">
           <span className="wordmark">
+            {site.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- arbitrary CMS-hosted mark; sized by .wordmark__mark
+              <img src={site.logoUrl} alt="" className="wordmark__mark" />
+            ) : null}
             <span className="wordmark__text">
               <span className="wordmark__name">{site.name}</span>
               <span className="wordmark__sub">Kelompok Bermain & TK</span>
