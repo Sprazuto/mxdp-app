@@ -13,7 +13,7 @@ import { BackLink, StatusChip, WaLink } from '@/components/admin/ui'
 import { StatusForm } from '@/components/admin/StatusForm'
 import { REGISTRATION_STATUSES } from '@/types/admin'
 
-export const metadata: Metadata = { title: 'Detail Registrasi — MXDP Admin' }
+export const metadata: Metadata = { title: 'Detail Registrasi — Panel Admin' }
 
 export default async function RegistrationDetailPage({
   params,

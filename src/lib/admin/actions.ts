@@ -33,7 +33,7 @@ export async function signIn(_prev: LoginState, formData: FormData): Promise<Log
   } = await supabase.auth.getUser()
   if (!user || !isAdminEmail(user.email)) {
     await supabase.auth.signOut()
-    return { error: 'Akun ini tidak memiliki akses MXDP Admin.' }
+    return { error: 'Akun ini tidak memiliki akses Panel Admin.' }
   }
   redirect('/admin')
 }

@@ -41,6 +41,12 @@ test('brand guard: shows SITE.name and never MXDP', async ({ page }) => {
   expect(/\bMXDP\b/.test(text)).toBe(false)
 })
 
+test('admin login never labels itself MXDP', async ({ page }) => {
+  await page.goto('/admin/login')
+  const text = await page.evaluate(() => `${document.title} ${document.body.innerText}`)
+  expect(/\bMXDP\b/.test(text)).toBe(false)
+})
+
 test('custom 404 renders for unknown routes', async ({ page }) => {
   const response = await page.goto('/definitely-not-a-page')
   expect(response?.status()).toBe(404)

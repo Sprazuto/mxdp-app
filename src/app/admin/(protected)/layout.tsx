@@ -11,7 +11,7 @@ export default async function ProtectedAdminLayout({
       <header className="adm-top">
         <div className="adm-top__row">
           <Link href="/admin" className="adm-brand">
-            MXDP Admin
+            Panel Admin
           </Link>
           <nav className="adm-nav" aria-label="Navigasi admin">
             <Link href="/admin">Ringkasan</Link>
