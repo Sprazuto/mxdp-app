@@ -505,8 +505,8 @@ const steps = [
     title: 'Langkah manual tersisa',
     describe: () => [
       `# isi konten di ${cfg.productionUrl}/studio: siteSettings, homePage, program, facility, teacher`,
-      `# edit src/lib/site.ts: SITE.name/fullName/url → ${cfg.displayName} / ${cfg.productionUrl}`,
-      `# saat go-live: SITE.demoForms = false → redeploy`,
+      `# pastikan NEXT_PUBLIC_SITE_NAME=${cfg.displayName} + NEXT_PUBLIC_SITE_URL=${cfg.productionUrl} di ${cfg.envFile}`,
+      `# saat go-live: NEXT_PUBLIC_DEMO_FORMS=false → redeploy`,
       `# opsional: verifikasi domain Resend${cfg.resendDomain ? ` (${cfg.resendDomain})` : ''}`,
       `node scripts/new-client/verify.mjs ${cfg.productionUrl}`,
     ],
