@@ -86,3 +86,25 @@ export interface SEOProps {
   noIndex?: boolean
   noFollow?: boolean
 }
+/* --------------------------------- ScrollCraft engine ---------------- */
+export interface ScrollCraftApi {
+  layout: () => void
+  read: () => void
+  acts: unknown[]
+  worlds: unknown[]
+  clips: unknown[]
+  lerp: number
+  destroy: () => void
+}
+
+export interface ScrollCraftGlobal {
+  mount: (root: Document | Element | string, opts?: Record<string, unknown>) => ScrollCraftApi
+  instances: ScrollCraftApi[]
+  reduce: boolean
+}
+
+declare global {
+  interface Window {
+    ScrollCraft?: ScrollCraftGlobal
+  }
+}

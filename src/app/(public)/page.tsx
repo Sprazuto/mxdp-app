@@ -1,168 +1,681 @@
-"use client";
+import {
+  ArrowDown,
+  ArrowRight,
+  Baby,
+  Blocks,
+  BookOpen,
+  CalendarDays,
+  Cctv,
+  CheckCircle2,
+  Clock,
+  DoorOpen,
+  Droplets,
+  GraduationCap,
+  HeartHandshake,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Palette,
+  Phone,
+  Rocket,
+  Shapes,
+  Sparkles,
+  Sprout,
+  Sun,
+  TreePine,
+  Utensils,
+} from 'lucide-react'
+import type { Program, Teacher } from '@/types'
+import { getPrograms, getTeachers } from '@/lib/sanity'
+import { programsFallback, teachersFallback } from '@/lib/fallback-data'
+import { SITE, whatsappHref } from '@/lib/site'
+import {
+  Butterfly,
+  Cloud,
+  EducatorBadge,
+  HeroHills,
+  Lantern,
+  PaperEdge,
+  ProgramArt,
+  Schoolhouse,
+  Sun as SunScene,
+} from '@/components/illustrations'
+import { AdmissionForms } from '@/components/admission-forms'
+import ScrollCraftMount from '@/components/ScrollCraftMount'
 
-export default function Home() {
+/* ---------------------------------------------------------------- helpers - */
+
+const PROGRAM_ART: Record<string, 'toddler' | 'playgroup' | 'tka' | 'tkb'> = {
+  'toddler-class': 'toddler',
+  toddler: 'toddler',
+  playgroup: 'playgroup',
+  'tk-a': 'tka',
+  'tk-b': 'tkb',
+}
+const ART_ORDER: Array<'toddler' | 'playgroup' | 'tka' | 'tkb'> = ['toddler', 'playgroup', 'tka', 'tkb']
+
+function artFor(program: Program, i: number) {
+  return PROGRAM_ART[program.slug.current] ?? ART_ORDER[i % ART_ORDER.length]
+}
+
+const DEGREE_TOKENS = new Set(['dra', 'dr', 'drg', 'drs', 'ir', 'prof', 'h', 'hj', 'm', 's', 'pd', 'psi', 'eng', 'kom', 'hum'])
+
+function initialsOf(name: string): string {
+  const parts = name
+    .replace(/\./g, ' ')
+    .split(/[\s,]+/)
+    .filter((w) => w.length > 1 && !DEGREE_TOKENS.has(w.toLowerCase()))
+  return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? parts[0]?.[1] ?? '')).toUpperCase()
+}
+
+/* program cards walk the owner's rainbow in order: pink, peach, mint, sky;
+   the rail's lavender CTA card completes the sequence. */
+const PROGRAM_TONE = ['mx-chip--pink', 'mx-chip--peach', 'mx-chip--mint', 'mx-chip--sky'] as const
+const PROGRAM_CHECK = [
+  'var(--mx-pink-deep)',
+  'var(--mx-peach-deep)',
+  'var(--mx-mint-deep)',
+  'var(--mx-sky-deep)',
+] as const
+
+/* environment icons cycle the five pastels in order, then repeat */
+const ENVIRONMENT = [
+  {
+    icon: Sun,
+    tint: 'var(--mx-peach)',
+    color: 'var(--mx-peach-deep)',
+    name: 'Ruang Kelas Cerah',
+    desc: 'Kelas terang dengan sudut-sudut aktivitas yang dirancang setinggi mata dan jangkauan anak.',
+  },
+  {
+    icon: TreePine,
+    tint: 'var(--mx-mint)',
+    color: 'var(--mx-mint-deep)',
+    name: 'Taman Bermain Luar',
+    desc: 'Area bermain terbuka dengan permukaan empuk dan peralatan yang dirawat untuk eksplorasi aman.',
+  },
+  {
+    icon: BookOpen,
+    tint: 'var(--mx-sky)',
+    color: 'var(--mx-sky-deep)',
+    name: 'Pojok Baca & Cerita',
+    desc: 'Koleksi buku cerita bergambar dan waktu bercerita harian yang menumbuhkan cinta literasi.',
+  },
+  {
+    icon: Palette,
+    tint: 'var(--mx-lav)',
+    color: 'var(--mx-lav-deep)',
+    name: 'Studio Seni & STEAM',
+    desc: 'Meja karya untuk warna, tekstur, eksperimen sederhana, dan proyek-proyek tangan kecil.',
+  },
+  {
+    icon: Droplets,
+    tint: 'var(--mx-pink)',
+    color: 'var(--mx-pink-deep)',
+    name: 'Kamar Kecil Ramah Anak',
+    desc: 'Fasilitas bersih berukuran anak yang mendukung kemandirian dan rutinitas sehat.',
+  },
+  {
+    icon: Utensils,
+    tint: 'var(--mx-peach)',
+    color: 'var(--mx-peach-deep)',
+    name: 'Area Makan Bersama',
+    desc: 'Waktu makan dan camilan bersama yang melatih tata krama, mandiri, dan berbagi.',
+  },
+]
+
+const SAFETY = [
+  {
+    icon: DoorOpen,
+    title: 'Gerbang & antar-jemput terpantau',
+    desc: 'Kedatangan dan kepulangan dicatat; anak hanya diserahkan kepada pendamping yang dikenali.',
+  },
+  {
+    icon: Cctv,
+    title: 'CCTV di area belajar & bermain',
+    desc: 'Sudut-sudut utama sekolah terpantau kamera untuk ketenangan orang tua dan guru.',
+  },
+  {
+    icon: Shapes,
+    title: 'Peralatan bermain sesuai standar',
+    desc: 'Mainan dan peralatan dipilih ramah anak serta dirawat dan diperiksa secara berkala.',
+  },
+  {
+    icon: Baby,
+    title: 'Rasio guru–anak terjaga',
+    desc: 'Kelompok kelas kecil sehingga setiap anak benar-benar terlihat, terdengar, dan terjaga.',
+  },
+  {
+    icon: Sparkles,
+    title: 'Bersih & higienis setiap hari',
+    desc: 'Ruang, alat bermain, dan area makan dibersihkan setiap hari sebelum anak tiba.',
+  },
+  {
+    icon: HeartHandshake,
+    title: 'Komunikasi terbuka dengan orang tua',
+    desc: 'Guru mudah dihubungi dan kabar perkembangan anak dibagikan secara rutin.',
+  },
+]
+
+const STEPS = [
+  {
+    title: SITE.whatsappNumber ? 'Isi formulir atau sapa kami' : 'Isi formulir kunjungan',
+    desc: SITE.whatsappNumber
+      ? 'Ceritakan nama dan usia anak Anda — lewat formulir di samping atau WhatsApp.'
+      : 'Ceritakan nama dan usia anak Anda lewat formulir di samping.',
+  },
+  {
+    title: 'Kunjungi sekolah bersama si kecil',
+    desc: 'Lihat ruang belajar, bertemu guru, dan biarkan anak mencoba suasana kelas.',
+  },
+  {
+    title: 'Lengkapi pendaftaran PPDB',
+    desc: 'Formulir singkat, lalu tim kami menghubungi Anda untuk verifikasi.',
+  },
+  {
+    title: 'Hari pertama yang hangat',
+    desc: 'Masa orientasi lembut — anak beradaptasi dengan tenang, orang tua tenang.',
+  },
+]
+
+/* ------------------------------------------------------------------- page - */
+
+export default async function Home() {
+  const [programs, teachers] = await Promise.all([
+    getPrograms().catch(() => [] as Program[]),
+    getTeachers().catch(() => [] as Teacher[]),
+  ])
+  const programList: Program[] = programs.length ? programs : programsFallback
+  const teacherList: Teacher[] = teachers.length ? teachers : teachersFallback
+  const visitWa = whatsappHref('Halo MXDP, saya ingin menjadwalkan kunjungan sekolah untuk anak saya.')
+  const contactWa = whatsappHref('Halo MXDP, saya ingin bertanya tentang program dan pendaftaran.')
+  const hasDirectContact = Boolean(SITE.hours || SITE.phone || SITE.email || SITE.address || visitWa)
+
   return (
     <>
-      {/* Act 1: Hero - pin */}
-      <section
-        data-sc-act="pin"
-        data-sc-span="2.8"
-        data-sc-dwell="0.35"
-        className="sc-stage relative min-h-screen flex items-center justify-center bg-[#fdfbf7]"
-      >
-        <div className="relative z-10 w-full max-w-4xl p-8 md:p-20 text-center">
-          <div className="absolute -top-6 -right-6 w-20 h-20 bg-[#ff9aa2] rounded-full opacity-30 blur-xl" aria-hidden="true"></div>
-          <div className="absolute -bottom-6 -left-6 w-24 h-24 bg-[#b5ead7] rounded-full opacity-25 blur-xl" aria-hidden="true"></div>
+      <div className="sc-grain" aria-hidden="true" />
 
-          <h1 className="text-6xl md:text-8xl font-extrabold mb-8 leading-[1.1]" data-sc-cue="0 0.78" data-sc-kinetic="lines">
-            Setiap pagi dimulai dengan<br />
-            <span className="text-[#c7ceea]">doa & harapan</span>
-          </h1>
-          <p className="text-xl md:text-2xl mb-14 text-[#8a7d6e] max-w-2xl mx-auto leading-relaxed" data-sc-cue="0.2 0.85">
-            Tanpa kotak. Tanpa tepi tajam. Hanya bentuk-bentuk lembut yang menunggu disentuh.
-          </p>
-          <a href="#" className="inline-block bg-[#ff9aa2] text-white px-8 py-3 rounded-full font-bold shadow-[6px_6px_12px_rgba(255,154,162,0.4)]" data-sc-cue="0.4 1">
-            Mulai Jelajah
-          </a>
-        </div>
-      </section>
-
-      {/* Act 2: Flow - features */}
-      <section
-        data-sc-act="flow"
-        data-sc-drift="#fef3e8"
-        className="relative min-h-screen px-4 md:px-8 bg-[#fefbf7]"
-      >
-        <div className="max-w-7xl mx-auto p-8 md:p-20 flex flex-col items-center justify-center">
-          <h2 className="text-4xl md:text-6xl font-bold mb-12 text-[#c7ceea] text-center" data-sc-cue="0 0.3">
-            Bentuk-bentuk yang Hidup
-          </h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6" data-sc-in data-sc-stagger="80">
-            {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-              <div
-                key={i}
-                className="p-8 rounded-full bg-white border border-[#8a7d6e]/20 shadow-[4px_4px_8px_rgba(0,0,0,0.08),-2px_-2px_4px_rgba(255,255,255,0.6)] text-center opacity-0 transform translate-y-4 transition-all duration-700 ease-out"
-                style={{
-                  transitionDelay: `${i * 80}ms`,
-                  backgroundColor: ['#ff9aa2','#ffd8a8','#b5ead7','#c7ceea','#ffd3b6','#a1c4fd','#ffb3d9','#d4f6d4'][i],
-                }}
-              >
-                <div className="w-16 h-16 mx-auto mb-4 bg-white rounded-full flex items-center justify-center shadow-lg">
-                  <span className="text-2xl">🎨</span>
-                </div>
-                <h3 className="font-bold mb-2">Blob {i + 1}</h3>
-                <p className="text-sm text-[#8a7d6e]">Warna dan karakter sendiri</p>
+      <main id="konten">
+        {/* ======================================================= HERO ===== */}
+        <section
+          data-sc-act="pin"
+          data-sc-span="2.2"
+          data-sc-dwell="0.3"
+          aria-labelledby="hero-title"
+        >
+          <div data-sc-stage className="hero-stage">
+            <div className="hero-scene">
+              <div className="hero-sun" data-sc-parallax="-0.9">
+                <SunScene style={{ width: '100%' }} />
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Act 3: Pan - rail */}
-      <section
-        data-sc-act="pan"
-        data-sc-span="4"
-        className="relative min-h-screen bg-[#fff]"
-      >
-        <div data-sc-stage className="relative h-full flex items-center justify-center">
-          <div className="relative flex gap-6 px-8 w-full max-w-6xl overflow-hidden">
-            {[1, 2, 3, 4].map((i) => (
-              <div
-                key={i}
-                className="w-64 p-8 rounded-[50%] bg-white border border-[#8a7d6e]/20 shadow-[8px_8px_16px_rgba(0,0,0,0.1)] flex flex-col items-center justify-center"
-                style={{
-                  backgroundColor: ['#ff9aa2','#b5ead7','#c7ceea','#ffd3b6'][i-1],
-                }}
-              >
-                <div className="w-20 h-20 mx-auto mb-4 bg-[#fff] rounded-full shadow-lg">
-                  <span className="text-3xl">📚</span>
-                </div>
-                <h3 className="font-bold text-[#3d352d]">Program {i}</h3>
-                <p className="text-sm text-[#8a7d6e] text-center">Pilihan untuk anak Anda</p>
+              <div className="hero-cloud hero-cloud--1" data-sc-parallax="-0.25">
+                <Cloud />
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Act 4: Pin - safety */}
-      <section
-        data-sc-act="pin"
-        data-sc-span="2"
-        className="relative min-h-screen bg-[#fdfbf7]"
-      >
-        <div data-sc-stage className="relative h-full flex items-center justify-center bg-[#fdfbf7]">
-          <div className="max-w-7xl p-8 md:p-20 grid grid-cols-1 sm:grid-cols-2 gap-8" data-sc-in data-sc-stagger="100">
-            {[1, 2, 3, 4].map((i) => (
-              <div
-                key={i}
-                className="p-8 rounded-[40%] bg-white border border-[#8a7d6e]/20 shadow-[8px_8px_16px_rgba(0,0,0,0.1)] flex flex-col items-center"
-                style={{
-                  backgroundColor: ['#a1c4fd','#ffb3d9','#d4f6d4','#ffd8a8'][i-1],
-                  transitionDelay: `${i * 100}ms`,
-                }}
-              >
-                <div className="w-16 h-16 mx-auto mb-4 bg-[#fff] rounded-full flex items-center justify-center shadow-lg">
-                  <span className="text-3xl">🛡️</span>
-                </div>
-                <h3 className="font-bold text-[#3d352d] mb-2">Keamanan {i}</h3>
-                <p className="text-sm text-[#8a7d6e] text-center">Lingkungan belajar yang aman</p>
+              <div className="hero-cloud hero-cloud--2" data-sc-parallax="0.35">
+                <Cloud />
               </div>
-            ))}
+              <div className="hero-cloud hero-cloud--3" data-sc-parallax="-0.15">
+                <Cloud />
+              </div>
+              <Butterfly className="hero-butterfly hero-butterfly--1" />
+              <Butterfly className="hero-butterfly hero-butterfly--2" color="var(--mx-lav)" />
+              <HeroHills className="hero-hills" />
+              <div className="hero-school" data-sc-parallax="0.14">
+                <Schoolhouse style={{ width: '100%' }} />
+              </div>
+            </div>
+            <div className="sc-scrim sc-scrim--lead" aria-hidden="true" />
+
+            <div className="sc-copy sc-copy--lead hero-copy" data-sc-cue="0 0.5 0">
+              <span className="mx-chip mx-chip--pink" style={{ marginBottom: 'var(--sc-4)' }}>
+                <Sparkles aria-hidden="true" />
+                Kelompok Bermain & TK · Usia 1–6 Tahun
+              </span>
+              <h1 id="hero-title" className="sc-display">
+                Hari-hari kecil yang tumbuh menjadi <em>besar.</em>
+              </h1>
+              <p className="sc-lede">
+                MXDP adalah taman bermain-belajar yang hangat untuk batita dan
+                anak TK — tempat rasa ingin tahu dijaga, tangan kecil sibuk
+                berkarya, dan setiap anak dipanggil namanya.
+              </p>
+              <div className="hero-ctas">
+                <a href="#kunjung" className="mx-btn mx-btn--primary">
+                  <CalendarDays aria-hidden="true" />
+                  Jadwalkan Kunjungan
+                </a>
+                <a href="#program" className="mx-btn mx-btn--ghost">
+                  Jelajahi Program
+                  <ArrowRight aria-hidden="true" />
+                </a>
+              </div>
+            </div>
+
+            <div className="sc-copy sc-copy--center" data-sc-cue="0.55 0.97" style={{ maxWidth: '40rem' }}>
+              <p className="sc-display sc-display--md" style={{ textAlign: 'center' }}>
+                Bukan sekadar sekolah — <em>pagi pertama</em> dari ribuan pagi
+                penuh tumbuh.
+              </p>
+            </div>
+
+            <span className="hero-hint" data-sc-cue="0 0.28 0">
+              Gulir untuk menjelajah
+              <ArrowDown aria-hidden="true" />
+            </span>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Act 5: Final CTA */}
-      <section
-        data-sc-act="pin"
-        data-sc-span="1.5"
-        className="relative min-h-[80vh] flex items-center justify-center bg-[#fdfbf7]"
-      >
-        <div className="relative z-10 w-full max-w-3xl p-8 md:p-20 text-center">
-          <div className="w-32 h-32 mx-auto bg-[#ffd3b6] rounded-full flex items-center justify-center shadow-[12px_12px_24px_rgba(255,154,162,0.5)] mb-8 animate-bounce" aria-hidden="true">
-            <span className="text-4xl">🏆</span>
+        {/* ================================================== PHILOSOPHY ===== */}
+        <section
+          id="filosofi"
+          className="sc-section act-philosophy"
+          data-sc-act="flow"
+          aria-labelledby="filosofi-title"
+          style={{ scrollMarginTop: 'var(--mx-header-h)' }}
+        >
+          <div className="sc-wrap">
+            <div className="philosophy-lead">
+              <div className="sc-stack" data-sc-in>
+                <span className="sc-label">Filosofi Kami</span>
+                <h2 id="filosofi-title" className="sc-display sc-display--lg" style={{ marginTop: 'var(--sc-4)' }}>
+                  Bermain adalah pekerjaan paling serius di dunia anak.
+                </h2>
+              </div>
+              <p className="sc-body" data-sc-in>
+                Di MXDP, belajar tidak duduk diam. Anak berhitung saat menyusun
+                balok, bercerita saat bermain peran, dan belajar sabar saat
+                menunggu giliran ayunan. Kurikulum kami memadukan Kurikulum
+                Merdeka dengan pendekatan <em>learning through play</em> — karena
+                fondasi terbaik dibangun dengan gembira.
+              </p>
+            </div>
+
+            <div className="pillar-grid" data-sc-in data-sc-stagger="90">
+              <article className="pillar">
+                <span className="pillar__icon" style={{ backgroundColor: 'var(--mx-pink)', color: 'var(--mx-pink-deep)' }}>
+                  <Blocks aria-hidden="true" />
+                </span>
+                <h3>Belajar Lewat Bermain</h3>
+                <p>
+                  Proyek, permainan bermakna, dan eksplorasi yang menumbuhkan
+                  berpikir kritis, bahasa, dan imajinasi — bukan hafalan.
+                </p>
+                <span className="pillar__foot">Berbasis proyek</span>
+              </article>
+              <article className="pillar">
+                <span className="pillar__icon" style={{ backgroundColor: 'var(--mx-peach)', color: 'var(--mx-peach-deep)' }}>
+                  <HeartHandshake aria-hidden="true" />
+                </span>
+                <h3>Dikenal &amp; Disayangi</h3>
+                <p>
+                  Kelompok kecil dengan perhatian penuh — setiap anak dipahami
+                  cara belajarnya, bukan dipaksa menjadi sama.
+                </p>
+                <span className="pillar__foot">Bimbingan individual</span>
+              </article>
+              <article className="pillar">
+                <span className="pillar__icon" style={{ backgroundColor: 'var(--mx-mint)', color: 'var(--mx-mint-deep)' }}>
+                  <Sprout aria-hidden="true" />
+                </span>
+                <h3>Tumbuh Utuh</h3>
+                <p>
+                  Motorik, kognitif, bahasa, sosial-emosional, seni, dan nilai
+                  moral dirawat bersama — tidak ada yang tertinggal.
+                </p>
+                <span className="pillar__foot">Enam area perkembangan</span>
+              </article>
+            </div>
+
+            <figure className="pull-quote" data-sc-in>
+              <blockquote>
+                “Anak yang bermain dengan sungguh-sungguh sedang belajar paling
+                dalam.”
+              </blockquote>
+              <cite>Cara kami melihat anak di MXDP</cite>
+            </figure>
           </div>
-          <h2 className="text-4xl md:text-6xl font-bold mb-8 leading-tight text-[#ff9aa2]" data-sc-cue="0 0.5">
-            Kamu Menemukan Semua Bentuk
-          </h2>
-          <p className="text-xl md:text-2xl mb-14 text-[#8a7d6e]" data-sc-cue="0.2 0.7">
-            Tidak ada kotak yang membatasi. Hanya kurva-kurva lembut yang mengantarkanmu ke sini.
-          </p>
-          <a href="#" className="inline-block bg-[#ffb3d9] text-white px-8 py-3 rounded-full font-bold shadow-[0_12px_24px_rgba(255,179,217,0.5)]" data-sc-cue="0.4 0.9">
-            Mulai Petualangan
-          </a>
-        </div>
-      </section>
+        </section>
 
-      {/* Growth Compass */}
-      <div className="fixed right-8 bottom-8 z-50 w-40 h-40 pointer-events-none isolation-isolate">
-        <svg className="w-full h-full" viewBox="0 0 140 140" aria-hidden="true">
-          <defs>
-            <linearGradient id="compass-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#ff9aa2" />
-              <stop offset="33%" stopColor="#ffb3d9" />
-              <stop offset="66%" stopColor="#b5ead7" />
-              <stop offset="100%" stopColor="#d4f6d4" />
-            </linearGradient>
-          </defs>
-          <circle cx="70" cy="70" r="63" fill="none" stroke="#c7ceea" strokeWidth="5" />
-          <circle
-            cx="70" cy="70" r="63" fill="none" stroke="url(#compass-gradient)" strokeWidth="5"
-            strokeLinecap="round" strokeDasharray="395.8" strokeDashoffset="395.8"
-            style={{ transform: 'rotate(-90deg)', transformOrigin: '70px 70px', transition: 'stroke-dashoffset 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)' }}
-          />
-        </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 pointer-events-none">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#c7ceea]/50">Toddler</span>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#c7ceea]/50">Playgroup</span>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#c7ceea]/50">TK A</span>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#c7ceea]/50">TK B</span>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#c7ceea]/50">Siap SD</span>
-        </div>
-      </div>
+        {/* ==================================================== PROGRAMS ===== */}
+        <section
+          id="program"
+          className="act-programs"
+          data-sc-act="pan"
+          data-sc-span="4.2"
+          aria-labelledby="program-title"
+          style={{ scrollMarginTop: 'var(--mx-header-h)' }}
+        >
+          <PaperEdge style={{ color: 'var(--mx-peach-soft)' }} />
+          <div data-sc-stage className="programs-stage">
+            <div className="rail" data-sc-pan="0.12">
+              <div className="rail__lead">
+                <span className="sc-label">Program Per Usia</span>
+                <h2 id="program-title" className="sc-display sc-display--lg">
+                  Satu perjalanan, empat babak kecil.
+                </h2>
+                <p className="sc-body">
+                  Setiap kelompok usia punya ritme, ruang, dan tantangannya
+                  sendiri. Temukan babak yang pas untuk anak Anda.
+                </p>
+                <span className="rail__hint">
+                  Gulir untuk menggeser
+                  <ArrowRight aria-hidden="true" />
+                </span>
+              </div>
 
-      {/* ScrollCraft mounted in root layout via ScrollCraftMount */}
+              {programList.map((p: Program, i: number) => (
+                <article key={p._id} className="program-card">
+                  <div className="program-card__art">
+                    <span className={`mx-chip ${PROGRAM_TONE[i % PROGRAM_TONE.length]} program-card__age`}>
+                      {p.ageGroup}
+                    </span>
+                    <ProgramArt variant={artFor(p, i)} />
+                  </div>
+                  <div className="program-card__body">
+                    <h3>{p.title}</h3>
+                    <p>{p.shortDescription}</p>
+                    <ul className="program-card__feats">
+                      {p.features.slice(0, 4).map((f: string) => (
+                        <li key={f}>
+                          <CheckCircle2
+                            aria-hidden="true"
+                            style={{ color: PROGRAM_CHECK[i % PROGRAM_CHECK.length] }}
+                          />
+                          {f}
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="program-card__foot">
+                      <a href="#kunjung" className="mx-link">
+                        Tanyakan program ini
+                        <ArrowRight aria-hidden="true" />
+                      </a>
+                    </div>
+                  </div>
+                </article>
+              ))}
+
+              <div className="rail__cta">
+                <GraduationCap style={{ width: '2.5rem', height: '2.5rem', color: 'var(--mx-lav-deep)' }} aria-hidden="true" />
+                <h3 className="sc-display sc-display--md">Ragu memilih?</h3>
+                <p className="sc-body" style={{ fontSize: 'var(--sc-t-sm)' }}>
+                  Ceritakan usia dan kebiasaan anak Anda — kami bantu memetakan
+                  program yang paling pas.
+                </p>
+                <a href="#kunjung" className="mx-btn mx-btn--ghost">
+                  Ceritakan anak Anda
+                  <ArrowRight aria-hidden="true" />
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* =============================================== ENVIRONMENT ======= */}
+        <section
+          id="lingkungan"
+          className="sc-section act-environment"
+          data-sc-act="flow"
+          aria-labelledby="lingkungan-title"
+          style={{ scrollMarginTop: 'var(--mx-header-h)' }}
+        >
+          <PaperEdge style={{ color: 'var(--sc-canvas)' }} />
+          <div className="sc-wrap">
+            <div className="philosophy-lead">
+              <div className="sc-stack" data-sc-in>
+                <span className="sc-label">Lingkungan Belajar</span>
+                <h2 id="lingkungan-title" className="sc-display sc-display--lg" style={{ marginTop: 'var(--sc-4)' }}>
+                  Ruang yang dibuat setinggi mata anak.
+                </h2>
+              </div>
+              <p className="sc-body" data-sc-in>
+                Setiap sudut MXDP dirancang untuk ukuran, ritme, dan rasa ingin
+                tahu anak — terang, hangat, dan mudah diawasi guru.
+              </p>
+            </div>
+
+            <div className="env-grid" data-sc-in data-sc-stagger="70">
+              {ENVIRONMENT.map((f) => (
+                <article key={f.name} className="env-card">
+                  <span className="env-card__icon" style={{ backgroundColor: f.tint, color: f.color }}>
+                    <f.icon aria-hidden="true" />
+                  </span>
+                  <h3>{f.name}</h3>
+                  <p>{f.desc}</p>
+                </article>
+              ))}
+            </div>
+
+            <p className="env-note" data-sc-in>
+              <Rocket aria-hidden="true" />
+              Foto dan dokumentasi fasilitas terbaru kami bagikan langsung saat
+              kunjungan sekolah — datang dan lihat sendiri.
+            </p>
+          </div>
+        </section>
+
+        {/* ================================================== EDUCATORS ====== */}
+        <section
+          id="pendidik"
+          className="sc-section act-educators"
+          data-sc-act="flow"
+          aria-labelledby="pendidik-title"
+          style={{ scrollMarginTop: 'var(--mx-header-h)' }}
+        >
+          <PaperEdge style={{ color: 'var(--mx-sky-soft)' }} />
+          <div className="sc-wrap">
+            <div className="philosophy-lead">
+              <div className="sc-stack" data-sc-in>
+                <span className="sc-label">Tim Pendidik</span>
+                <h2 id="pendidik-title" className="sc-display sc-display--lg" style={{ marginTop: 'var(--sc-4)' }}>
+                  Orang-orang di balik pagi yang hangat.
+                </h2>
+              </div>
+              <p className="sc-body" data-sc-in>
+                Guru yang tahu bahwa pelajaran paling penting di usia dini
+                adalah merasa aman, berani mencoba, dan disayangi.
+              </p>
+            </div>
+
+            <div className="edu-grid" data-sc-in data-sc-stagger="70">
+              {teacherList.map((t: Teacher, i: number) => (
+                <article key={t._id} className="edu-card">
+                  <EducatorBadge initials={initialsOf(t.name).toUpperCase()} tone={i} />
+                  <h3>{t.name}</h3>
+                  <p className="role">{t.role}</p>
+                  <div className="edu-card__tags">
+                    {t.specialties.slice(0, 3).map((s: string) => (
+                      <span key={s} className="mx-chip">{s}</span>
+                    ))}
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ===================================================== SAFETY ====== */}
+        <section
+          id="keamanan"
+          data-sc-act="pin"
+          data-sc-span="2.6"
+          aria-labelledby="keamanan-title"
+        >
+          <PaperEdge style={{ color: 'var(--mx-night)' }} />
+          <div data-sc-stage className="safety-stage">
+            <div className="safety-stars" aria-hidden="true">
+              <span style={{ top: '14%', left: '10%' }} />
+              <span style={{ top: '22%', right: '16%', animationDelay: '0.8s' }} />
+              <span style={{ top: '40%', left: '46%', animationDelay: '1.6s' }} />
+              <span style={{ top: '12%', left: '60%', animationDelay: '2.2s' }} />
+              <span style={{ bottom: '18%', right: '8%', animationDelay: '1.1s' }} />
+              <span style={{ bottom: '30%', left: '6%', animationDelay: '2.8s' }} />
+            </div>
+            <div className="safety-inner">
+              <div className="safety-grid">
+                <div className="safety-copy" data-sc-cue="0 0.92 0">
+                  <Lantern className="safety-lantern" />
+                  <span className="sc-label">Keamanan &amp; Perawatan</span>
+                  <h2 id="keamanan-title" className="sc-display sc-display--lg" style={{ marginTop: 'var(--sc-4)' }}>
+                    Tenang menitipkan, <em>senang</em> menjemput.
+                  </h2>
+                  <p className="sc-lede">
+                    Kepercayaan Anda adalah hal paling serius yang kami jaga —
+                    lewat rutinitas kecil yang dilakukan teliti setiap hari.
+                  </p>
+                </div>
+                <ul className="safety-list">
+                  {SAFETY.map((s, i) => (
+                    <li key={s.title} className="safety-item" data-sc-cue={`${0.08 + i * 0.07} 0.98`}>
+                      <span className="safety-item__icon">
+                        <s.icon aria-hidden="true" />
+                      </span>
+                      <div>
+                        <h3>{s.title}</h3>
+                        <p>{s.desc}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ================================================ ADMISSIONS ======= */}
+        <section
+          id="admisi"
+          className="sc-section act-admissions"
+          data-sc-act="flow"
+          aria-labelledby="admisi-title"
+          style={{ scrollMarginTop: 'var(--mx-header-h)' }}
+        >
+          <PaperEdge style={{ color: 'var(--sc-canvas)' }} />
+          <div className="sc-wrap">
+            <div className="admissions-grid">
+              <div>
+                <div className="sc-stack" data-sc-in>
+                  <span className="sc-label">Admisi &amp; Kunjungan</span>
+                  <h2 id="admisi-title" className="sc-display sc-display--lg" style={{ marginTop: 'var(--sc-4)' }}>
+                    Mulai dari sebuah kunjungan singkat.
+                  </h2>
+                  <p className="sc-body">
+                    Cara terbaik mengenal sekolah adalah datang langsung.
+                    Empat langkah kecil ini membawa anak Anda ke hari pertamanya.
+                  </p>
+                </div>
+                <ol className="steps" data-sc-in data-sc-stagger="80">
+                  {STEPS.map((s) => (
+                    <li key={s.title}>
+                      <div>
+                        <h3>{s.title}</h3>
+                        <p>{s.desc}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+                <div className="contact-card" data-sc-in>
+                  {SITE.hours ? (
+                    <div className="contact-card__row">
+                      <Clock aria-hidden="true" />
+                      <div>
+                        <strong>Jam kunjungan</strong>
+                        {SITE.hours}
+                      </div>
+                    </div>
+                  ) : null}
+                  {SITE.phone ? (
+                    <div className="contact-card__row">
+                      <Phone aria-hidden="true" />
+                      <div>
+                        <strong>Telepon</strong>
+                        <a href={`tel:${SITE.phone.replace(/\s/g, '')}`}>{SITE.phone}</a>
+                      </div>
+                    </div>
+                  ) : null}
+                  {SITE.email ? (
+                    <div className="contact-card__row">
+                      <Mail aria-hidden="true" />
+                      <div>
+                        <strong>Email</strong>
+                        <a href={`mailto:${SITE.email}`}>{SITE.email}</a>
+                      </div>
+                    </div>
+                  ) : null}
+                  {SITE.address ? (
+                    <div className="contact-card__row">
+                      <MapPin aria-hidden="true" />
+                      <div>
+                        <strong>Alamat</strong>
+                        {SITE.address}
+                      </div>
+                    </div>
+                  ) : null}
+                  {visitWa ? (
+                    <a
+                      href={visitWa}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mx-btn mx-btn--ghost"
+                      style={{ marginTop: 'var(--sc-2)' }}
+                    >
+                      <MessageCircle aria-hidden="true" />
+                      Sapa via WhatsApp
+                    </a>
+                  ) : null}
+                  {!hasDirectContact ? (
+                    <p className="contact-card__row" style={{ margin: 0 }}>
+                      Kontak langsung segera tersedia — sementara ini silakan
+                      gunakan formulir kunjungan di samping.
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+
+              <div data-sc-in>
+                <AdmissionForms programs={programList} />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ==================================================== CLOSING ====== */}
+        <section
+          className="sc-section act-closing"
+          data-sc-act="flow"
+          aria-labelledby="closing-title"
+        >
+          <PaperEdge style={{ color: 'var(--sc-canvas)' }} />
+          <div className="sc-wrap closing-inner" data-sc-in>
+            <SunScene className="closing-sun" />
+            <h2 id="closing-title" className="sc-display sc-display--lg">
+              Pagi yang baik untuk memulai.
+            </h2>
+            <p className="sc-lede">
+              Datang, lihat langsung, dan biarkan si kecil yang memutuskan —
+              biasanya mereka tahu lebih dulu.
+            </p>
+            <div className="closing-ctas">
+              <a href="#kunjung" className="mx-btn mx-btn--primary">
+                <CalendarDays aria-hidden="true" />
+                Jadwalkan Kunjungan
+              </a>
+              {contactWa ? (
+                <a
+                  href={contactWa}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mx-btn mx-btn--ghost"
+                >
+                  <MessageCircle aria-hidden="true" />
+                  WhatsApp Kami
+                </a>
+              ) : null}
+            </div>
+          </div>
+        </section>
+      </main>
+      <ScrollCraftMount />
     </>
-  );
+  )
 }

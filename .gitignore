@@ -94,3 +94,7 @@ logs/
 # test artifacts
 test-results/
 playwright-report/
+.env*
+
+# worker scratch backups - never commit or upload
+.worker-backups/

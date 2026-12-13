@@ -1,15 +1,13 @@
 import { MetadataRoute } from 'next'
+import { SITE } from '@/lib/site'
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = 'https://mxdp.id'
-  
   return {
     rules: {
       userAgent: '*',
       allow: '/',
-      disallow: ['/api/', '/admin/', '/_next/', '/static/', '/private/'],
+      disallow: ['/api/', '/studio/'],
     },
-    sitemap: `${baseUrl}/sitemap.xml`,
-    host: baseUrl,
+    sitemap: `${SITE.url}/sitemap.xml`,
   }
 }

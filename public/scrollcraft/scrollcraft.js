@@ -613,14 +613,21 @@
       // stage just scrolls by, the copy cues correctly against a frame nobody
       // can see, and every automated check passes. Any author rule that sets
       // `position` on the stage causes it. Say so.
+      //
+      // Unless the un-sticking was deliberate. The reduced-motion sheet, the
+      // mobile sheet, and a page's own fallback media queries all collapse the
+      // act's scroll track (height:auto) at the same time they un-stick the
+      // stage, so an intentional degrade no longer measures span*vh. Warn only
+      // when the track is still claimed at full height — that is the real
+      // "something is overriding .sc-stage" bug this check exists for.
       acts.forEach(function (a) {
         if (!a.pinned || !a.stage || a.stageChecked) return;
         a.stageChecked = true;
         var pos = getComputedStyle(a.stage).position;
-        if (pos !== 'sticky' && pos !== '-webkit-sticky') {
-          console.warn('[scrollcraft] act "' + (a.el.id || a.device) + '" will not pin: its stage computes ' +
-            'position:' + pos + ', not sticky. Something is overriding .sc-stage.', a.stage);
-        }
+        if (pos === 'sticky' || pos === '-webkit-sticky') return;
+        if (Math.abs(a.height - a.span * vh) > vh * 0.05) return;
+        console.warn('[scrollcraft] act "' + (a.el.id || a.device) + '" will not pin: its stage computes ' +
+          'position:' + pos + ', not sticky. Something is overriding .sc-stage.', a.stage);
       });
 
       worlds.forEach(function (W) {
@@ -1208,6 +1215,49 @@
       if (!el || !el.closest) return;
       var act = el.closest('[data-sc-act]');
       if (!act || !root.contains(act)) return;
+      // A rail item lives inside a transformed container, so the browser's own
+      // scroll-into-view can only park it at the stage edge — half-clipped,
+      // focus ring and all. While the act pins, the rail's translate is driven
+      // by scroll progress, so solve the scroll position that puts the item
+      // centre-stage instead of asking the browser to scroll a transform.
+      var rail = el.closest('[data-sc-pan]');
+      if (rail && act.contains(rail)) {
+        var rec = null;
+        for (var ri = 0; ri < acts.length; ri++) {
+          if (acts[ri].el === act) { rec = acts[ri]; break; }
+        }
+        var pinnedNow = rec && rec.stage && /sticky/.test(getComputedStyle(rec.stage).position);
+        if (rec && !pinnedNow) {
+          // Degraded rail (mobile or reduced-motion sheet): the stage is a
+          // native horizontal scroller, so scroll-into-view works directly.
+          el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' });
+          return;
+        }
+        if (rec) {
+          var over = rail.scrollWidth - vw;
+          var range = over * (1 + (rec.railExtra || 0));
+          if (range > 0) {
+            var er = el.getBoundingClientRect();
+            // The rail's translate is -range * p, so centering the item is a
+            // delta on p — no need to reason about the untransformed offset.
+            var delta = er.left + er.width / 2 - vw / 2;
+            var pNeed = clamp01(rec.p + delta / range);
+            var rawNeed = pNeed;
+            if (rec.dwell) {
+              // dwell() is monotone by construction, so bisect for the raw
+              // progress that lands p where the item needs it.
+              var lo = 0, hi = 1;
+              for (var it = 0; it < 24; it++) {
+                rawNeed = (lo + hi) / 2;
+                if (dwell(rawNeed, rec.dwell) < pNeed) lo = rawNeed; else hi = rawNeed;
+              }
+            }
+            var track = Math.max(rec.height - vh, 1);
+            window.scrollTo({ top: rec.top + rawNeed * track, behavior: 'instant' });
+            return;
+          }
+        }
+      }
       var cue = el.closest('[data-sc-cue]');
       if (!cue) return;
       if (parseFloat(getComputedStyle(cue).opacity || '1') > 0.85) return;

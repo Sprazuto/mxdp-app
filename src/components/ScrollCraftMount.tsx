@@ -1,21 +1,30 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
+import Script from 'next/script'
+import type { ScrollCraftApi } from '@/types'
 
 export default function ScrollCraftMount() {
+  const apiRef = useRef<ScrollCraftApi | null>(null)
+
+  const handleReady = useCallback(() => {
+    const sc = window.ScrollCraft
+    if (!sc || apiRef.current) return
+    apiRef.current = sc.mount(document.body)
+  }, [])
+
   useEffect(() => {
-    const s = document.createElement('script')
-    s.src = '/scrollcraft/scrollcraft.js'
-    s.defer = true
-    s.onload = () => {
-      if ((window as any).ScrollCraft) {
-        ;(window as any).ScrollCraft.mount(document.body)
-      }
-    }
-    document.head.appendChild(s)
     return () => {
-      document.head.removeChild(s)
+      apiRef.current?.destroy()
+      apiRef.current = null
     }
   }, [])
-  return null
+
+  return (
+    <Script
+      src="/scrollcraft/scrollcraft.js"
+      strategy="afterInteractive"
+      onReady={handleReady}
+    />
+  )
 }

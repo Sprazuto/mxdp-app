@@ -1,51 +1,64 @@
 import type { Metadata, Viewport } from 'next'
-import { Geist, Geist_Mono, Space_Grotesk } from 'next/font/google'
+import { Fredoka, Nunito } from 'next/font/google'
 import './globals.css'
 import { EducationalOrganizationJsonLd } from '@/components/JsonLd'
-import ScrollCraftMount from '@/components/ScrollCraftMount'
 
-// ScrollCraft global type
-declare global {
-  interface Window {
-    ScrollCraft: {
-      mount: (root: Document | Element, opts?: Record<string, unknown>) => unknown;
-      instances: unknown[];
-      reduce: boolean;
-    };
-  }
-}
-
-const geistSans = Geist({
-  variable: '--font-geist-sans',
+const fredoka = Fredoka({
+  variable: '--font-display',
   subsets: ['latin'],
 })
 
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
+const nunito = Nunito({
+  variable: '--font-text',
   subsets: ['latin'],
-})
-
-const spaceGrotesk = Space_Grotesk({
-  variable: '--font-space-grotesk',
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
 })
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://mxdp.id'),
+  metadataBase: new URL('https://mxdp.vercel.app'),
   title: {
     default: 'MXDP - Platform Pendidikan Terdepan Indonesia',
     template: '%s | MXDP',
   },
   description: 'Platform pendidikan terdepan untuk masa depan anak Indonesia. Program unggulan, guru berpengalaman, fasilitas lengkap, dan lingkungan belajar yang aman.',
+  keywords: ['pendidikan', 'sekolah', 'program belajar', 'guru', 'fasilitas sekolah', 'anak Indonesia', 'TK', 'PAUD', 'playgroup', 'toddler'],
+  authors: [{ name: 'MXDP' }],
+  creator: 'MXDP',
+  publisher: 'MXDP',
   robots: 'index, follow',
+  alternates: {
+    canonical: '/',
+  },
+  openGraph: {
+    type: 'website',
+    locale: 'id_ID',
+    url: 'https://mxdp.vercel.app',
+    siteName: 'MXDP',
+    title: 'MXDP - Platform Pendidikan Terdepan Indonesia',
+    description: 'Platform pendidikan terdepan untuk masa depan anak Indonesia.',
+    images: [
+      {
+        url: '/og-image.jpg',
+        width: 1200,
+        height: 630,
+        alt: 'MXDP Platform Pendidikan',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'MXDP - Platform Pendidikan Terdepan Indonesia',
+    description: 'Platform pendidikan terdepan untuk masa depan anak Indonesia.',
+    images: ['/og-image.jpg'],
+  },
+  /* Rendered only when GOOGLE_SITE_VERIFICATION is set at build/deploy time;
+     the resolver skips undefined values so no placeholder meta is emitted. */
+  verification: {
+    google: process.env.GOOGLE_SITE_VERIFICATION,
+  },
 }
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)', color: '#030712' },
-  ],
+  themeColor: '#fbf7f1',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,
@@ -55,15 +68,9 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="id" className={`${geistSans.variable} ${geistMono.variable} ${spaceGrotesk.variable} h-full antialiased`}>
-      <head>
+    <html lang="id" className={`${fredoka.variable} ${nunito.variable}`}>
+      <body>
         <EducationalOrganizationJsonLd />
-        <script src="/scrollcraft/scrollcraft.js" defer />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-      </head>
-      <body className="min-h-full flex flex-col">
-        <ScrollCraftMount />
         {children}
       </body>
     </html>

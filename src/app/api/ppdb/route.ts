@@ -1,15 +1,39 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { ppdbRegistrationSchema } from '@/lib/validations/ppdb'
-import { createSupabaseServerClient } from '@/lib/supabase/client'
+import { createSupabaseServerClient, isSupabaseConfigured } from '@/lib/supabase/client'
+import { checkRateLimitDistributed, getClientIp } from '@/lib/rate-limit'
 import { Resend } from 'resend'
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@mxdp.id'
-const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'noreply@mxdp.id'
+// No guessed defaults: ADMIN_EMAIL is the recipient for applicant PII and
+// FROM_EMAIL must be a Resend-verified sender — emailing a placeholder
+// address would leak data to a mailbox we do not control.
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL
+const FROM_EMAIL = process.env.RESEND_FROM_EMAIL
+
+// Max 5 PPDB submissions per IP per minute. Enforced atomically in
+// Postgres across instances once migration 03_rate_limiting.sql is applied;
+// degrades to an instance-local limiter otherwise. See src/lib/rate-limit.ts.
+const RATE_LIMIT = { limit: 5, windowMs: 60_000 }
+
+// Honeypot field name shared with src/components/admission-forms.tsx.
+// Bots that fill it get a fake success so the trap is not revealed.
+const HONEYPOT_FIELD = 'website'
+
+// Attempts to insert a registration before giving up on unique
+// registration_number collisions (Postgres code 23505).
+const MAX_INSERT_ATTEMPTS = 5
+
+const REG_NUMBER_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // no ambiguous 0/O/1/I
 
 function generateRegistrationNumber(): string {
   const year = new Date().getFullYear()
-  const randomPart = Math.random().toString(36).substring(2, 6).toUpperCase()
-  return `REG-${year}-${randomPart}`
+  const bytes = new Uint8Array(6)
+  crypto.getRandomValues(bytes)
+  let suffix = ''
+  for (const byte of bytes) {
+    suffix += REG_NUMBER_ALPHABET[byte % REG_NUMBER_ALPHABET.length]
+  }
+  return `REG-${year}-${suffix}`
 }
 
 function getResendClient() {
@@ -20,7 +44,36 @@ function getResendClient() {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json()
+    const ip = getClientIp(request)
+    const rate = await checkRateLimitDistributed(`ppdb:${ip}`, RATE_LIMIT.limit, RATE_LIMIT.windowMs)
+    if (rate.degraded) {
+      console.warn('[ppdb] distributed rate limiter unavailable; decision is instance-local only')
+    }
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { message: 'Terlalu banyak permintaan. Silakan coba lagi nanti.' },
+        { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } }
+      )
+    }
+
+    let body: unknown
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json(
+        { message: 'Data tidak valid', errors: {} },
+        { status: 400 }
+      )
+    }
+
+    const honeypot =
+      body && typeof body === 'object'
+        ? (body as Record<string, unknown>)[HONEYPOT_FIELD]
+        : undefined
+    if (typeof honeypot === 'string' && honeypot.trim().length > 0) {
+      console.warn('[ppdb] honeypot triggered; dropping submission without storing')
+      return NextResponse.json({ message: 'Pendaftaran berhasil', success: true })
+    }
 
     const validationResult = ppdbRegistrationSchema.safeParse(body)
 
@@ -33,41 +86,75 @@ export async function POST(request: NextRequest) {
 
     const data = validationResult.data
 
+    if (!isSupabaseConfigured()) {
+      console.error('[ppdb] Supabase env vars missing; cannot store registration')
+      return NextResponse.json(
+        { message: 'Layanan pendaftaran belum dikonfigurasi. Silakan coba lagi nanti.' },
+        { status: 503 }
+      )
+    }
+
     const supabase = createSupabaseServerClient()
 
-    const registrationNumber = generateRegistrationNumber()
+    // Column names match supabase/migrations/02_ppdb_and_auth.sql exactly.
+    // Retry with a fresh registration_number when the UNIQUE constraint
+    // (Postgres 23505) rejects a collision.
+    let registrationNumber = ''
+    let lastDbError: { code?: string; message?: string } | null = null
+    for (let attempt = 0; attempt < MAX_INSERT_ATTEMPTS; attempt++) {
+      const candidate = generateRegistrationNumber()
+      const { error: dbError } = await supabase
+        .from('registrations')
+        .insert({
+          registration_number: candidate,
+          parent_name: data.parentName,
+          parent_phone: data.parentPhone,
+          parent_email: data.parentEmail || null,
+          child_full_name: data.childFullName,
+          child_nickname: data.childNickname || null,
+          child_dob: data.childDob,
+          gender: data.gender,
+          program_applied: data.programApplied,
+          status: 'PENDING',
+          notes: data.notes || null,
+        })
 
-    const { error: dbError } = await supabase
-      .from('registrations')
-      .insert({
-        registration_number: registrationNumber,
-        parent_name: data.parentName,
-        parent_phone: data.parentPhone,
-        parent_email: data.parentEmail || null,
-        child_full_name: data.childFullName,
-        child_nickname: data.childNickname || null,
-        child_dob: data.childDob,
-        gender: data.gender,
-        program_applied: data.programApplied,
-        status: 'PENDING',
-        notes: data.notes || null,
-        created_at: new Date().toISOString(),
-      })
+      if (!dbError) {
+        registrationNumber = candidate
+        lastDbError = null
+        break
+      }
+      lastDbError = dbError
+      if (dbError.code !== '23505') break
+      console.warn(`[ppdb] registration_number collision on attempt ${attempt + 1}; retrying`)
+    }
 
-    if (dbError) {
-      console.error('Database error:', dbError)
+    if (lastDbError) {
+      console.error('Database error:', lastDbError)
+      const isUniqueExhausted = lastDbError.code === '23505'
       return NextResponse.json(
-        { message: 'Gagal menyimpan data pendaftaran' },
+        {
+          message: isUniqueExhausted
+            ? 'Gagal membuat nomor registrasi unik. Silakan coba lagi.'
+            : 'Gagal menyimpan data pendaftaran',
+        },
         { status: 500 }
       )
     }
 
     const resend = getResendClient()
 
-    if (resend) {
+    if (!resend) {
+      console.warn('[ppdb] RESEND_API_KEY not set; registration stored but notification emails skipped')
+    } else if (!FROM_EMAIL) {
+      console.warn('[ppdb] RESEND_FROM_EMAIL not set; notification emails skipped')
+    } else {
+      if (!ADMIN_EMAIL) {
+        console.warn('[ppdb] ADMIN_EMAIL not set; admin notification skipped')
+      }
       try {
-        await Promise.all([
-          resend.emails.send({
+        const results = await Promise.all([
+          ADMIN_EMAIL ? resend.emails.send({
             from: FROM_EMAIL,
             to: ADMIN_EMAIL,
             subject: `📝 PPDB Baru: ${registrationNumber} - ${data.childFullName}`,
@@ -138,7 +225,7 @@ export async function POST(request: NextRequest) {
                 </body>
               </html>
             `,
-          }),
+          }) : Promise.resolve(null),
           data.parentEmail ? resend.emails.send({
             from: FROM_EMAIL,
             to: data.parentEmail,
@@ -174,13 +261,19 @@ export async function POST(request: NextRequest) {
                     <p style="font-size: 14px; color: #6b7280; margin-top: 24px;">Tim kami akan memverifikasi data pendaftaran dan menghubungi Anda via WhatsApp (<a href="https://wa.me/${data.parentPhone.replace(/\D/g, '')}" style="color: #0d9488;">${data.parentPhone}</a>) dalam 1x24 jam untuk langkah selanjutnya.</p>
                     <p style="font-size: 14px; color: #6b7280;">Simpan nomor registrasi <strong>${registrationNumber}</strong> untuk keperluan komunikasi selanjutnya.</p>
                     <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;">
-                    <p style="font-size: 12px; color: #9ca3af; margin: 0; text-align: center;">MXDP Edukasi • Jl. Pendidikan No. 123, Jakarta Selatan</p>
+                    <p style="font-size: 12px; color: #9ca3af; margin: 0; text-align: center;">MXDP Edukasi</p>
                   </div>
                 </body>
               </html>
             `,
-          }) : Promise.resolve(),
+          }) : Promise.resolve(null),
         ])
+
+        for (const result of results) {
+          if (result?.error) {
+            console.error('[ppdb] Resend send failed:', result.error.message)
+          }
+        }
       } catch (emailError) {
         console.error('Email error:', emailError)
       }

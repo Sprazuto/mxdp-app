@@ -1,6 +1,8 @@
-export { siteSettings } from './siteSettings'
-export { program } from './program'
-export { facility } from './facility'
-export { teacher } from './teacher'
+import { siteSettings } from './siteSettings'
+import { program } from './program'
+import { facility } from './facility'
+import { teacher } from './teacher'
+
+export { siteSettings, program, facility, teacher }
 
 export const schemaTypes = [siteSettings, program, facility, teacher]
