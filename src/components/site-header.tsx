@@ -7,10 +7,10 @@ import { MobileNav } from '@/components/mobile-nav'
 
 export function Wordmark({ site }: { site: SiteInfo }) {
   return (
-    <Link href="/" className="wordmark" aria-label={`${site.name} — beranda`}>
+    <Link href="/" className="wordmark" aria-label={`${site.name} Kelompok Bermain & TK — beranda`}>
       <WordmarkMark className="wordmark__mark" />
       <span className="wordmark__text">
-        <span className="wordmark__name">{site.name}</span>
+        <span className="wordmark__name">{site.name}</span>{' '}
         <span className="wordmark__sub">Kelompok Bermain & TK</span>
       </span>
     </Link>

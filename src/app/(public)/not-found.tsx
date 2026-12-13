@@ -3,7 +3,7 @@ import { Butterfly } from '@/components/illustrations'
 
 export default function NotFound() {
   return (
-    <div className="status-page">
+    <main className="status-page">
       <Butterfly style={{ width: '5rem' }} />
       <h1 className="sc-display">Halaman ini sedang bermain petak umpet.</h1>
       <p>
@@ -12,6 +12,6 @@ export default function NotFound() {
       <Link href="/" className="mx-btn mx-btn--primary">
         Kembali ke Beranda
       </Link>
-    </div>
+    </main>
   )
 }
