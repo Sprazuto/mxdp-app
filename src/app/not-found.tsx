@@ -15,22 +15,24 @@ export default async function NotFound() {
   return (
     <div className="status-page">
       <header className="status-page__head">
-        <Link href="/" className="wordmark" aria-label={`${site.name} — beranda`}>
+        <Link href="/" className="wordmark" aria-label={`${site.name} Kelompok Bermain & TK — beranda`}>
           <WordmarkMark className="wordmark__mark" />
           <span className="wordmark__text">
-            <span className="wordmark__name">{site.name}</span>
+            <span className="wordmark__name">{site.name}</span>{' '}
             <span className="wordmark__sub">Kelompok Bermain & TK</span>
           </span>
         </Link>
       </header>
-      <Butterfly style={{ width: '5rem' }} />
-      <h1 className="sc-display">Halaman ini sedang bermain petak umpet.</h1>
-      <p>
-        Alamat yang Anda tuju tidak ditemukan. Mari kembali ke halaman utama.
-      </p>
-      <Link href="/" className="mx-btn mx-btn--primary">
-        Kembali ke Beranda
-      </Link>
+      <main className="status-page__main">
+        <Butterfly style={{ width: '5rem' }} />
+        <h1 className="sc-display">Halaman ini sedang bermain petak umpet.</h1>
+        <p>
+          Alamat yang Anda tuju tidak ditemukan. Mari kembali ke halaman utama.
+        </p>
+        <Link href="/" className="mx-btn mx-btn--primary">
+          Kembali ke Beranda
+        </Link>
+      </main>
     </div>
   )
 }

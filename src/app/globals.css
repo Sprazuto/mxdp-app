@@ -254,7 +254,20 @@ button, input, select, textarea { font: inherit; color: inherit; }
    ========================================================================== */
 
 .sc-act--pinned { position: relative; }
-.sc-stage {
+
+/* Reserve each pinned act's scroll track before the engine writes it inline
+   (data-sc-span × 100vh): first paint already spans the full track, so mount
+   causes no layout shift. Keep in sync with the data-sc-span values in the
+   page markup — the mobile degrade, reduced-motion and print sheets override
+   these with !important. */
+section[data-sc-act][data-sc-span="2.2"] { height: 220vh; }
+section[data-sc-act][data-sc-span="2.6"] { height: 260vh; }
+section[data-sc-act][data-sc-span="4.2"] { height: 420vh; }
+
+/* [data-sc-stage] is included so the stage holds its sticky frame before the
+   engine mounts and adds the .sc-stage class — otherwise absolute children
+   (hero hills, safety grid) resolve against a collapsed box and jump. */
+.sc-stage, [data-sc-stage] {
   position: sticky; top: 0;
   height: 100vh; height: 100svh;
   overflow: clip;
@@ -813,7 +826,10 @@ section { position: relative; }
   padding: var(--sc-4) var(--sc-5);
   border-radius: var(--sc-r-md);
   background: var(--mx-mint-soft); border: 1.5px solid color-mix(in oklab, var(--mx-mint-deep) 40%, transparent);
-  color: var(--mx-mint-deep); font-size: var(--sc-t-sm); font-weight: 600;
+  /* mint-deep alone reads 4.31:1 on the mint-soft wash — a step toward ink
+     lifts it over AA without leaving the mint family. */
+  color: color-mix(in oklab, var(--mx-mint-deep) 85%, var(--sc-ink));
+  font-size: var(--sc-t-sm); font-weight: 600;
 }
 .env-note svg { width: 1.3rem; height: 1.3rem; flex: none; }
 
@@ -1032,7 +1048,7 @@ section { position: relative; }
   transition: border-color var(--sc-d-fast), box-shadow var(--sc-d-fast);
 }
 .field textarea { resize: vertical; min-height: 6rem; }
-.field :is(input, textarea)::placeholder { color: var(--sc-ink-soft); opacity: 0.75; }
+.field :is(input, textarea)::placeholder { color: var(--sc-ink-soft); }
 .field :is(input, textarea):-webkit-autofill {
   -webkit-text-fill-color: var(--sc-ink);
   -webkit-box-shadow: 0 0 0 100px var(--sc-canvas) inset;
@@ -1053,7 +1069,7 @@ section { position: relative; }
 }
 .mx-control:hover { border-color: color-mix(in oklab, var(--mx-sky-deep) 60%, var(--sc-hairline-strong)); }
 .mx-control__value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mx-control__value[data-placeholder] { color: var(--sc-ink-soft); opacity: 0.75; }
+.mx-control__value[data-placeholder] { color: var(--sc-ink-soft); }
 .mx-control__icon { display: inline-flex; flex: none; color: var(--sc-ink-soft); }
 .mx-control__icon svg { width: 1.1em; height: 1.1em; transition: transform var(--sc-d-fast) var(--sc-ease-out); }
 .mx-select[data-popup-open] .mx-control__icon svg { transform: rotate(180deg); }
@@ -1196,6 +1212,10 @@ section { position: relative; }
   display: flex; align-items: center; justify-content: space-between;
   padding: var(--sc-5) var(--sc-gutter);
 }
+.status-page__main {
+  display: flex; flex-direction: column; align-items: center;
+  gap: var(--sc-4); text-align: center;
+}
 
 /* ============================================================================
    ORNAMENTS — quiet paper-craft accents
@@ -1227,7 +1247,7 @@ section { position: relative; }
   section[data-sc-act="pin"],
   section[data-sc-act="pan"],
   section[data-sc-act="scrub"] { height: auto !important; }
-  [data-sc-act] .sc-stage {
+  [data-sc-act] :is(.sc-stage, [data-sc-stage]) {
     position: static !important;
     height: auto !important; min-height: 0 !important;
   }
@@ -1235,8 +1255,8 @@ section { position: relative; }
      stay clipped horizontally AND scroll natively — `overflow: visible`
      on it lets the rail stretch the whole document and strands every card
      past the first. */
-  [data-sc-act]:not([data-sc-act="pan"]) .sc-stage { overflow: visible !important; }
-  [data-sc-act="pan"] .sc-stage {
+  [data-sc-act]:not([data-sc-act="pan"]) :is(.sc-stage, [data-sc-stage]) { overflow: visible !important; }
+  [data-sc-act="pan"] :is(.sc-stage, [data-sc-stage]) {
     overflow-x: auto !important; overflow-y: hidden !important;
     overscroll-behavior-x: contain;
     scroll-snap-type: x proximity;
@@ -1245,6 +1265,9 @@ section { position: relative; }
     scrollbar-width: thin;
   }
   [data-sc-cue], .sc-split__i { opacity: 1 !important; transform: none !important; pointer-events: auto !important; }
+  /* The engine does not mount on mobile, so flow reveals must render
+     settled too — there is no IntersectionObserver left to add .sc-in. */
+  [data-sc-in], [data-sc-stagger] > * { opacity: 1 !important; transform: none !important; }
   [data-sc-reveal] { clip-path: none !important; }
   [data-sc-parallax] { transform: none !important; }
 
@@ -1373,7 +1396,7 @@ section { position: relative; }
   .site-header, .mnav, [data-sc-progress], .sc-grain, .paper-edge, .doodle,
   .hero-hint, .footer-sun { display: none !important; }
   section[data-sc-act] { height: auto !important; page-break-inside: avoid; }
-  .sc-stage { position: static !important; height: auto !important; }
+  .sc-stage, [data-sc-stage] { position: static !important; height: auto !important; }
   [data-sc-cue], [data-sc-in], .sc-split__i { opacity: 1 !important; transform: none !important; }
   .sc-copy { position: static !important; max-width: none; }
   .safety-stage { background: #fff; color: #000; }
