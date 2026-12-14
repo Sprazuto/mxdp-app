@@ -270,8 +270,12 @@ export async function startFakeSupabase() {
         }
       }
       if (table === 'invoice_payments') {
-        // Emulates the invoice_not_payable trigger: inserts only on a SENT
-        // invoice (checks before any row is appended, like a trigger raise).
+        // Emulates the invoice_payment_guard trigger (migrations 08 + 11):
+        // inserts only on a SENT invoice, and the recorded total may never
+        // exceed invoices.amount_idr. Both checks run before any row is
+        // appended, like a trigger raise — and because this handler is
+        // synchronous, concurrent requests serialize on the insert the same
+        // way the real FOR UPDATE lock serializes transactions.
         for (const row of rows) {
           const inv = fake.tables.invoices.find((r) => r.id === row.invoice_id)
           if (!inv || inv.status !== 'SENT') {
@@ -280,6 +284,23 @@ export async function startFakeSupabase() {
               details: null,
               hint: null,
               message: `invoice_not_payable: payments require a SENT invoice`,
+            })
+            return
+          }
+          const sameInvoice = rows.filter((r) => r.invoice_id === row.invoice_id)
+          const batchBefore = sameInvoice
+            .slice(0, sameInvoice.indexOf(row))
+            .reduce((sum, r) => sum + r.amount_idr, 0)
+          const paidTotal =
+            fake.tables.invoice_payments
+              .filter((r) => r.invoice_id === row.invoice_id)
+              .reduce((sum, r) => sum + r.amount_idr, 0) + batchBefore
+          if (paidTotal + row.amount_idr > inv.amount_idr) {
+            respond(res, 400, {
+              code: '23514',
+              details: null,
+              hint: null,
+              message: `payment_exceeds_balance: payment of ${row.amount_idr} exceeds open balance of ${inv.amount_idr - paidTotal} on invoice ${row.invoice_id}`,
             })
             return
           }
@@ -325,7 +346,28 @@ export async function startFakeSupabase() {
       const payload = JSON.parse(body.toString('utf8') || '{}')
       const matched = filteredRows(table, searchParams)
       if (table === 'invoice_payments') {
-        // Emulates the payment_immutable trigger — UPDATE is refused.
+        // Emulates the migration-11 order: a money-field move is re-checked
+        // against the invoice balance first (payment_exceeds_balance), then
+        // every UPDATE is refused outright (payment_immutable).
+        for (const row of matched) {
+          const nextInvoiceId = 'invoice_id' in payload ? payload.invoice_id : row.invoice_id
+          const nextAmount = 'amount_idr' in payload ? payload.amount_idr : row.amount_idr
+          if (nextInvoiceId === row.invoice_id && nextAmount === row.amount_idr) continue
+          const inv = fake.tables.invoices.find((r) => r.id === nextInvoiceId)
+          if (!inv) continue
+          const paidTotal = fake.tables.invoice_payments
+            .filter((r) => r.invoice_id === nextInvoiceId && r.id !== row.id)
+            .reduce((sum, r) => sum + r.amount_idr, 0)
+          if (paidTotal + nextAmount > inv.amount_idr) {
+            respond(res, 400, {
+              code: '23514',
+              details: null,
+              hint: null,
+              message: `payment_exceeds_balance: payment of ${nextAmount} exceeds open balance of ${inv.amount_idr - paidTotal} on invoice ${nextInvoiceId}`,
+            })
+            return
+          }
+        }
         respond(res, 400, {
           code: '23514',
           details: null,

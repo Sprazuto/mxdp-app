@@ -78,7 +78,7 @@ supabase projects create <slug> --org-id <ORG_ID> --region ap-southeast-1 --db-p
 Catat **project ref** dari output (atau `supabase projects list`). Region:
 pilih yang terdekat dengan pengguna (Indonesia → `ap-southeast-1`).
 
-### 3.2 Terapkan migrasi `supabase/migrations/01..10`
+### 3.2 Terapkan migrasi `supabase/migrations/01..11`
 
 **Jangan jalankan `supabase link`** — link menulis state ke `supabase/.temp/`
 di checkout ini, sehingga perintah `supabase` berikutnya dari repo ini tertuju
@@ -91,7 +91,7 @@ supabase db push --db-url "postgresql://postgres:$SUPABASE_DB_PASSWORD@db.<REF>.
 
 Catatan: `db push` mengharapkan nama file berversi timestamp; jika gagal (atau
 koneksi Postgres langsung tidak tersedia), gunakan Path B — terapkan tiap file
-`01..10` lewat SQL editor dashboard atau Management API:
+`01..11` lewat SQL editor dashboard atau Management API:
 
 ```sh
 curl -X POST "https://api.supabase.com/v1/projects/<REF>/database/query" \
@@ -100,15 +100,17 @@ curl -X POST "https://api.supabase.com/v1/projects/<REF>/database/query" \
   -d "{\"query\": \"<isi file migrasi>\"}"
 ```
 
-Sepuluh migrasi membuat: `inquiries` (01), `registrations` (02),
+Sebelas migrasi membuat: `inquiries` (01), `registrations` (02),
 `rate_limit_buckets` + RPC `check_rate_limit` (03), penguncian RLS data
 pelamar (04), `registration_documents` + bucket Storage privat
 `ppdb-documents` (05), trigger batas dokumen atomik
 `registration_documents_limit` (06), `registration_parents` — tabel
 kepemilikan akun orang tua ↔ pendaftaran untuk dasbor `/dasbor` (07),
 `invoices` + `invoice_payments` — tagihan internal + pembayaran manual (08),
-`attendance_entries` — catatan kehadiran harian (09), dan `activity_posts` +
-`activity_post_targets` — posting aktivitas harian untuk orang tua (10).
+`attendance_entries` — catatan kehadiran harian (09), `activity_posts` +
+`activity_post_targets` — posting aktivitas harian untuk orang tua (10), dan
+penguncian `FOR UPDATE` di trigger `invoice_payment_guard` — penjaga
+kelebihan pembayaran atomik `payment_exceeds_balance` (11).
 `provision.mjs --apply` mencoba Path A lalu otomatis fallback ke Path B per
 file; Management API juga cara yang dipakai saat migrasi 04 dan 05 pertama
 kali diterapkan (lihat catatan di tiap file).
@@ -129,6 +131,11 @@ SELECT table_name, column_name FROM information_schema.column_privileges
   ORDER BY 1, 2;
 SELECT id, public, file_size_limit, allowed_mime_types
   FROM storage.buckets WHERE id = 'ppdb-documents';
+SELECT tgname FROM pg_trigger
+  WHERE tgname IN ('invoice_lifecycle', 'invoice_payment_guard');
+SELECT proname FROM pg_proc
+  WHERE proname = 'enforce_invoice_payment_guard'
+    AND prosrc LIKE '%payment_exceeds_balance%';
 ```
 
 Yang diharapkan:
@@ -151,6 +158,9 @@ Yang diharapkan:
   (`attendance_entries`) dan `created_by`, `updated_at` (`activity_posts`)
   **tidak** muncul di `column_privileges`.
 - `check_rate_limit` ada (dipakai `src/lib/rate-limit.ts` via service role).
+- Trigger `invoice_lifecycle` dan `invoice_payment_guard` ada; fungsi
+  `enforce_invoice_payment_guard` memuat `payment_exceeds_balance` (migrasi
+  11 — penjaga kelebihan pembayaran atomik di level DB).
 - `relrowsecurity = true` untuk kesepuluh tabel; `rate_limit_buckets`,
   `registration_documents`, `invoices`, `invoice_payments`,
   `attendance_entries`, `activity_posts` dan `activity_post_targets` tanpa
@@ -393,7 +403,7 @@ Variabel provisioner (bukan env app; hanya di shell saat menjalankan
 
 ## 5. Checklist go-live
 
-- [ ] Migrasi 01–05 terpasang; verifikasi SQL 3.3 lolos (RLS on, hanya INSERT publik, RPC ada, bucket `ppdb-documents` privat)
+- [ ] Migrasi 01–11 terpasang; verifikasi SQL 3.3 lolos (RLS on, hanya INSERT publik, RPC ada, bucket `ppdb-documents` privat, trigger `invoice_payment_guard` memuat `payment_exceeds_balance`)
 - [ ] `disable_signup: true`, `site_url` & `uri_allow_list` = domain klien (+localhost dev)
 - [ ] Dataset Sanity `production` ada; origin CORS domain klien terdaftar
 - [ ] `NEXT_PUBLIC_SITE_NAME`, `NEXT_PUBLIC_SITE_URL` = identitas & domain klien di env Vercel

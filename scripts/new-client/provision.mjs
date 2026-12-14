@@ -251,13 +251,13 @@ const steps = [
   },
   {
     id: 'supabase-migrations',
-    title: 'Terapkan migrasi supabase/migrations/01..10',
+    title: 'Terapkan migrasi supabase/migrations/01..11',
     describe: (ref) => [
       `# TANPA \`supabase link\` — link menulis state ke supabase/.temp/ repo ini`,
       `# sehingga perintah supabase berikutnya dari checkout ini salah proyek.`,
       `supabase db push --db-url "postgresql://postgres:$SUPABASE_DB_PASSWORD@db.${ref}.supabase.co:5432/postgres"`,
       `#  (butuh nama file migrasi berversi timestamp; fallback bila gagal:)`,
-      `POST ${MGMT_API}/v1/projects/${ref}/database/query   # tiap file 01..10, Bearer $SUPABASE_ACCESS_TOKEN`,
+      `POST ${MGMT_API}/v1/projects/${ref}/database/query   # tiap file 01..11, Bearer $SUPABASE_ACCESS_TOKEN`,
       `#  verifikasi: SELECT pada supabase_migrations.schema_migrations atau to_regclass(...)`,
     ],
     async check(ref) {
@@ -265,7 +265,7 @@ const steps = [
       try {
         const rows = await runSql(ref,
           `SELECT count(*) AS n FROM supabase_migrations.schema_migrations`)
-        if (rows?.[0] && Number(rows[0].n) >= 10) return 'done'
+        if (rows?.[0] && Number(rows[0].n) >= 11) return 'done'
       } catch { /* ledger belum ada (schema tak dibuat) atau token tak ada */ }
       try {
         const rows = await runSql(ref, `SELECT
@@ -282,12 +282,15 @@ const steps = [
           (SELECT count(*) FROM pg_proc WHERE proname = 'check_rate_limit') AS rpc,
           (SELECT count(*) FROM storage.buckets WHERE id = 'ppdb-documents') AS bucket,
           (SELECT count(*) FROM pg_trigger WHERE tgname = 'registration_documents_limit') AS trg,
-          (SELECT count(*) FROM pg_trigger WHERE tgname IN ('invoice_lifecycle','invoice_payment_guard')) AS trg2`)
+          (SELECT count(*) FROM pg_trigger WHERE tgname IN ('invoice_lifecycle','invoice_payment_guard')) AS trg2,
+          (SELECT count(*) FROM pg_proc WHERE proname = 'enforce_invoice_payment_guard'
+            AND prosrc LIKE '%payment_exceeds_balance%') AS trg3`)
         if (rows?.[0]?.t1 && rows?.[0]?.t2 && rows?.[0]?.t3 && rows?.[0]?.t4 && rows?.[0]?.t5
           && rows?.[0]?.t6 && rows?.[0]?.t7 && rows?.[0]?.t8
           && rows?.[0]?.t9 && rows?.[0]?.t10
           && Number(rows[0].rpc) >= 1 && Number(rows[0].bucket) >= 1
-          && Number(rows[0].trg) >= 1 && Number(rows[0].trg2) >= 2) {
+          && Number(rows[0].trg) >= 1 && Number(rows[0].trg2) >= 2
+          && Number(rows[0].trg3) >= 1) {
           return 'done'
         }
         return 'pending'

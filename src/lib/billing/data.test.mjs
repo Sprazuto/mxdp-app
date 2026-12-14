@@ -371,6 +371,95 @@ test('integration: createInvoice retry survives a real unique collision', async 
   }
 })
 
+test('integration: the overpayment guard refuses a payment past the balance', async () => {
+  const fake = await startFakeSupabase()
+  try {
+    fake.tables.invoices.push(seedInvoiceRow()) // SENT, amount 1_500_000
+    fake.tables.invoice_payments.push({
+      id: 'pay-1', invoice_id: INV_ID, amount_idr: 1_200_000,
+      paid_on: '2026-12-10', method: 'CASH', note: null, recorded_by: ADMIN_ID,
+    })
+    const client = createClient(fake.url, 'test-anon-key')
+
+    // A raw insert (bypassing the app check) hits the emulated trigger.
+    const { error } = await client.from('invoice_payments').insert({
+      invoice_id: INV_ID, amount_idr: 400_000,
+      paid_on: '2026-12-14', method: 'CASH', note: null,
+    })
+    assert.equal(error.code, '23514')
+    assert.match(error.message, /payment_exceeds_balance/)
+
+    // Exact cover is still allowed.
+    const { error: ok } = await client.from('invoice_payments').insert({
+      invoice_id: INV_ID, amount_idr: 300_000,
+      paid_on: '2026-12-14', method: 'CASH', note: null,
+    })
+    assert.equal(ok, null)
+  } finally {
+    await fake.close()
+  }
+})
+
+test('integration: a raced payment maps to a friendly Indonesian error', async () => {
+  const fake = await startFakeSupabase()
+  try {
+    fake.tables.invoices.push(seedInvoiceRow()) // SENT, amount 1_500_000
+    const client = createClient(fake.url, 'test-anon-key')
+
+    // Simulate the migration-11 race: a rival payment lands between
+    // recordPayment's balance read and its insert. The fake's guard then
+    // raises 23514/payment_exceeds_balance like the real FOR UPDATE path.
+    fake.overrides.push(({ method, path }) => {
+      if (method === 'POST' && path === '/rest/v1/invoice_payments') {
+        fake.tables.invoice_payments.push({
+          id: 'pay-rival', invoice_id: INV_ID, amount_idr: 1_200_000,
+          paid_on: '2026-12-14', method: 'TRANSFER', note: 'rival', recorded_by: ADMIN_ID,
+        })
+      }
+    })
+    await assert.rejects(
+      recordPayment(client, INVOICE, {
+        amountIdr: 400_000, paidOn: '2026-12-14', method: 'CASH', note: null,
+      }, ADMIN_ID),
+      /Jumlah melebihi sisa tagihan.*Muat ulang halaman/
+    )
+    // The losing payment was never appended — only the rival row exists.
+    assert.equal(fake.tables.invoice_payments.length, 1)
+  } finally {
+    await fake.close()
+  }
+})
+
+test('integration: a payment UPDATE that would overpay is refused first', async () => {
+  const fake = await startFakeSupabase()
+  try {
+    fake.tables.invoices.push(seedInvoiceRow()) // SENT, amount 1_500_000
+    fake.tables.invoice_payments.push({
+      id: 'pay-1', invoice_id: INV_ID, amount_idr: 300_000,
+      paid_on: '2026-12-10', method: 'CASH', note: null, recorded_by: ADMIN_ID,
+    })
+    const client = createClient(fake.url, 'test-anon-key')
+
+    const { error } = await client
+      .from('invoice_payments')
+      .update({ amount_idr: 2_000_000 })
+      .eq('id', 'pay-1')
+    assert.equal(error.code, '23514')
+    assert.match(error.message, /payment_exceeds_balance/)
+
+    // A within-balance money-field change is still refused — but as
+    // payment_immutable, matching the trigger's order.
+    const { error: immutable } = await client
+      .from('invoice_payments')
+      .update({ amount_idr: 400_000 })
+      .eq('id', 'pay-1')
+    assert.equal(immutable.code, '23514')
+    assert.match(immutable.message, /payment_immutable/)
+  } finally {
+    await fake.close()
+  }
+})
+
 test('integration: listBillableRegistrations returns picker rows', async () => {
   const fake = await startFakeSupabase()
   try {
