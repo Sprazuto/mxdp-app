@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import { requireAdmin } from '@/lib/admin/auth'
@@ -78,6 +79,12 @@ export default async function RegistrationDetailPage({
           status={registration.status}
           label={REGISTRATION_STATUS_LABELS[registration.status] ?? registration.status}
         />
+        <Link
+          className="mx-btn mx-btn--ghost adm-invoice-edit"
+          href={`/admin/billing/new?reg=${registration.id}`}
+        >
+          Buat Invoice
+        </Link>
       </div>
 
       <div className="adm-detail__grid">

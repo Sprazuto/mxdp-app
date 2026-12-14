@@ -78,7 +78,7 @@ supabase projects create <slug> --org-id <ORG_ID> --region ap-southeast-1 --db-p
 Catat **project ref** dari output (atau `supabase projects list`). Region:
 pilih yang terdekat dengan pengguna (Indonesia → `ap-southeast-1`).
 
-### 3.2 Terapkan migrasi `supabase/migrations/01..07`
+### 3.2 Terapkan migrasi `supabase/migrations/01..08`
 
 **Jangan jalankan `supabase link`** — link menulis state ke `supabase/.temp/`
 di checkout ini, sehingga perintah `supabase` berikutnya dari repo ini tertuju
@@ -91,7 +91,7 @@ supabase db push --db-url "postgresql://postgres:$SUPABASE_DB_PASSWORD@db.<REF>.
 
 Catatan: `db push` mengharapkan nama file berversi timestamp; jika gagal (atau
 koneksi Postgres langsung tidak tersedia), gunakan Path B — terapkan tiap file
-`01..07` lewat SQL editor dashboard atau Management API:
+`01..08` lewat SQL editor dashboard atau Management API:
 
 ```sh
 curl -X POST "https://api.supabase.com/v1/projects/<REF>/database/query" \
@@ -119,7 +119,7 @@ SELECT tablename, policyname, cmd FROM pg_policies
   WHERE schemaname = 'public' ORDER BY 1, 2;
 SELECT proname FROM pg_proc WHERE proname = 'check_rate_limit';
 SELECT relname, relrowsecurity FROM pg_class
-  WHERE relname IN ('inquiries', 'registrations', 'rate_limit_buckets', 'registration_documents', 'registration_parents');
+  WHERE relname IN ('inquiries', 'registrations', 'rate_limit_buckets', 'registration_documents', 'registration_parents', 'invoices', 'invoice_payments');
 SELECT id, public, file_size_limit, allowed_mime_types
   FROM storage.buckets WHERE id = 'ppdb-documents';
 ```
@@ -127,14 +127,16 @@ SELECT id, public, file_size_limit, allowed_mime_types
 Yang diharapkan:
 
 - `pg_policies` hanya berisi policy **INSERT** publik (`Allow public insert …`)
-  untuk `inquiries` dan `registrations`, plus dua policy **SELECT** portal
-  orang tua dari migrasi 07: `Parents read own registration links`
-  (`registration_parents`) dan `Linked parents read own registrations`
-  (`registrations`). Tidak ada policy UPDATE/DELETE.
+  untuk `inquiries` dan `registrations`, plus empat policy **SELECT** portal
+  orang tua dari migrasi 07+08: `Parents read own registration links`
+  (`registration_parents`), `Linked parents read own registrations`
+  (`registrations`), `Linked parents read published invoices` (`invoices`)
+  dan `Linked parents read payments of visible invoices`
+  (`invoice_payments`). Tidak ada policy UPDATE/DELETE.
 - `check_rate_limit` ada (dipakai `src/lib/rate-limit.ts` via service role).
-- `relrowsecurity = true` untuk kelima tabel; `rate_limit_buckets` dan
-  `registration_documents` tanpa policy sama sekali (hanya service_role yang
-  menembus).
+- `relrowsecurity = true` untuk ketujuh tabel; `rate_limit_buckets`,
+  `registration_documents`, `invoices` dan `invoice_payments` tanpa policy
+  INSERT/UPDATE/DELETE sama sekali (hanya service_role yang menembus).
 - Bucket `ppdb-documents` ada dengan `public = false` (privat — dokumen PPDB
   tidak pernah bisa dijangkau lewat URL publik), `file_size_limit = 4194304`
   (4 MiB), dan `allowed_mime_types` = `application/pdf`, `image/jpeg`,

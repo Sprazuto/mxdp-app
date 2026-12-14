@@ -1817,6 +1817,47 @@ section { position: relative; }
   font-size: var(--sc-t-sm); font-weight: 700;
 }
 
+/* ---- billing ------------------------------------------------------------- */
+.adm-form-card { padding: var(--sc-5); max-width: 42rem; }
+.adm-invoice-form .mx-btn { width: 100%; }
+.adm-invoice-form__fixed {
+  margin: 0; padding: var(--sc-3) var(--sc-4); border-radius: var(--sc-r-md);
+  background: var(--sc-canvas); border: 1.5px solid var(--sc-hairline);
+  font-weight: 700; font-size: var(--sc-t-sm);
+}
+.adm-invoice-edit { margin-left: auto; align-self: center; }
+.adm-status__hint { margin: 0; font-size: var(--sc-t-sm); color: var(--sc-ink-soft); }
+.adm-payment-form {
+  border-top: 1.5px solid var(--sc-hairline); margin-top: var(--sc-4);
+  padding-top: var(--sc-4);
+}
+.adm-payment-form h3 {
+  margin: 0 0 var(--sc-1); font-family: var(--sc-font-display);
+  font-weight: 600; font-size: var(--sc-t-base);
+}
+.adm-payment-form .adm-status__hint { margin-bottom: var(--sc-3); }
+
+/* ---- parent: invoice list + detail ---------------------------------------- */
+.dasbor-lead__side { display: flex; align-items: flex-start; gap: var(--sc-2); }
+.dasbor-lead__back { flex: none; padding-bottom: var(--sc-1); }
+.dasbor-back { display: inline-flex; margin-bottom: var(--sc-4); }
+.dasbor-card--wide { max-width: 40rem; }
+.tagihan-title { font-size: var(--sc-t-2xl); margin: 0 0 var(--sc-4); }
+.tagihan-payments { margin-top: var(--sc-5); }
+.tagihan-payments h2 {
+  margin: 0 0 var(--sc-3); font-family: var(--sc-font-display);
+  font-weight: 600; font-size: var(--sc-t-lg); letter-spacing: var(--sc-track-tight);
+}
+.tagihan-payments__list { list-style: none; margin: 0; padding: 0; }
+.tagihan-payments__list li {
+  display: flex; align-items: center; gap: var(--sc-3); flex-wrap: wrap;
+  padding: var(--sc-3) 0; border-bottom: 1px solid var(--sc-hairline);
+}
+.tagihan-payments__list li:last-child { border-bottom: 0; }
+.tagihan-payments__amount { font-weight: 800; }
+.tagihan-payments__meta { font-size: var(--sc-t-xs); font-weight: 700; color: var(--sc-ink-soft); margin-left: auto; }
+.tagihan-note { margin-top: var(--sc-5); }
+
 /* ---- responsive: tables become cards -------------------------------------- */
 @media (max-width: 760px) {
   .adm-filters { grid-template-columns: 1fr; }

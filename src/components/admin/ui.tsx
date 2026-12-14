@@ -13,6 +13,11 @@ const CHIP_BY_STATUS: Record<string, string> = {
   VERIFIED: 'mx-chip--sky',
   ACCEPTED: 'mx-chip--mint',
   REJECTED: 'mx-chip--pink',
+  DRAFT: 'mx-chip--lav',
+  SENT: 'mx-chip--sky',
+  OVERDUE: 'mx-chip--peach',
+  PAID: 'mx-chip--mint',
+  VOID: 'mx-chip--pink',
 }
 
 export function StatusChip({ status, label }: { status: string; label: string }) {

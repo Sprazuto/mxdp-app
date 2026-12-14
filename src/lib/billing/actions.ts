@@ -1,0 +1,234 @@
+'use server'
+
+import { redirect } from 'next/navigation'
+import { revalidatePath } from 'next/cache'
+import { createServiceRoleClient } from '@/lib/supabase/service'
+import { requireAdmin } from '@/lib/admin/auth'
+import { isUuid } from '@/lib/admin/access'
+import { isSupabaseConfigured } from '@/lib/supabase/client'
+import type { InvoiceStatus } from '@/types/billing'
+import {
+  INVOICE_DESCRIPTION_MAX,
+  INVOICE_TITLE_MAX,
+  isInvoiceStatus,
+  isIsoDate,
+  isPaymentMethod,
+  isValidPaidOnDate,
+  normalizeInvoiceText,
+  parseIdrAmount,
+  PAYMENT_NOTE_MAX,
+  todayIso,
+} from './core'
+import {
+  BillingDataError,
+  createInvoice,
+  deleteDraftInvoice,
+  deletePayment,
+  getInvoice,
+  recordPayment,
+  transitionInvoice,
+  updateInvoiceDraft,
+} from './data'
+
+function billingError(e: unknown): string {
+  return e instanceof BillingDataError ? e.message : 'Terjadi kesalahan. Coba lagi.'
+}
+
+export interface InvoiceFormState {
+  ok: boolean
+  error: string | null
+}
+
+interface ParsedInvoiceFields {
+  registrationId: string
+  title: string
+  description: string | null
+  amountIdr: number
+  dueDate: string
+}
+
+/* Shared field validation for create + draft-edit — every value is checked
+   here before it reaches PostgREST so malformed input becomes a form error,
+   never a 500. */
+function parseInvoiceFields(formData: FormData): ParsedInvoiceFields | { error: string } {
+  const registrationId = String(formData.get('registrationId') ?? '').trim()
+  const title = normalizeInvoiceText(formData.get('title') as string | null, INVOICE_TITLE_MAX)
+  const description = normalizeInvoiceText(
+    formData.get('description') as string | null,
+    INVOICE_DESCRIPTION_MAX
+  )
+  const amountIdr = parseIdrAmount(String(formData.get('amount') ?? ''))
+  const dueDate = String(formData.get('dueDate') ?? '').trim()
+
+  if (!isUuid(registrationId)) return { error: 'Registrasi tidak valid.' }
+  if (!title) return { error: 'Judul tagihan wajib diisi.' }
+  if (amountIdr === null) {
+    return { error: 'Jumlah tidak valid — isi angka rupiah tanpa desimal (mis. 1.500.000).' }
+  }
+  if (!isIsoDate(dueDate)) return { error: 'Tanggal jatuh tempo tidak valid.' }
+  return { registrationId, title, description: description || null, amountIdr, dueDate }
+}
+
+/* New invoices start as DRAFT — nothing is visible to parents until an
+   admin explicitly publishes via the status control. The admin must confirm
+   the target registration exists (service-role read) before writing. */
+export async function createInvoiceAction(
+  _prev: InvoiceFormState,
+  formData: FormData
+): Promise<InvoiceFormState> {
+  await requireAdmin()
+  if (!isSupabaseConfigured()) return { ok: false, error: 'Layanan belum dikonfigurasi.' }
+  const fields = parseInvoiceFields(formData)
+  if ('error' in fields) return { ok: false, error: fields.error }
+
+  const client = createServiceRoleClient()
+  let invoice
+  try {
+    invoice = await createInvoice(client, fields)
+  } catch (e) {
+    return { ok: false, error: billingError(e) }
+  }
+  revalidatePath('/admin/billing')
+  revalidatePath(`/admin/registrations/${fields.registrationId}`)
+  redirect(`/admin/billing/${invoice.id}`)
+}
+
+export async function updateInvoiceDraftAction(
+  _prev: InvoiceFormState,
+  formData: FormData
+): Promise<InvoiceFormState> {
+  await requireAdmin()
+  if (!isSupabaseConfigured()) return { ok: false, error: 'Layanan belum dikonfigurasi.' }
+  const invoiceId = String(formData.get('invoiceId') ?? '').trim()
+  if (!isUuid(invoiceId)) return { ok: false, error: 'Invoice tidak valid.' }
+  const fields = parseInvoiceFields(formData)
+  if ('error' in fields) return { ok: false, error: fields.error }
+
+  const client = createServiceRoleClient()
+  try {
+    await updateInvoiceDraft(client, invoiceId, fields)
+  } catch (e) {
+    return { ok: false, error: billingError(e) }
+  }
+  revalidatePath('/admin/billing')
+  revalidatePath(`/admin/billing/${invoiceId}`)
+  return { ok: true, error: null }
+}
+
+export interface BillingActionState {
+  ok: boolean
+  error: string | null
+}
+
+/* Forward-only status control — the transition allowlist is enforced in
+   transitionInvoice (and mirrored by the lifecycle trigger), so a forged
+   status value dies before PostgREST. */
+export async function transitionInvoiceAction(
+  invoiceId: string,
+  to: string
+): Promise<BillingActionState> {
+  await requireAdmin()
+  if (!isUuid(invoiceId) || !isInvoiceStatus(to)) {
+    return { ok: false, error: 'Permintaan tidak valid.' }
+  }
+  const client = createServiceRoleClient()
+  try {
+    const invoice = await getInvoice(client, invoiceId)
+    if (!invoice) return { ok: false, error: 'Invoice tidak ditemukan.' }
+    await transitionInvoice(client, invoiceId, invoice.status, to as InvoiceStatus)
+  } catch (e) {
+    return { ok: false, error: billingError(e) }
+  }
+  revalidatePath('/admin/billing')
+  revalidatePath(`/admin/billing/${invoiceId}`)
+  return { ok: true, error: null }
+}
+
+export interface PaymentFormState {
+  ok: boolean
+  error: string | null
+  paidIdr: number | null
+  becamePaid: boolean
+}
+
+/* Manual payment recording — the ONLY payment path. There is no gateway and
+   no parent write: an admin records money that arrived offline (cash or a
+   transfer they verified outside the app). */
+export async function recordPaymentAction(
+  _prev: PaymentFormState,
+  formData: FormData
+): Promise<PaymentFormState> {
+  const admin = await requireAdmin()
+  const fail = (error: string): PaymentFormState => ({
+    ok: false,
+    error,
+    paidIdr: null,
+    becamePaid: false,
+  })
+  if (!isSupabaseConfigured()) return fail('Layanan belum dikonfigurasi.')
+  const invoiceId = String(formData.get('invoiceId') ?? '').trim()
+  if (!isUuid(invoiceId)) return fail('Invoice tidak valid.')
+  const amountIdr = parseIdrAmount(String(formData.get('amount') ?? ''))
+  if (amountIdr === null) {
+    return fail('Jumlah pembayaran tidak valid — isi angka rupiah tanpa desimal.')
+  }
+  const paidOn = String(formData.get('paidOn') ?? '').trim()
+  if (!isValidPaidOnDate(paidOn, todayIso())) {
+    return fail('Tanggal pembayaran tidak valid (tidak boleh di masa depan).')
+  }
+  const method = String(formData.get('method') ?? '').trim()
+  if (!isPaymentMethod(method)) return fail('Metode pembayaran tidak dikenal.')
+  const note = normalizeInvoiceText(formData.get('note') as string | null, PAYMENT_NOTE_MAX)
+
+  const client = createServiceRoleClient()
+  try {
+    const invoice = await getInvoice(client, invoiceId)
+    if (!invoice) return fail('Invoice tidak ditemukan.')
+    const result = await recordPayment(client, invoice, {
+      amountIdr,
+      paidOn,
+      method,
+      note: note || null,
+    }, admin.id)
+    revalidatePath('/admin/billing')
+    revalidatePath(`/admin/billing/${invoiceId}`)
+    return { ok: true, error: null, paidIdr: result.paidIdr, becamePaid: result.becamePaid }
+  } catch (e) {
+    return fail(billingError(e))
+  }
+}
+
+export async function deletePaymentAction(paymentId: string): Promise<BillingActionState> {
+  await requireAdmin()
+  if (!isUuid(paymentId)) return { ok: false, error: 'Pembayaran tidak valid.' }
+  const client = createServiceRoleClient()
+  let invoiceId = ''
+  try {
+    const result = await deletePayment(client, paymentId)
+    invoiceId = result.invoiceId
+  } catch (e) {
+    return { ok: false, error: billingError(e) }
+  }
+  revalidatePath('/admin/billing')
+  revalidatePath(`/admin/billing/${invoiceId}`)
+  return { ok: true, error: null }
+}
+
+/* Draft cleanup — the lifecycle trigger refuses deletes once an invoice has
+   been published; this action exists for abandoning unfinished drafts. */
+export async function deleteDraftInvoiceAction(
+  _prev: BillingActionState,
+  formData: FormData
+): Promise<BillingActionState> {
+  await requireAdmin()
+  const invoiceId = String(formData.get('invoiceId') ?? '').trim()
+  if (!isUuid(invoiceId)) return { ok: false, error: 'Invoice tidak valid.' }
+  const client = createServiceRoleClient()
+  try {
+    await deleteDraftInvoice(client, invoiceId)
+  } catch (e) {
+    return { ok: false, error: billingError(e) }
+  }
+  revalidatePath('/admin/billing')
+  redirect('/admin/billing')
+}
