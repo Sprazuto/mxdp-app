@@ -1,10 +1,6 @@
-import { Sun } from '@/components/illustrations'
-
+/* Intentionally near-empty: the pastel top progress bar is the single
+   loading language across the app, so the boundary only exists to keep the
+   suspense split (old chrome stays, content swaps in on commit). */
 export default function Loading() {
-  return (
-    <div className="status-page" role="status" aria-label="Memuat halaman">
-      <Sun style={{ width: '5rem', animation: 'spin 6s linear infinite' }} />
-      <p>Memuat pagi yang cerah…</p>
-    </div>
-  )
+  return <div className="status-page" role="status" aria-label="Memuat halaman" />
 }

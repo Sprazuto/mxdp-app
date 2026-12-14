@@ -488,12 +488,22 @@ a[data-pending]::after { opacity: 1; }
   pointer-events: none;
 }
 .nav-progress[data-pending] { animation: nav-progress-fill 1.4s var(--sc-ease-out) forwards; }
+/* on commit the strip finishes to full width then fades — same pastel
+   language, no spinner */
+.nav-progress[data-completing] {
+  animation: nav-progress-done 0.6s var(--sc-ease-out) forwards;
+}
 /* opacity ramps in over the first ~10% (~140ms) so instant navigations
    resolve before the strip ever paints — no flash on fast transitions */
 @keyframes nav-progress-fill {
   0% { opacity: 0; transform: scaleX(0); }
   10% { opacity: 1; }
   100% { opacity: 1; transform: scaleX(0.85); }
+}
+@keyframes nav-progress-done {
+  0% { opacity: 1; transform: scaleX(0.85); }
+  30% { opacity: 1; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(1); }
 }
 
 /* pressed feedback for same-page anchors and text links — instant, even
@@ -1641,8 +1651,9 @@ section { position: relative; }
   .safety-stars span, .spin { animation: none !important; }
   .mx-btn, .mx-link svg, .pillar, .program-card, .env-card, .edu-card,
   .site-nav a, .mnav { transition: none !important; }
-  .navlink-hint, .nav-progress { animation: none !important; }
-  .nav-progress[data-pending] { transform: scaleX(0.85); }
+  .navlink-hint, .nav-progress { animation: none !important; transition: none !important; }
+  .nav-progress[data-pending] { transform: scaleX(0.85); opacity: 1; }
+  .nav-progress[data-completing] { transform: scaleX(1); opacity: 0; }
 }
 
 /* --------------------------------------------------------------- mobile -- */
