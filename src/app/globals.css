@@ -459,20 +459,21 @@ video[data-sc-scrub].sc-has-clip { opacity: 1; }
    anchor while its route transition is in flight. pointer-events:none makes a
    second click a no-op for the duration; pending always resolves, so the link
    can never get stuck disabled. */
-/* Zero-layout-footprint dot: the span itself is 0×0 (no width is added to the
-   anchor's box) and ::before draws the pulsing dot offset just past the text. */
-.navlink-hint {
-  position: relative; display: inline-block; width: 0; height: 0; overflow: visible; flex: none;
-}
-.navlink-hint::before {
-  content: ""; position: absolute; inset-inline-start: 0.4em; top: 50%;
+/* The hint span itself is display:contents — it exists only so NavLink's
+   PendingHint can find its anchor and toggle data-pending; it generates no
+   box, so it can never shift layout inside flex anchors. The visible dot is
+   an absolutely-positioned ::after that only exists while pending. */
+.navlink-hint { display: contents; }
+a[data-pending] { position: relative; opacity: 0.65; pointer-events: none; cursor: progress; }
+a[data-pending]::after {
+  content: ""; position: absolute; inset-inline-end: 0.4em; top: 50%;
   translate: 0 -50%; width: 0.45em; height: 0.45em; border-radius: 50%;
   background: currentColor; opacity: 0;
   /* ~100ms delay keeps prefetched instant navigations flash-free */
   transition: opacity var(--sc-d-fast) var(--sc-ease-out) 80ms;
+  animation: navhint-pulse 0.8s var(--sc-ease-out) 0.15s infinite alternate;
 }
-a[data-pending] { opacity: 0.65; pointer-events: none; cursor: progress; }
-a[data-pending] .navlink-hint::before { opacity: 1; animation: navhint-pulse 0.8s var(--sc-ease-out) 0.15s infinite alternate; }
+a[data-pending]::after { opacity: 1; }
 @keyframes navhint-pulse { from { transform: scale(0.8); } to { transform: scale(1.5); } }
 
 /* top edge progress strip — visible while an internal route navigation is in

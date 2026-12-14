@@ -144,7 +144,7 @@ for (const viewport of widths) {
       await link.scrollIntoViewIfNeeded()
       await waitHydrated(page, '.site-footer a[href="/pendaftaran/status"]')
       // Cmd/Ctrl+click opens a new tab — current page must stay calm.
-      await link.click({ modifiers: ['Meta'] }).catch(() => {})
+      await link.click({ modifiers: ['ControlOrMeta'] }).catch(() => {})
       await page.waitForTimeout(400)
       await expect(link).not.toHaveAttribute('data-pending')
       await expect(page.locator('.nav-progress')).not.toHaveAttribute('data-pending')
