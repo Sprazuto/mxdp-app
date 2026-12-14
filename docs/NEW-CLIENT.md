@@ -78,7 +78,7 @@ supabase projects create <slug> --org-id <ORG_ID> --region ap-southeast-1 --db-p
 Catat **project ref** dari output (atau `supabase projects list`). Region:
 pilih yang terdekat dengan pengguna (Indonesia → `ap-southeast-1`).
 
-### 3.2 Terapkan migrasi `supabase/migrations/01..11`
+### 3.2 Terapkan migrasi `supabase/migrations/01..12`
 
 **Jangan jalankan `supabase link`** — link menulis state ke `supabase/.temp/`
 di checkout ini, sehingga perintah `supabase` berikutnya dari repo ini tertuju
@@ -91,7 +91,7 @@ supabase db push --db-url "postgresql://postgres:$SUPABASE_DB_PASSWORD@db.<REF>.
 
 Catatan: `db push` mengharapkan nama file berversi timestamp; jika gagal (atau
 koneksi Postgres langsung tidak tersedia), gunakan Path B — terapkan tiap file
-`01..11` lewat SQL editor dashboard atau Management API:
+`01..12` lewat SQL editor dashboard atau Management API:
 
 ```sh
 curl -X POST "https://api.supabase.com/v1/projects/<REF>/database/query" \
@@ -100,7 +100,7 @@ curl -X POST "https://api.supabase.com/v1/projects/<REF>/database/query" \
   -d "{\"query\": \"<isi file migrasi>\"}"
 ```
 
-Sebelas migrasi membuat: `inquiries` (01), `registrations` (02),
+Dua belas migrasi membuat: `inquiries` (01), `registrations` (02),
 `rate_limit_buckets` + RPC `check_rate_limit` (03), penguncian RLS data
 pelamar (04), `registration_documents` + bucket Storage privat
 `ppdb-documents` (05), trigger batas dokumen atomik
@@ -110,7 +110,10 @@ kepemilikan akun orang tua ↔ pendaftaran untuk dasbor `/dasbor` (07),
 `attendance_entries` — catatan kehadiran harian (09), `activity_posts` +
 `activity_post_targets` — posting aktivitas harian untuk orang tua (10), dan
 penguncian `FOR UPDATE` di trigger `invoice_payment_guard` — penjaga
-kelebihan pembayaran atomik `payment_exceeds_balance` (11).
+kelebihan pembayaran atomik `payment_exceeds_balance` (11), dan grant SELECT
+per-kolom pada `registration_parents` — hanya `registration_id` +
+`parent_user_id` yang dibaca portal, sehingga kolom audit `linked_by` (dan
+`linked_at`) tidak lagi bisa dipilih role `authenticated` (12).
 `provision.mjs --apply` mencoba Path A lalu otomatis fallback ke Path B per
 file; Management API juga cara yang dipakai saat migrasi 04 dan 05 pertama
 kali diterapkan (lihat catatan di tiap file).
@@ -127,8 +130,10 @@ SELECT relname, relrowsecurity FROM pg_class
   WHERE relname IN ('inquiries', 'registrations', 'rate_limit_buckets', 'registration_documents', 'registration_parents', 'invoices', 'invoice_payments', 'attendance_entries', 'activity_posts', 'activity_post_targets');
 SELECT table_name, column_name FROM information_schema.column_privileges
   WHERE grantee = 'authenticated' AND privilege_type = 'SELECT'
-    AND table_name IN ('invoices', 'invoice_payments', 'attendance_entries', 'activity_posts', 'activity_post_targets')
+    AND table_name IN ('invoices', 'invoice_payments', 'attendance_entries', 'activity_posts', 'activity_post_targets', 'registration_parents')
   ORDER BY 1, 2;
+SELECT privilege_type FROM information_schema.role_table_grants
+  WHERE grantee = 'authenticated' AND table_name = 'registration_parents';
 SELECT id, public, file_size_limit, allowed_mime_types
   FROM storage.buckets WHERE id = 'ppdb-documents';
 SELECT tgname FROM pg_trigger
@@ -151,12 +156,16 @@ Yang diharapkan:
   `Parents read activity targets for linked registrations`
   (`activity_post_targets`). Tidak ada policy UPDATE/DELETE.
 - Grant `SELECT` ke `authenticated` pada `invoices`/`invoice_payments`/
-  `attendance_entries`/`activity_posts` bersifat **per-kolom** (migrasi
-  08–10): kolom bisnis saja — kolom audit admin `created_by`,
+  `attendance_entries`/`activity_posts`/`registration_parents` bersifat
+  **per-kolom** (migrasi 08–10 dan 12): kolom bisnis saja — kolom audit admin
+  `created_by`,
   `status_changed_by` (`invoices`), `recorded_by` (`invoice_payments`),
   `created_at`, `updated_at`, `recorded_by`, `updated_by`
-  (`attendance_entries`) dan `created_by`, `updated_at` (`activity_posts`)
-  **tidak** muncul di `column_privileges`.
+  (`attendance_entries`), `created_by`, `updated_at` (`activity_posts`) dan
+  `linked_by`, `linked_at` (`registration_parents`) **tidak** muncul di
+  `column_privileges`. Untuk `registration_parents`, `column_privileges` hanya
+  berisi `registration_id` + `parent_user_id` dan `role_table_grants` kosong —
+  tidak ada sisa grant table-wide dari migrasi 07 (migrasi 12).
 - `check_rate_limit` ada (dipakai `src/lib/rate-limit.ts` via service role).
 - Trigger `invoice_lifecycle` dan `invoice_payment_guard` ada; fungsi
   `enforce_invoice_payment_guard` memuat `payment_exceeds_balance` (migrasi
@@ -394,7 +403,7 @@ Variabel provisioner (bukan env app; hanya di shell saat menjalankan
 
 | Nama | Dipakai untuk |
 |---|---|
-| `SUPABASE_ACCESS_TOKEN` | Management API — verifikasi RLS (read-only) & PATCH config Auth |
+| `SUPABASE_ACCESS_TOKEN` | Management API — verifikasi RLS (read-only) & PATCH config Auth. Setiap klien memakai token provisioner-nya sendiri (personal access token akun operator, bukan token project) |
 | `SUPABASE_DB_PASSWORD` | Password DB proyek Supabase baru |
 | `VERCEL_TOKEN` | Opsional — membaca project/org id Vercel lewat REST API |
 | `ADMIN_USER_PASSWORD` | Password sementara user admin pertama |
@@ -403,7 +412,7 @@ Variabel provisioner (bukan env app; hanya di shell saat menjalankan
 
 ## 5. Checklist go-live
 
-- [ ] Migrasi 01–11 terpasang; verifikasi SQL 3.3 lolos (RLS on, hanya INSERT publik, RPC ada, bucket `ppdb-documents` privat, trigger `invoice_payment_guard` memuat `payment_exceeds_balance`)
+- [ ] Migrasi 01–12 terpasang; verifikasi SQL 3.3 lolos (RLS on, hanya INSERT publik, RPC ada, bucket `ppdb-documents` privat, trigger `invoice_payment_guard` memuat `payment_exceeds_balance`, `registration_parents.linked_by` tanpa grant untuk `authenticated`)
 - [ ] `disable_signup: true`, `site_url` & `uri_allow_list` = domain klien (+localhost dev)
 - [ ] Dataset Sanity `production` ada; origin CORS domain klien terdaftar
 - [ ] `NEXT_PUBLIC_SITE_NAME`, `NEXT_PUBLIC_SITE_URL` = identitas & domain klien di env Vercel
