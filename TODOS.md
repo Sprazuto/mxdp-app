@@ -69,6 +69,11 @@
   - [x] `npm run build` passes — all routes compile: `/`, `/ppdb`, `/dashboard`, `/studio`, `/program/[slug]`, `/guru/[slug]`, API routes.
   - [x] Updated TODOS.md and PROGRESS.md.
 
+### Phase 3 (lanjutan): Parent Portal & Kehadiran
+- [x] **Parent Auth Foundation** — admin-linked parent accounts via `registration_parents` (migration 07), column-scoped RLS reads, parent login at `/pendaftaran/masuk`, dashboard at `/dasbor`.
+- [x] **Parent Onboarding** — admin-issued single-use invite/recovery links (`parentOnboardingAction`), scanner-safe `/auth/confirm` interstitial + HMAC-signed staging cookie, `/dasbor/sandi` set-password flow.
+- [x] **Attendance (Kehadiran)** — `attendance_entries` table (migration 08): date/session/status/notes + audit columns (`recorded_by`, `updated_by`, `created_at`, `updated_at`); UNIQUE per (registration, date, session). Admin workflow on the registration detail page (`AttendancePanel` — custom DatePicker/FormSelect). Parent read-only strip on `/dasbor` scoped by link rows; parents have no write grant/policy. Idempotent migration with least-privilege RLS + column grant — **not yet applied live**.
+
 ## Phase 4: Enterprise Playful-Luxury Visual Overhaul (DESIGN-POLICY.md)
 - [x] **Design System Foundation**
   - [x] Create `FloatingOrnaments.tsx` component with stars, clouds, bubbles, and doodle animations.

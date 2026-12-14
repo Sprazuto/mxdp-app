@@ -25,12 +25,20 @@ function parseEqFilters(searchParams) {
 
 function applyOrder(rows, orderParam) {
   if (!orderParam) return rows
-  const [col, dir] = orderParam.split('.')
+  // PostgREST packs multi-column ordering into one comma-separated param:
+  // order=attendance_date.desc,session.asc — later keys break ties.
+  const keys = orderParam.split(',').map((part) => {
+    const [col, dir] = part.split('.')
+    return { col, desc: dir === 'desc' }
+  })
   return [...rows].sort((a, b) => {
-    const av = a[col] ?? ''
-    const bv = b[col] ?? ''
-    const cmp = av < bv ? -1 : av > bv ? 1 : 0
-    return dir === 'desc' ? -cmp : cmp
+    for (const { col, desc } of keys) {
+      const av = a[col] ?? ''
+      const bv = b[col] ?? ''
+      const cmp = av < bv ? -1 : av > bv ? 1 : 0
+      if (cmp !== 0) return desc ? -cmp : cmp
+    }
+    return 0
   })
 }
 
@@ -49,7 +57,12 @@ export async function startFakeSupabase() {
   const fake = {
     url: '',
     requests: [],
-    tables: { registrations: [], registration_documents: [], registration_parents: [] },
+    tables: {
+      registrations: [],
+      registration_documents: [],
+      registration_parents: [],
+      attendance_entries: [],
+    },
     // Auth user records for /auth/v1/admin/users* — GoTrue's admin surface.
     authUsers: [],
     // Email-link tokens for POST /auth/v1/verify + /admin/generate_link.
@@ -191,6 +204,28 @@ export async function startFakeSupabase() {
       }
       const wantsObject = (req.headers.accept ?? '').includes('application/vnd.pgrst.object+json')
       respond(res, 201, wantsObject ? rows[0] : rows)
+      return
+    }
+    if (req.method === 'PATCH') {
+      // PostgREST update: apply the eq/in filters, merge the payload into
+      // every matching row, return the patched rows.
+      const filters = parseEqFilters(searchParams)
+      const payload = JSON.parse(body.toString('utf8') || '{}')
+      const patched = []
+      for (const row of fake.tables[table]) {
+        const hit = filters.every(([col, op, val]) =>
+          op === 'in' ? val.includes(String(row[col])) : String(row[col]) === val
+        )
+        if (hit) {
+          Object.assign(row, payload)
+          patched.push(row)
+        }
+      }
+      if ((req.headers.prefer ?? '').includes('return=minimal')) {
+        respond(res, 204)
+        return
+      }
+      respond(res, 200, patched)
       return
     }
     if (req.method === 'DELETE') {

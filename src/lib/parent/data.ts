@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { LinkedRegistration } from '@/types/parent'
+import type { LinkedAttendanceEntry, LinkedRegistration } from '@/types/parent'
 
 export class ParentDataError extends Error {}
 
@@ -46,4 +46,36 @@ export async function listLinkedRegistrations(
     .order('created_at', { ascending: false })
   if (error) throw new ParentDataError(error.message)
   return (data ?? []) as LinkedRegistration[]
+}
+
+/* Exactly the migration-08 column grant for the `authenticated` role on
+   public.attendance_entries — anything else errors at PostgREST, and the
+   audit columns stay service-role only. Read-only: parents have no
+   INSERT/UPDATE/DELETE grant or policy on the table. */
+const ATTENDANCE_COLUMNS =
+  'id, registration_id, attendance_date, session, status, notes'
+
+/* Bound on rows pulled for one dashboard render across all linked children
+   — far past realistic per-child history for a TK term, keeps the page
+   payload bounded. */
+const MAX_ATTENDANCE_ROWS = 100
+
+/* Same scoping as listLinkedRegistrations: the .in() filter mirrors the RLS
+   EXISTS on registration_parents, so even a policy regression cannot turn
+   this read into cross-parent enumeration. */
+export async function listLinkedAttendance(
+  client: QueryClient,
+  parentUserId: string
+): Promise<LinkedAttendanceEntry[]> {
+  const ids = await listLinkedRegistrationIds(client, parentUserId)
+  if (ids.length === 0) return []
+  const { data, error } = await client
+    .from('attendance_entries')
+    .select(ATTENDANCE_COLUMNS)
+    .in('registration_id', ids)
+    .order('attendance_date', { ascending: false })
+    .order('session', { ascending: true })
+    .limit(MAX_ATTENDANCE_ROWS)
+  if (error) throw new ParentDataError(error.message)
+  return (data ?? []) as LinkedAttendanceEntry[]
 }

@@ -21,6 +21,7 @@ process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'test-anon-key'
 process.env.ADMIN_EMAILS = 'admin@example.id'
 
 const {
+  attendanceEntryAction,
   createDocumentDownloadUrlAction,
   deleteDocumentAction,
   updateRegistrationStatusAction,
@@ -36,5 +37,21 @@ test('document download/delete actions reject without a session and touch nothin
   await assert.rejects(() => updateRegistrationStatusAction('reg-1', 'VERIFIED'), OUTSIDE_REQUEST_SCOPE)
   // Nothing reached the Supabase boundary — no auth call, no signed URL, no
   // storage operation, no row read or write.
+  assert.equal(fake.requests.length, 0)
+})
+
+test('attendance actions reject without a session and touch nothing', async () => {
+  const fd = new FormData()
+  fd.set('intent', 'save')
+  fd.set('registrationId', '11111111-0000-0000-0000-0000000000a1')
+  fd.set('attendanceDate', '2026-12-14')
+  fd.set('session', 'PAGI')
+  fd.set('status', 'HADIR')
+  await assert.rejects(() => attendanceEntryAction(null, fd), OUTSIDE_REQUEST_SCOPE)
+  const del = new FormData()
+  del.set('intent', 'delete')
+  del.set('registrationId', '11111111-0000-0000-0000-0000000000a1')
+  del.set('entryId', '22222222-0000-0000-0000-0000000000b2')
+  await assert.rejects(() => attendanceEntryAction(null, del), OUTSIDE_REQUEST_SCOPE)
   assert.equal(fake.requests.length, 0)
 })

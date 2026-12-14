@@ -34,6 +34,7 @@ for (const path of [
     expect(response.headers().location ?? '').toContain('/admin/login')
     const body = await response.text()
     expect(body).not.toContain('adm-docs')
+    expect(body).not.toContain('adm-att')
     expect(body).not.toContain('Unduh')
   })
 }

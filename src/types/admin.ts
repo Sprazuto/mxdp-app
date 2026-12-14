@@ -56,3 +56,25 @@ export interface RegistrationDocument {
   size_bytes: number
   created_at: string
 }
+
+/* Row shape mirrors supabase/migrations/08_attendance.sql column-for-column;
+   keep in sync with the migration. One row per registration per date per
+   session — UNIQUE (registration_id, attendance_date, session). */
+export const ATTENDANCE_SESSIONS = ['PAGI', 'SIANG'] as const
+export type AttendanceSession = (typeof ATTENDANCE_SESSIONS)[number]
+
+export const ATTENDANCE_STATUSES = ['HADIR', 'SAKIT', 'IZIN', 'ALPA'] as const
+export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number]
+
+export interface AttendanceEntry {
+  id: string
+  registration_id: string
+  attendance_date: string
+  session: AttendanceSession
+  status: AttendanceStatus
+  notes: string | null
+  created_at: string
+  updated_at: string
+  recorded_by: string | null
+  updated_by: string | null
+}

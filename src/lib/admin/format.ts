@@ -1,5 +1,7 @@
 /* Presentation helpers shared by admin pages — pure, unit-testable. */
 import type {
+  AttendanceSession,
+  AttendanceStatus,
   InquiryStatus,
   RegistrationDocumentKind,
   RegistrationStatus,
@@ -67,4 +69,16 @@ export function queryString(params: Record<string, string | number | undefined>)
   }
   const s = sp.toString()
   return s ? `?${s}` : ''
+}
+
+export const ATTENDANCE_STATUS_LABELS: Record<AttendanceStatus, string> = {
+  HADIR: 'Hadir',
+  SAKIT: 'Sakit',
+  IZIN: 'Izin',
+  ALPA: 'Alpa',
+}
+
+export const ATTENDANCE_SESSION_LABELS: Record<AttendanceSession, string> = {
+  PAGI: 'Pagi',
+  SIANG: 'Siang',
 }

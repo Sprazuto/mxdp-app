@@ -656,3 +656,38 @@
   - `GET /pendaftaran/masuk` → 200; `GET /dasbor` + `/dasbor/sandi` unauth → 307 `/pendaftaran/masuk`
   - Browser 390px + 1440px (real Chromium): login/interstitial/sandi-redirect — no horizontal overflow, zero console errors
 - **Residual (as documented):** real GoTrue TTL/single-use/RLS/`signOut('others')`/Secure-cookie semantics untested at live boundary (no accounts/data created — owner deferred live tests); `mx-po` grant is bearer-until-expiry (60 min), not server-single-use; signed staging cannot stop login-CSRF via a legitimate attacker-owned token (inherent design limit); proxy unauth redirect hardcodes `next=/dasbor` (pre-existing, deep path not preserved).
+
+## 2026-12-14: Phase 3 Attendance (Kehadiran) — Admin Workflow + Parent Read-Only View
+
+### Completed Tasks
+- ✅ **`supabase/migrations/08_attendance.sql` (NOT YET APPLIED):** new `public.attendance_entries` — `registration_id` FK CASCADE, `attendance_date`, `session` ('PAGI'/'SIANG'), `status` ('HADIR'/'SAKIT'/'IZIN'/'ALPA' — uppercase TEXT+CHECK enums matching registrations.status/gender semantics), parent-facing `notes` (≤1000, CHECK-enforced), audit columns (`created_at`, `updated_at`, `recorded_by`, `updated_by` → auth.users SET NULL), UNIQUE (registration_id, date, session). RLS: `authenticated` SELECT via EXISTS on `registration_parents` (same pattern as the registrations policy) + column-level grant `SELECT (id, registration_id, attendance_date, session, status, notes)` — audit columns stay service-role only. No write grant/policy for anon/authenticated — parents cannot record attendance. Idempotent; documented exact-rollback block.
+- ✅ **Admin workflow:** `lib/admin/attendance.ts` (validation `isAttendanceDate`/`parseAttendanceInput`, `listAttendance`, read-then-write `saveAttendance` — recorded_by = first writer, updated_by = last editor — and registration-scoped `deleteAttendance`); `attendanceEntryAction` server action (intent save/delete, `requireAdmin()` first, registration must resolve); `AttendancePanel` client component on `/admin/registrations/[id]` using the custom DatePicker + FormSelect controls (hidden inputs carry values into FormData). Degrades to an "migration 08 not applied" note when the table is missing.
+- ✅ **Parent read-only view:** `listLinkedAttendance` in `lib/parent/data.ts` — explicit `.in('registration_id', linkedIds)` belt-and-braces on top of RLS, selects only the granted columns, bounded at 100 rows. `/dasbor` cards show a `Kehadiran` strip (10 most recent entries/child, chip tones consistent with admin StatusChip); a failed read degrades to a muted note, never blanks the card.
+- ✅ **Consistency:** attendance statuses mapped into the shared `StatusChip` tone map; `ATTENDANCE_*_LABELS` in `lib/admin/format.ts`; mobile-first flex-wrap lists on both surfaces.
+
+### Files Created
+- `supabase/migrations/08_attendance.sql`
+- `src/lib/admin/attendance.ts` + `src/lib/admin/attendance.test.mjs`
+- `src/components/admin/AttendancePanel.tsx`
+
+### Files Modified
+- `src/types/admin.ts`, `src/types/parent.ts` (attendance row + parent-visible subset)
+- `src/lib/admin/format.ts` (labels), `src/lib/admin/actions.ts` (action), `src/components/admin/ui.tsx` (chip tones)
+- `src/app/admin/(protected)/registrations/[id]/page.tsx` (panel wiring)
+- `src/lib/parent/data.ts`, `src/app/(public)/dasbor/page.tsx` (read-only view)
+- `src/app/globals.css` (`.adm-att__*`, `.dasbor-att__*`)
+- `src/testing/fake-supabase.mjs` (`attendance_entries` table, PATCH handler, multi-column order)
+- `src/lib/parent/data.test.mjs`, `src/lib/admin/actions.test.mjs`, `e2e/admin.spec.ts`
+- `TODOS.md`
+
+### Verification
+- ✅ `npx tsc --noEmit` — clean
+- ✅ `npx eslint src` — clean
+- ✅ `npm test` — 207/207 (new coverage: date/enum/notes validation, insert→upsert-edit→delete lifecycle with audit-column assertions over real PostgREST-shaped HTTP, registration-scoped delete, parent column-grant + link-scoping + unlinked-account isolation for attendance, fail-closed action boundary)
+- ✅ `npm run build` — all routes compile (`/admin/registrations/[id]`, `/dasbor` dynamic)
+
+### Remaining gaps / live prerequisites
+- ⏳ Migration 08 must be applied remotely via the Management API (`POST /v1/projects/<ref>/database/query`, same method as 03–07) — until then the admin panel shows the degrade note and parents see no attendance strip.
+- ⏳ Real cross-parent RLS isolation still unverified at the live boundary (fake proves the shipped query paths; RLS needs a live or disposable project).
+- ⏳ `notes` is parent-visible by design — admins must not put internal-only comments there.
+- ⏳ Attendance records have no notification/email path (out of scope — `notifyResult` only covers status changes).

@@ -23,6 +23,11 @@ import {
   updateRegistrationStatus,
 } from './data'
 import {
+  deleteAttendance,
+  parseAttendanceInput,
+  saveAttendance,
+} from './attendance'
+import {
   createDocumentSignedUrl,
   deleteRegistrationDocument,
   getRegistrationDocument,
@@ -584,4 +589,92 @@ export async function deleteDocumentAction(documentId: string): Promise<Document
       error: e instanceof AdminDataError ? e.message : 'Gagal menghapus dokumen.',
     }
   }
+}
+
+export interface AttendanceEntryState {
+  ok: boolean
+  error: string | null
+  message: string | null
+}
+
+/* Admin attendance workflow (migration 08). The ONLY write path for
+   attendance_entries — parents have no INSERT/UPDATE/DELETE grant or
+   policy, so this service-role write after requireAdmin() is the whole
+   surface. intents:
+     'save'   → one row per (registration, date, session): creating a new
+                key inserts, re-saving an existing key updates it — edits
+                never duplicate a day.
+     'delete' → remove one entry, scoped by its registration_id so a forged
+                entry id cannot reach another child's row.
+   The registration must resolve first — a wrong-UUID id becomes a clean
+   form error, not a PostgREST 500, and attendance for a deleted/unknown
+   registration is refused outright. */
+export async function attendanceEntryAction(
+  _prev: AttendanceEntryState,
+  formData: FormData
+): Promise<AttendanceEntryState> {
+  const fail = (error: string): AttendanceEntryState => ({
+    ok: false,
+    error,
+    message: null,
+  })
+
+  const admin = await requireAdmin()
+  const intent = String(formData.get('intent') ?? '')
+  const registrationId = String(formData.get('registrationId') ?? '').trim()
+  if (!isUuid(registrationId)) {
+    return fail('Registrasi tidak valid.')
+  }
+
+  const client = createServiceRoleClient()
+  let registration
+  try {
+    registration = await getRegistration(client, registrationId)
+  } catch (e) {
+    return fail(
+      e instanceof AdminDataError ? e.message : 'Gagal memuat registrasi.'
+    )
+  }
+  if (!registration) {
+    return fail('Registrasi tidak ditemukan.')
+  }
+
+  if (intent === 'delete') {
+    const entryId = String(formData.get('entryId') ?? '').trim()
+    if (!isUuid(entryId)) {
+      return fail('Catatan kehadiran tidak valid.')
+    }
+    try {
+      await deleteAttendance(client, registrationId, entryId)
+    } catch (e) {
+      return fail(
+        e instanceof AdminDataError ? e.message : 'Gagal menghapus catatan.'
+      )
+    }
+    revalidatePath(`/admin/registrations/${registrationId}`)
+    return { ok: true, error: null, message: 'Catatan kehadiran dihapus.' }
+  }
+
+  if (intent !== 'save') {
+    return fail('Aksi tidak dikenal.')
+  }
+
+  const parsed = parseAttendanceInput({
+    date: String(formData.get('attendanceDate') ?? ''),
+    session: String(formData.get('session') ?? ''),
+    status: String(formData.get('status') ?? ''),
+    notes: String(formData.get('notes') ?? ''),
+  })
+  if (!parsed.ok) {
+    return fail(parsed.error)
+  }
+  try {
+    await saveAttendance(client, registrationId, parsed.value, admin.id)
+  } catch (e) {
+    return fail(
+      e instanceof AdminDataError ? e.message : 'Gagal menyimpan kehadiran.'
+    )
+  }
+  revalidatePath(`/admin/registrations/${registrationId}`)
+  return { ok: true, error: null, message: 'Kehadiran tersimpan.' }
 }
