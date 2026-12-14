@@ -106,12 +106,17 @@ export default async function DasborPage() {
               yang ditautkan sekolah ke akun ini yang tampil di sini.
             </p>
           </div>
-          <form action={signOutParent} className="dasbor-lead__logout">
-            <button type="submit" className="mx-btn mx-btn--ghost">
-              <LogOut aria-hidden="true" />
-              Keluar
-            </button>
-          </form>
+          <div className="dasbor-lead__side">
+            <Link href="/dasbor/tagihan" className="mx-btn mx-btn--ghost">
+              Lihat Tagihan
+            </Link>
+            <form action={signOutParent} className="dasbor-lead__logout">
+              <button type="submit" className="mx-btn mx-btn--ghost">
+                <LogOut aria-hidden="true" />
+                Keluar
+              </button>
+            </form>
+          </div>
         </div>
 
         {registrations === null ? (

@@ -19,6 +19,12 @@ function parseEqFilters(searchParams) {
       const inner = value.slice(3).replace(/^\(|\)$/g, '')
       filters.push([key, 'in', inner.split(',').map(decodeURIComponent)])
     }
+    if (value.startsWith('neq.')) {
+      filters.push([key, 'neq', decodeURIComponent(value.slice(4))])
+    }
+    if (value.startsWith('lt.')) {
+      filters.push([key, 'lt', decodeURIComponent(value.slice(3))])
+    }
   }
   return filters
 }
@@ -39,7 +45,9 @@ function applyOrder(rows, orderParam) {
  * @returns {{
  *   url: string,
  *   requests: Array<{method: string, path: string, headers: object, body: Buffer}>,
- *   tables: {registrations: object[], registration_documents: object[]},
+ *   tables: {registrations: object[], registration_documents: object[],
+ *            registration_parents: object[], invoices: object[],
+ *            invoice_payments: object[]},
  *   objects: Map<string, {bytes: Buffer, contentType: string|null}>,
  *   overrides: Array<(req: {method: string, path: string, searchParams: URLSearchParams, headers: object, body: Buffer}) => ({status: number, body?: any, headers?: object} | void)>,
  *   close: () => Promise<void>
@@ -49,7 +57,13 @@ export async function startFakeSupabase() {
   const fake = {
     url: '',
     requests: [],
-    tables: { registrations: [], registration_documents: [], registration_parents: [] },
+    tables: {
+      registrations: [],
+      registration_documents: [],
+      registration_parents: [],
+      invoices: [],
+      invoice_payments: [],
+    },
     // Auth user records for /auth/v1/admin/users* — GoTrue's admin surface.
     authUsers: [],
     // Email-link tokens for POST /auth/v1/verify + /admin/generate_link.
@@ -105,12 +119,17 @@ export async function startFakeSupabase() {
     res.end(payload)
   }
 
+  function rowMatches(row, [col, op, val]) {
+    if (op === 'in') return val.includes(String(row[col]))
+    if (op === 'neq') return String(row[col]) !== val
+    if (op === 'lt') return String(row[col]) < val
+    return String(row[col]) === val
+  }
+
   function filteredRows(table, searchParams) {
     const filters = parseEqFilters(searchParams)
     let rows = fake.tables[table].filter((row) =>
-      filters.every(([col, op, val]) =>
-        op === 'in' ? val.includes(String(row[col])) : String(row[col]) === val
-      )
+      filters.every((filter) => rowMatches(row, filter))
     )
     rows = applyOrder(rows, searchParams.get('order'))
     const limit = Number.parseInt(searchParams.get('limit') ?? '', 10)
@@ -158,7 +177,41 @@ export async function startFakeSupabase() {
     if (req.method === 'POST') {
       const payload = JSON.parse(body.toString('utf8') || '[]')
       const rows = Array.isArray(payload) ? payload : [payload]
-      for (const row of rows) row.created_at ??= new Date().toISOString()
+      for (const row of rows) {
+        row.created_at ??= new Date().toISOString()
+        row.id ??= `id-${Math.random().toString(36).slice(2)}`
+      }
+      if (table === 'invoices') {
+        // Emulates the UNIQUE constraint on invoice_number (23505) so the
+        // create-with-retry loop in lib/billing/data.ts is real-testable.
+        for (const row of rows) {
+          if (fake.tables.invoices.some((r) => r.invoice_number === row.invoice_number)) {
+            respond(res, 409, {
+              code: '23505',
+              details: null,
+              hint: null,
+              message: `duplicate key value violates unique constraint "invoices_invoice_number_key"`,
+            })
+            return
+          }
+        }
+      }
+      if (table === 'invoice_payments') {
+        // Emulates the invoice_not_payable trigger: inserts only on a SENT
+        // invoice (checks before any row is appended, like a trigger raise).
+        for (const row of rows) {
+          const inv = fake.tables.invoices.find((r) => r.id === row.invoice_id)
+          if (!inv || inv.status !== 'SENT') {
+            respond(res, 400, {
+              code: '23514',
+              details: null,
+              hint: null,
+              message: `invoice_not_payable: payments require a SENT invoice`,
+            })
+            return
+          }
+        }
+      }
       if (table === 'registration_documents') {
         // Emulates the migration-06 trigger: an atomic per-registration cap
         // of 6. A rejected trigger raise aborts the whole statement, so the
@@ -193,13 +246,94 @@ export async function startFakeSupabase() {
       respond(res, 201, wantsObject ? rows[0] : rows)
       return
     }
+    if (req.method === 'PATCH') {
+      const payload = JSON.parse(body.toString('utf8') || '{}')
+      const matched = filteredRows(table, searchParams)
+      if (table === 'invoice_payments') {
+        // Emulates the payment_immutable trigger — UPDATE is refused.
+        respond(res, 400, {
+          code: '23514',
+          details: null,
+          hint: null,
+          message: 'payment_immutable: delete and re-record instead',
+        })
+        return
+      }
+      if (table === 'invoices') {
+        // Emulates enforce_invoice_lifecycle: transition allowlist + the
+        // off-DRAFT content freeze.
+        const TRANSITIONS = {
+          DRAFT: ['DRAFT', 'SENT', 'VOID'],
+          SENT: ['SENT', 'PAID', 'VOID'],
+          PAID: ['PAID', 'SENT'],
+          VOID: ['VOID'],
+        }
+        const FROZEN = ['invoice_number', 'registration_id', 'title', 'description', 'amount_idr', 'due_date']
+        for (const row of matched) {
+          const nextStatus = payload.status ?? row.status
+          if (!(TRANSITIONS[row.status] ?? []).includes(nextStatus)) {
+            respond(res, 400, {
+              code: '23514',
+              details: null,
+              hint: null,
+              message: `invoice_transition: ${row.status} may not become ${nextStatus}`,
+            })
+            return
+          }
+          if (row.status !== 'DRAFT' && FROZEN.some((f) => f in payload && payload[f] !== row[f])) {
+            respond(res, 400, {
+              code: '23514',
+              details: null,
+              hint: null,
+              message: 'invoice_frozen: invoice content is immutable after DRAFT',
+            })
+            return
+          }
+        }
+      }
+      for (const row of matched) Object.assign(row, payload)
+      if ((req.headers.prefer ?? '').includes('return=minimal')) {
+        respond(res, 204)
+        return
+      }
+      respond(res, 200, matched)
+      return
+    }
     if (req.method === 'DELETE') {
+      const matched = filteredRows(table, searchParams)
+      if (table === 'invoices') {
+        // Emulates invoice_not_draft — published invoices are undeletable.
+        const bad = matched.find((row) => row.status !== 'DRAFT')
+        if (bad) {
+          respond(res, 400, {
+            code: '23514',
+            details: null,
+            hint: null,
+            message: 'invoice_not_draft: only DRAFT invoices can be deleted',
+          })
+          return
+        }
+      }
+      if (table === 'invoice_payments') {
+        // Emulates invoice_frozen — payments removable only while the parent
+        // invoice is SENT or PAID.
+        const bad = matched.find((row) => {
+          const inv = fake.tables.invoices.find((r) => r.id === row.invoice_id)
+          return inv && inv.status !== 'SENT' && inv.status !== 'PAID'
+        })
+        if (bad) {
+          respond(res, 400, {
+            code: '23514',
+            details: null,
+            hint: null,
+            message: 'invoice_frozen: payments on this invoice cannot be removed',
+          })
+          return
+        }
+      }
       const filters = parseEqFilters(searchParams)
       const kept = fake.tables[table].filter(
-        (row) =>
-          !filters.every(([col, op, val]) =>
-            op === 'in' ? val.includes(String(row[col])) : String(row[col]) === val
-          )
+        (row) => !filters.every((filter) => rowMatches(row, filter))
       )
       const removed = fake.tables[table].length - kept.length
       fake.tables[table] = kept

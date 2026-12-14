@@ -139,3 +139,17 @@
   - [x] Rich floating ornaments on every section.
   - [x] Playful typography with font-black and gradient highlights.
   - [x] Updated TODOS.md and PROGRESS.md.
+## Phase 3 (continued): Parent Portal & Internal Billing
+- [x] **Parent Auth Foundation (PR #17)**
+  - [x] `registration_parents` ownership table (migration 07) — admin-controlled linking only.
+  - [x] `/dasbor` parent dashboard with linked-registration cards (RLS + column grant).
+
+- [x] **Parent Onboarding (PR #18)**
+  - [x] Admin-issued invite/recovery links via GoTrue `generateLink` + `/auth/confirm` two-step redemption.
+  - [x] `/dasbor/sandi` set-password flow with signed, user-bound grant cookie.
+
+- [x] **Billing Increment (internal invoices + manual payments)**
+  - [x] `invoices` + `invoice_payments` tables (migration 08) with lifecycle/payment guard triggers, least-privilege SELECT-only grants for `authenticated`, DRAFT hidden from parents.
+  - [x] Admin: `/admin/billing` list (status/OVERDUE filter, search, pagination), `/admin/billing/new` + `/admin/billing/[id]/edit` draft forms, `/admin/billing/[id]` detail with status transitions and manual payment ledger.
+  - [x] Parent: `/dasbor/tagihan` list + `/dasbor/tagihan/[id]` read-only detail for linked children.
+  - [x] Unit tests for amount parsing, strict dates, transitions, and parent access scoping; e2e auth-gate specs.
