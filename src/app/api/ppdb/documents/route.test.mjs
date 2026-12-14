@@ -320,3 +320,91 @@ test('original filename is sanitized before it is stored as metadata', async () 
   assert.equal(row.original_name, 'passwd.pdf')
   assert.equal(requestCount(fake, () => true) > 0, true)
 })
+
+/* Migration-06 coverage: the BEFORE INSERT trigger is the authoritative
+   cap. The fake emulates it (sync handler = serialized inserts, same as the
+   real FOR UPDATE lock produces) so these tests prove the contract: ≤6 rows
+   ever exist, losers get the same 400 the pre-check returns, and every
+   orphaned object is removed. The real Postgres serialization itself can
+   only be verified against a live DB — see docs/PROGRESS.md gaps. */
+
+test('DB guard reject (23514 document_count_exceeded) maps to the same 400 cap response', async () => {
+  seedRegistration()
+  fake.overrides.push(({ method, path }) =>
+    method === 'POST' && path === '/rest/v1/registration_documents'
+      ? {
+          status: 400,
+          body: {
+            code: '23514',
+            details: null,
+            hint: null,
+            message: `document_count_exceeded: registration ${REG.id} already has 6 documents`,
+          },
+        }
+      : undefined
+  )
+  const res = await POST(uploadRequest())
+  assert.equal(res.status, 400)
+  const body = await res.json()
+  assert.match(body.message, /Maksimal 6 dokumen/)
+  // Still cleans up the orphaned storage object.
+  assert.equal(fake.objects.size, 0)
+  assert.equal(
+    fake.requests.filter((r) => r.method === 'DELETE' && r.path === `/storage/v1/object/${DOCUMENTS_BUCKET}`).length,
+    1
+  )
+})
+
+test('other CHECK violations still surface as 500, not the cap message', async () => {
+  seedRegistration()
+  fake.overrides.push(({ method, path }) =>
+    method === 'POST' && path === '/rest/v1/registration_documents'
+      ? {
+          status: 400,
+          body: {
+            code: '23514',
+            details: null,
+            hint: null,
+            message: 'new row violates check constraint "registration_documents_size_bytes_check"',
+          },
+        }
+      : undefined
+  )
+  const res = await POST(uploadRequest())
+  assert.equal(res.status, 500)
+})
+
+test('concurrent uploads: the cap stays atomic — exactly the slot count succeed', async () => {
+  seedRegistration()
+  // 5 documents already stored → only 1 slot remains for 3 racing uploads.
+  for (let i = 0; i < MAX_DOCUMENTS_PER_REGISTRATION - 1; i += 1) {
+    fake.tables.registration_documents.push({
+      id: `doc-${i}`,
+      registration_id: REG.id,
+      kind: 'lainnya',
+      storage_path: `${REG.id}/doc-${i}.pdf`,
+      original_name: `d${i}.pdf`,
+      mime_type: 'application/pdf',
+      size_bytes: 10,
+      created_at: '2026-12-01T08:00:00.000Z',
+    })
+  }
+  const responses = await Promise.all([
+    POST(uploadRequest()),
+    POST(uploadRequest()),
+    POST(uploadRequest()),
+  ])
+  const statuses = responses.map((r) => r.status).sort()
+  assert.deepEqual(statuses, [200, 400, 400])
+  const bodies = await Promise.all(responses.map((r) => r.json()))
+  for (const body of bodies.filter((b) => b.message)) {
+    assert.match(body.message, /Maksimal 6 dokumen/)
+  }
+  // Invariants hold regardless of which requests won: the table never
+  // exceeded the cap and every losing upload's object was removed.
+  assert.equal(
+    fake.tables.registration_documents.filter((r) => r.registration_id === REG.id).length,
+    MAX_DOCUMENTS_PER_REGISTRATION
+  )
+  assert.equal(fake.objects.size, 1)
+})

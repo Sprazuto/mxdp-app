@@ -113,7 +113,32 @@ export async function startFakeSupabase() {
       const payload = JSON.parse(body.toString('utf8') || '[]')
       const rows = Array.isArray(payload) ? payload : [payload]
       for (const row of rows) row.created_at ??= new Date().toISOString()
-      fake.tables[table].push(...rows)
+      if (table === 'registration_documents') {
+        // Emulates the migration-06 trigger: an atomic per-registration cap
+        // of 6. A rejected trigger raise aborts the whole statement, so the
+        // check runs before any row is appended — and because this handler
+        // is synchronous, concurrent requests serialize on the insert the
+        // same way the real FOR UPDATE lock serializes transactions.
+        const over = rows.find(
+          (row) =>
+            fake.tables[table].filter((r) => r.registration_id === row.registration_id).length +
+              rows.filter((r) => r.registration_id === row.registration_id).indexOf(row) >=
+              6
+        )
+        if (over) {
+          const count = fake.tables[table].filter((r) => r.registration_id === over.registration_id).length
+          respond(res, 400, {
+            code: '23514',
+            details: null,
+            hint: null,
+            message: `document_count_exceeded: registration ${over.registration_id} already has ${count} documents`,
+          })
+          return
+        }
+        fake.tables[table].push(...rows)
+      } else {
+        fake.tables[table].push(...rows)
+      }
       if ((req.headers.prefer ?? '').includes('return=minimal')) {
         respond(res, 201)
         return

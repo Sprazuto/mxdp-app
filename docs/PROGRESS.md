@@ -568,3 +568,22 @@
 - ⏳ Real-Supabase integration (RLS, bucket policies, `check_rate_limit` RPC, actual storage) still unverified — needs authorization for a disposable test project or explicit owner sign-off plus seeded test data; would require live writes.
 - ⏳ Document count cap (6) is enforced only in the route — a concurrent-upload race could exceed it (TOCTOU); low risk behind the 10-req/10-min/IP limiter, but a DB-side guard is a possible hardening.
 - ⏳ Positive admin session flow (login → list → download) can't run without a real Auth session — needs a test Supabase project or seeded admin user.
+
+## 2026-12-14: Atomic Document-Count Guard (TOCTOU fix, PR #15 follow-up)
+
+### Completed Tasks
+- ✅ Closed the concurrent-upload TOCTOU on the 6-document cap: new idempotent migration `supabase/migrations/06_document_count_guard.sql` adds BEFORE INSERT trigger `registration_documents_limit` → `enforce_registration_document_limit()`, which `SELECT ... FOR UPDATE`s the parent `registrations` row (serializing same-registration inserts under READ COMMITTED) then counts; rejects with ERRCODE `23514` + `document_count_exceeded` marker. Guards every insertion path, not just the route.
+- ✅ `src/app/api/ppdb/documents/route.ts` — the pre-upload count check is now documented as advisory; the insert path maps `23514`/`document_count_exceeded` back to the same `400 Maksimal 6 dokumen` response (after storage cleanup). Other errors still surface as 500.
+- ✅ Fake Supabase now emulates the trigger atomically (sync handler = serialized inserts), and `route.test.mjs` adds: guard-error→400 mapping + object cleanup, non-guard 23514→500, and a 3-way concurrent-upload regression at 5 seeded docs (exactly 1 succeeds, table ends at 6, losing objects removed).
+- ✅ Provisioning updated for 06: `provision.mjs` titles `01..06`, ledger check `>= 6`, object check now asserts the trigger exists; `docs/NEW-CLIENT.md` describes six migrations.
+
+### Verification
+- ✅ `npm test` — 132/132 pass
+- ✅ `npx tsc --noEmit` — clean
+- ✅ `npx eslint src` — clean
+- ✅ `npx playwright test` — 20/20 (2 cold-start timeouts passed on isolated re-run)
+- ✅ `npm run build` — all routes compile
+
+### Remaining gaps
+- ⏳ The trigger's real Postgres serialization (FOR UPDATE blocking) is proven by design + contract-level tests; verifying on live Postgres still needs a disposable project or owner-authorized writes.
+- ⏳ Migration 06 is NOT yet applied to project xfuhblvopseswfownnmf — execution plan, backup and rollback notes are in the migration header and PR body awaiting owner confirmation.
