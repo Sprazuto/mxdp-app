@@ -1259,6 +1259,48 @@ section { position: relative; }
 .dropzone__hint { font-size: var(--sc-t-xs); }
 
 /* ============================================================================
+   PARENT PORTAL — /pendaftaran/masuk login + /dasbor dashboard
+   ========================================================================== */
+.parent-auth__card { max-width: 28rem; }
+.parent-auth__note { margin-top: var(--sc-5); }
+.dasbor-lead {
+  flex-direction: row; align-items: flex-end; justify-content: space-between;
+  gap: var(--sc-5); max-width: none;
+}
+.dasbor-lead > div { display: flex; flex-direction: column; gap: var(--sc-4); }
+.dasbor-lead__logout { flex: none; padding-bottom: var(--sc-1); }
+.dasbor-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr));
+  gap: var(--sc-5); align-items: start;
+}
+.dasbor-card { max-width: 28rem; }
+
+/* ---- admin: linked parent accounts on the registration detail page ------- */
+.adm-parents__list {
+  list-style: none; margin: 0 0 var(--sc-4); padding: 0;
+  display: flex; flex-direction: column;
+}
+.adm-parents__list li {
+  display: flex; align-items: center; gap: var(--sc-3); flex-wrap: wrap;
+  padding: var(--sc-3) 0;
+  border-bottom: 1.5px solid var(--sc-hairline);
+}
+.adm-parents__email { font-weight: 800; font-size: var(--sc-t-sm); overflow-wrap: anywhere; }
+.adm-parents__date { font-size: var(--sc-t-xs); color: var(--sc-ink-soft); margin-right: auto; }
+.adm-parents__unlink { padding: 0.4rem 0.8rem; font-size: var(--sc-t-xs); }
+.adm-parents__form { border-top: 1.5px solid var(--sc-hairline); padding-top: var(--sc-4); }
+.adm-parents__form .mx-btn { width: 100%; }
+.adm-parents__ok {
+  margin: var(--sc-3) 0 0; font-size: var(--sc-t-sm); font-weight: 700;
+  color: var(--mx-mint-deep);
+}
+.adm-parents__note { margin-top: var(--sc-4); text-align: left; }
+
+@media (max-width: 760px) {
+  .dasbor-lead { flex-direction: column; align-items: flex-start; }
+}
+
+/* ============================================================================
    CLOSING — invitation band before footer
    ========================================================================== */
 .act-closing {

@@ -2,20 +2,32 @@ import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { isAdminEmail } from '@/lib/admin/access'
+import {
+  PARENT_DASHBOARD_PATH,
+  PARENT_LOGIN_PATH,
+  sanitizeParentNext,
+} from '@/lib/parent/access'
 
-/* Optimistic gate for /admin/*: refreshes the Supabase session cookie and
-   redirects obvious non-admins early. This is not the authorization boundary —
-   every admin page and server action re-verifies via requireAdmin(), and the
-   service-role reads happen only after that check. */
+/* Optimistic gates: refreshes the Supabase session cookie and redirects
+   obvious unsigned/wrong-role visitors early. This is not the
+   authorization boundary — every page and server action re-verifies
+   (requireAdmin / requireParent), and service-role reads happen only
+   after those checks. */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
-  const isLogin = pathname === '/admin/login'
+  const isAdmin = pathname.startsWith('/admin')
+  const isAdminLogin = pathname === '/admin/login'
+  const isParentLogin = pathname === PARENT_LOGIN_PATH
+  const isDashboard = pathname === PARENT_DASHBOARD_PATH
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   if (!url || !anonKey) {
-    if (isLogin) return NextResponse.next()
-    return NextResponse.redirect(new URL('/admin/login?error=config', request.url))
+    if (isAdminLogin || isParentLogin) return NextResponse.next()
+    const target = isAdmin
+      ? '/admin/login?error=config'
+      : `${PARENT_LOGIN_PATH}?error=config`
+    return NextResponse.redirect(new URL(target, request.url))
   }
 
   let response = NextResponse.next({ request })
@@ -38,22 +50,38 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
-  if (isLogin) {
-    if (user && isAdminEmail(user.email)) {
-      return NextResponse.redirect(new URL('/admin', request.url))
+  if (isAdmin) {
+    if (isAdminLogin) {
+      if (user && isAdminEmail(user.email)) {
+        return NextResponse.redirect(new URL('/admin', request.url))
+      }
+      return response
+    }
+    if (!user) {
+      return NextResponse.redirect(new URL('/admin/login?error=auth', request.url))
+    }
+    if (!isAdminEmail(user.email)) {
+      return NextResponse.redirect(new URL('/admin/login?error=forbidden', request.url))
     }
     return response
   }
 
-  if (!user) {
-    return NextResponse.redirect(new URL('/admin/login?error=auth', request.url))
+  // Parent portal paths: /pendaftaran/masuk and /dasbor.
+  if (isParentLogin) {
+    if (user) {
+      const next = sanitizeParentNext(request.nextUrl.searchParams.get('next'))
+      return NextResponse.redirect(new URL(next, request.url))
+    }
+    return response
   }
-  if (!isAdminEmail(user.email)) {
-    return NextResponse.redirect(new URL('/admin/login?error=forbidden', request.url))
+  if (isDashboard && !user) {
+    return NextResponse.redirect(
+      new URL(`${PARENT_LOGIN_PATH}?next=${PARENT_DASHBOARD_PATH}`, request.url)
+    )
   }
   return response
 }
 
 export const config = {
-  matcher: '/admin/:path*',
+  matcher: ['/admin/:path*', '/dasbor', '/pendaftaran/masuk'],
 }

@@ -70,17 +70,24 @@ export type DistributedRateLimitResult = RateLimitResult & {
   degraded: boolean
 }
 
-export function getClientIp(request: NextRequest): string {
+export function getClientIp(request: Pick<NextRequest, 'headers'>): string {
+  return getClientIpFromHeaders(request.headers)
+}
+
+/* Same trusted-IP policy as getClientIp, for callers that only have a
+   Headers object — e.g. `await headers()` inside a server action, where no
+   NextRequest exists. */
+export function getClientIpFromHeaders(headers: Headers): string {
   // x-real-ip is set by the platform edge (Vercel/nginx) to the true
   // connecting IP and is not client-controlled.
-  const realIp = request.headers.get('x-real-ip')?.trim()
+  const realIp = headers.get('x-real-ip')?.trim()
   if (realIp) return realIp
 
   // The last XFF hop is appended by the platform edge; earlier hops are
   // client-supplied and spoofable. x-vercel-forwarded-for is the chain
   // Vercel itself computed.
   for (const header of ['x-vercel-forwarded-for', 'x-forwarded-for']) {
-    const value = request.headers.get(header)
+    const value = headers.get(header)
     if (!value) continue
     const hops = value.split(',').map((hop) => hop.trim()).filter(Boolean)
     const last = hops[hops.length - 1]
@@ -255,6 +262,40 @@ export async function checkRateLimitDistributed(
     backend: 'supabase',
     degraded: false,
   }
+}
+
+/* Login throttling — shared by the admin and parent sign-in actions.
+   GoTrue's own /token limit keys on the request source IP, which from a
+   server action is the serverless egress IP; it neither isolates a
+   brute-forcer nor shields legit users from collective throttling. These
+   two keys close that gap at the app layer:
+     - login-id:<normalized email> — the account-protection budget; an
+       attacker cannot evade it by rotating IPs. 5 tries per 10 min.
+     - login-ip:<client ip> — a looser per-source budget (20/10min) that
+       slows credential stuffing across accounts without letting one
+       account's failures affect another source's other accounts.
+   Both are hashed before they reach the distributed store (same as IPs)
+   so the bucket table never holds raw emails or addresses. Fail-closed
+   posture matches the routes: the local brake still applies when the RPC
+   layer is degraded — it is never skipped. */
+const LOGIN_WINDOW_MS = 10 * 60 * 1000
+const LOGIN_IDENTITY_LIMIT = 5
+const LOGIN_IP_LIMIT = 20
+
+export async function checkLoginRateLimit(
+  email: string,
+  clientIp: string,
+  deps?: CheckRateLimitDistributedDeps
+): Promise<DistributedRateLimitResult> {
+  const identity = email.trim().toLowerCase()
+  const byIdentity = await checkRateLimitDistributed(
+    `login-id:${identity}`,
+    LOGIN_IDENTITY_LIMIT,
+    LOGIN_WINDOW_MS,
+    deps
+  )
+  if (!byIdentity.allowed) return byIdentity
+  return checkRateLimitDistributed(`login-ip:${clientIp}`, LOGIN_IP_LIMIT, LOGIN_WINDOW_MS, deps)
 }
 
 /** Test/maintenance helper: clears the local buckets and the cached

@@ -12,7 +12,13 @@ function parseEqFilters(searchParams) {
   const filters = []
   for (const [key, value] of searchParams) {
     if (key === 'select' || key === 'order' || key === 'limit' || key === 'offset') continue
-    if (value.startsWith('eq.')) filters.push([key, decodeURIComponent(value.slice(3))])
+    if (value.startsWith('eq.')) filters.push([key, 'eq', decodeURIComponent(value.slice(3))])
+    if (value.startsWith('in.')) {
+      // in.(a,b,c) — PostgREST list filter used by the parent portal's
+      // .in('id', ids) query.
+      const inner = value.slice(3).replace(/^\(|\)$/g, '')
+      filters.push([key, 'in', inner.split(',').map(decodeURIComponent)])
+    }
   }
   return filters
 }
@@ -43,7 +49,9 @@ export async function startFakeSupabase() {
   const fake = {
     url: '',
     requests: [],
-    tables: { registrations: [], registration_documents: [] },
+    tables: { registrations: [], registration_documents: [], registration_parents: [] },
+    // Auth user records for /auth/v1/admin/users* — GoTrue's admin surface.
+    authUsers: [],
     objects: new Map(),
     // Test hooks: first override returning a response wins, before defaults.
     overrides: [],
@@ -65,7 +73,11 @@ export async function startFakeSupabase() {
 
   function filteredRows(table, searchParams) {
     const filters = parseEqFilters(searchParams)
-    let rows = fake.tables[table].filter((row) => filters.every(([col, val]) => String(row[col]) === val))
+    let rows = fake.tables[table].filter((row) =>
+      filters.every(([col, op, val]) =>
+        op === 'in' ? val.includes(String(row[col])) : String(row[col]) === val
+      )
+    )
     rows = applyOrder(rows, searchParams.get('order'))
     const limit = Number.parseInt(searchParams.get('limit') ?? '', 10)
     if (Number.isFinite(limit)) rows = rows.slice(0, limit)
@@ -149,7 +161,12 @@ export async function startFakeSupabase() {
     }
     if (req.method === 'DELETE') {
       const filters = parseEqFilters(searchParams)
-      const kept = fake.tables[table].filter((row) => !filters.every(([col, val]) => String(row[col]) === val))
+      const kept = fake.tables[table].filter(
+        (row) =>
+          !filters.every(([col, op, val]) =>
+            op === 'in' ? val.includes(String(row[col])) : String(row[col]) === val
+          )
+      )
       const removed = fake.tables[table].length - kept.length
       fake.tables[table] = kept
       respond(res, 200, Array.from({ length: removed }, () => ({})))
@@ -215,6 +232,37 @@ export async function startFakeSupabase() {
     respond(res, 404, { error: 'not_found', message: `unhandled storage route ${req.method} ${path}` })
   }
 
+  function handleAuth(req, res, path, searchParams) {
+    // GET /auth/v1/admin/users — list. GoTrue exposes pagination via
+    // x-total-count + RFC-5988 link headers (rel="next"/rel="last"), NOT in
+    // the JSON body — supabase-js parses those into
+    // data.{users,total,nextPage,lastPage}.
+    if (req.method === 'GET' && path === '/auth/v1/admin/users') {
+      const page = Number.parseInt(searchParams.get('page') ?? '1', 10) || 1
+      const perPage = Number.parseInt(searchParams.get('per_page') ?? '50', 10) || 50
+      const total = fake.authUsers.length
+      const lastPage = Math.max(1, Math.ceil(total / perPage))
+      const users = fake.authUsers.slice((page - 1) * perPage, page * perPage)
+      const links = []
+      if (page < lastPage) links.push(`<${fake.url}/auth/v1/admin/users?page=${page + 1}>; rel="next"`)
+      links.push(`<${fake.url}/auth/v1/admin/users?page=${lastPage}>; rel="last"`)
+      respond(res, 200, { users }, { 'x-total-count': String(total), link: links.join(', ') })
+      return
+    }
+    // GET /auth/v1/admin/users/<id> — getUserById
+    const m = path.match(/^\/auth\/v1\/admin\/users\/([^/]+)$/)
+    if (req.method === 'GET' && m) {
+      const user = fake.authUsers.find((u) => u.id === decodeURIComponent(m[1]))
+      if (!user) {
+        respond(res, 404, { message: 'User not found' })
+        return
+      }
+      respond(res, 200, user)
+      return
+    }
+    respond(res, 404, { message: `unhandled auth route ${req.method} ${path}` })
+  }
+
   const sockets = new Set()
   const server = http.createServer((req, res) => {
     const chunks = []
@@ -234,6 +282,9 @@ export async function startFakeSupabase() {
         if (url.pathname.startsWith('/rest/v1/')) return handleRest(req, res, url.pathname, url.searchParams, body)
         if (url.pathname.startsWith('/storage/v1/')) {
           return handleStorage(req, res, url.pathname.slice('/storage/v1'.length), url.searchParams, body)
+        }
+        if (url.pathname.startsWith('/auth/v1/')) {
+          return handleAuth(req, res, url.pathname, url.searchParams)
         }
         respond(res, 404, { message: `unhandled ${req.method} ${url.pathname}` })
       } catch (error) {

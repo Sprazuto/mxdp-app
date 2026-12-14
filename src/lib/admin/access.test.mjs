@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { adminEmails, isAdminEmail, waHref, sanitizeSearch, clampPage } from './access.ts'
+import { adminEmails, isAdminEmail, waHref, sanitizeSearch, clampPage, isUuid } from './access.ts'
 
 test('adminEmails parses a comma-separated allowlist', () => {
   process.env.ADMIN_EMAILS = ' Ana@X.id , bob@y.id ,, '
@@ -41,4 +41,14 @@ test('clampPage defaults to 1 and floors invalid input', () => {
   assert.equal(clampPage('-3'), 1)
   assert.equal(clampPage('4'), 4)
   assert.equal(clampPage(['2', '9']), 2)
+})
+
+test('isUuid gates ids before they reach PostgREST', () => {
+  assert.equal(isUuid('11111111-2222-3333-4444-555555555555'), true)
+  assert.equal(isUuid('AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE'), true)
+  assert.equal(isUuid(' 11111111-2222-3333-4444-555555555555 '), true)
+  assert.equal(isUuid('not-a-uuid'), false)
+  assert.equal(isUuid('11111111-2222-3333-4444'), false)
+  assert.equal(isUuid("1' OR '1'='1"), false)
+  assert.equal(isUuid(''), false)
 })
