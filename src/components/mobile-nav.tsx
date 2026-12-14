@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Menu, X, CalendarDays } from 'lucide-react'
 import { NAV_LINKS } from '@/lib/site'
 import type { SiteInfo } from '@/lib/site'
+import { ParentAuthLink } from '@/components/parent-auth-link'
 
 const FOCUSABLE = 'a[href], button:not([disabled])'
 
@@ -94,6 +95,7 @@ export function MobileNav({ site }: { site: SiteInfo }) {
           ))}
         </nav>
         <div className="mnav__foot">
+          <ParentAuthLink className="mnav__auth" onNavigate={close} />
           <a href="#kunjung" className="mx-btn mx-btn--primary" onClick={close}>
             <CalendarDays aria-hidden="true" />
             Jadwalkan Kunjungan

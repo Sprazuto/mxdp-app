@@ -583,6 +583,12 @@ img.wordmark__mark { object-fit: contain; }
 .mnav__foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--sc-4); }
 .mnav__foot .mx-btn { width: 100%; }
 .mnav__meta { font-size: var(--sc-t-sm); color: var(--sc-ink-soft); }
+.mnav__auth {
+  display: inline-flex; align-items: center; gap: var(--sc-2);
+  font-size: var(--sc-t-sm); font-weight: 800; color: var(--sc-ink-soft);
+  text-decoration: none;
+}
+.mnav__auth:hover { color: var(--mx-pink-deep); }
 
 /* footer */
 .site-footer {
@@ -1189,6 +1195,13 @@ section { position: relative; }
   max-width: 44rem; margin-bottom: var(--sc-6);
 }
 .status-lookup { max-width: 44rem; }
+.status-lookup__auth {
+  margin: var(--sc-4) 0 0; padding-top: var(--sc-4);
+  border-top: 1.5px dashed var(--sc-hairline-strong);
+  font-size: var(--sc-t-xs); color: var(--sc-ink-soft); text-align: center;
+}
+.status-lookup__auth a { font-weight: 800; }
+.status-lookup__auth a:hover { text-decoration: underline; }
 .status-result {
   display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: var(--sc-5); align-items: start;

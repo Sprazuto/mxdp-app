@@ -68,6 +68,9 @@ export function SiteFooter({ site }: { site: SiteInfo }) {
               <li>
                 <Link href="/pendaftaran/status">Cek Status Pendaftaran</Link>
               </li>
+              <li>
+                <Link href="/pendaftaran/masuk">Masuk</Link>
+              </li>
             </ul>
           </div>
           <div>
