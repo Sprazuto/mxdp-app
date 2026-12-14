@@ -4,12 +4,15 @@ import { apiVersion, dataset, projectId } from './config'
 
 const hasConfig = Boolean(projectId && dataset)
 
+// useCdn stays off: fetches behind the sanity:* cache tags must read the
+// authoritative API so a webhook-triggered revalidation can't pick up stale
+// apicdn results (published edits can lag apicdn for tens of seconds).
 export const sanityClient = hasConfig
   ? createClient({
       projectId,
       dataset,
       apiVersion,
-      useCdn: process.env.NODE_ENV === 'production',
+      useCdn: false,
     })
   : null
 
