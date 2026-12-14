@@ -1,12 +1,23 @@
 'use client'
 
 import { useActionState } from 'react'
-import { CircleAlert, Link2, Unlink } from 'lucide-react'
-import { parentLinkAction, type ParentLinkState } from '@/lib/admin/actions'
+import { CircleAlert, KeyRound, Link2, Unlink } from 'lucide-react'
+import {
+  parentLinkAction,
+  parentOnboardingAction,
+  type ParentLinkState,
+  type ParentOnboardingLinkState,
+} from '@/lib/admin/actions'
 import { ParentOnboarding } from './ParentOnboarding'
 import type { LinkedParentView } from '@/types/parent'
 
 const initialState: ParentLinkState = { ok: false, error: null, message: null }
+const initialOnboardingState: ParentOnboardingLinkState = {
+  ok: false,
+  error: null,
+  pending: null,
+  grant: null,
+}
 
 const fmtDate = (iso: string) =>
   new Date(iso).toLocaleDateString('id-ID', {
@@ -17,7 +28,9 @@ const fmtDate = (iso: string) =>
 
 /* Admin-controlled linking surface: a parent account gains portal access to
    this registration ONLY when an admin links it here. There is deliberately
-   no parent-facing claim, invite or signup path. */
+   no parent-facing claim, invite or signup path. The onboarding action
+   state lives here (not inside ParentOnboarding) so each linked-parent row
+   can jump straight to its resolve step. */
 export function ParentLinks({
   registrationId,
   links,
@@ -26,6 +39,10 @@ export function ParentLinks({
   links: LinkedParentView[] | null
 }) {
   const [state, formAction, pending] = useActionState(parentLinkAction, initialState)
+  const [onboard, onboardAction, onboardPending] = useActionState(
+    parentOnboardingAction,
+    initialOnboardingState
+  )
   if (links === null) {
     return (
       <section className="mx-card adm-docs adm-parents" aria-labelledby="adm-parents-title">
@@ -54,6 +71,18 @@ export function ParentLinks({
               <span className="adm-parents__date">
                 tertaut {fmtDate(link.linkedAt)}
               </span>
+              <form action={onboardAction}>
+                <input type="hidden" name="intent" value="resolve" />
+                <input type="hidden" name="registrationId" value={registrationId} />
+                <input type="hidden" name="parentUserId" value={link.parentUserId} />
+                <button
+                  type="submit"
+                  className="mx-btn mx-btn--ghost adm-parents__pw"
+                  disabled={onboardPending}
+                >
+                  <KeyRound aria-hidden="true" /> Atur kata sandi
+                </button>
+              </form>
               <form action={formAction}>
                 <input type="hidden" name="intent" value="unlink" />
                 <input type="hidden" name="registrationId" value={registrationId} />
@@ -112,7 +141,12 @@ export function ParentLinks({
           {state.message}
         </p>
       )}
-      <ParentOnboarding registrationId={registrationId} />
+      <ParentOnboarding
+        registrationId={registrationId}
+        state={onboard}
+        formAction={onboardAction}
+        pending={onboardPending}
+      />
 
       <p className="form-note adm-parents__note">
         Akun orang tua dibuat lewat tautan undangan di atas (atau manual di

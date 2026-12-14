@@ -1307,7 +1307,7 @@ section { position: relative; }
 }
 .adm-parents__email { font-weight: 800; font-size: var(--sc-t-sm); overflow-wrap: anywhere; }
 .adm-parents__date { font-size: var(--sc-t-xs); color: var(--sc-ink-soft); margin-right: auto; }
-.adm-parents__unlink { padding: 0.4rem 0.8rem; font-size: var(--sc-t-xs); }
+.adm-parents__unlink, .adm-parents__pw { padding: 0.4rem 0.8rem; font-size: var(--sc-t-xs); }
 .adm-parents__form { border-top: 1.5px solid var(--sc-hairline); padding-top: var(--sc-4); }
 .adm-parents__form .mx-btn { width: 100%; }
 .adm-parents__ok {
@@ -1351,6 +1351,11 @@ section { position: relative; }
   margin: 0; font-size: var(--sc-t-xs); color: var(--sc-ink-soft);
 }
 .adm-onboard__warn svg { flex: none; width: 1rem; height: 1rem; margin-top: 0.1em; color: var(--mx-peach-deep); }
+/* Inside the glass dialog the grant block carries no own card chrome. */
+.adm-onboard__grant--flat { padding: 0; border: 0; background: none; }
+.adm-onboard__copyrow { display: flex; gap: var(--sc-2); align-items: stretch; }
+.adm-onboard__copyrow input, .adm-onboard__copyrow textarea { flex: 1 1 auto; min-width: 0; }
+.adm-onboard__copy { flex: none; width: auto; padding: 0.4rem 0.8rem; font-size: var(--sc-t-xs); }
 
 /* ---- parent: password field with visibility toggle ------------------------ */
 .field__password { position: relative; }
@@ -1852,6 +1857,22 @@ section { position: relative; }
 }
 .adm-dialog__desc { margin: 0; font-size: var(--sc-t-sm); color: var(--sc-ink-soft); overflow-wrap: anywhere; }
 .adm-dialog__actions { display: flex; justify-content: flex-end; gap: var(--sc-2); margin-top: var(--sc-4); }
+
+/* Liquid-glass variant — one-time credential handoff (parent onboarding):
+   same glass treatment as the site header so the credential floats above
+   the page instead of looking like a plain card. */
+.adm-dialog__backdrop--glass {
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.adm-dialog--glass {
+  background: color-mix(in oklab, var(--sc-surface) 72%, transparent);
+  backdrop-filter: blur(18px) saturate(1.35);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  border-color: color-mix(in oklab, var(--sc-surface) 55%, var(--sc-hairline));
+}
+.adm-dialog--onboard { width: min(34rem, calc(100vw - 2rem)); display: flex; flex-direction: column; gap: var(--sc-3); }
+.adm-dialog--onboard .adm-dialog__actions { align-items: center; }
 
 /* ---- login --------------------------------------------------------------- */
 .adm-login {

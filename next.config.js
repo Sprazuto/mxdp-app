@@ -61,9 +61,25 @@ const nextConfig = {
         headers: [
           { key: 'Cache-Control', value: 'no-store' },
           {
+            /* Do NOT add form-action or Referrer-Policy here: under the
+               prod CSP's upgrade-insecure-requests, form-action 'self'
+               upgrades 'self' to https and blocks the continue POST on
+               http; no-referrer makes Chromium send Origin: null, which the
+               POST handler's CSRF check rejects. */
             key: 'Content-Security-Policy',
             value: "default-src 'none'; style-src 'unsafe-inline'",
           },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+        ],
+      },
+      {
+        /* The set-password link lands here carrying the single-use token —
+           never let the URL or the response ride in a cache or a Referer.
+           (Global CSP stays: this route renders the real app form, unlike
+           the bare /auth/confirm interstitial.) */
+        source: '/pendaftaran/atur-sandi',
+        headers: [
+          { key: 'Cache-Control', value: 'no-store' },
           { key: 'Referrer-Policy', value: 'no-referrer' },
           { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
         ],

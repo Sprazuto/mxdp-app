@@ -6,23 +6,27 @@ import {
   getClientIp,
 } from '@/lib/rate-limit'
 import {
-  AUTH_CONFIRM_PATH,
   ONBOARDING_GRANT_COOKIE,
   ONBOARDING_GRANT_TTL_SECONDS,
   ONBOARDING_STAGING_COOKIE,
   ONBOARDING_STAGING_TTL_SECONDS,
-  PARENT_SET_PASSWORD_PATH,
   isOnboardingLinkType,
   isPlausibleTokenHash,
   signOnboardingGrant,
   signOnboardingStaging,
   verifyOnboardingStaging,
 } from '@/lib/parent/onboarding'
-import { PARENT_LOGIN_PATH, sanitizeParentNext } from '@/lib/parent/access'
+import {
+  AUTH_CONFIRM_PATH,
+  PARENT_LOGIN_PATH,
+  PARENT_SET_PASSWORD_PATH,
+  sanitizeParentNext,
+} from '@/lib/parent/access'
 import { SITE } from '@/lib/site'
 
-/* Parent invite/recovery landing route — TWO-STEP redemption on purpose.
-   The admin-generated link carries a GoTrue token_hash, which is
+/* Parent invite/recovery redemption route — TWO-STEP on purpose.
+   The admin-generated link (which lands on /pendaftaran/atur-sandi and is
+   forwarded here) carries a GoTrue token_hash, which is
    single-use. Chat link previews (WhatsApp, iMessage), mail scanners and
    prefetchers all fetch URLs with GET, so GET must never redeem:
    - GET validates shape/type only, stages the parameters in a
@@ -39,16 +43,18 @@ import { SITE } from '@/lib/site'
    Failure semantics are deliberately one generic redirect — a malformed,
    expired, replayed or wrong-type token all land on
    /pendaftaran/masuk?error=tautan. The route never renders token data into
-   markup or logs, and marks responses no-store + no-referrer so neither
-   the URL (which carries the bearer material) nor the redirect is cached
-   or leaked via Referer. */
+   markup or logs, and marks responses no-store so neither the URL (which
+   carries the bearer material) nor the redirect is cached.
+   NOTE: do NOT pin Referrer-Policy: no-referrer on this route — Chromium
+   translates it into Origin: null on the continue-form POST, tripping the
+   CSRF origin check; the only navigation the page can make is back to this
+   same origin anyway. */
 
 const GENERIC_FAILURE = `${PARENT_LOGIN_PATH}?error=tautan`
 
 function redirectResponse(request: NextRequest, path: string): NextResponse {
   const response = NextResponse.redirect(new URL(path, request.url), 307)
   response.headers.set('Cache-Control', 'no-store')
-  response.headers.set('Referrer-Policy', 'no-referrer')
   return response
 }
 
@@ -159,7 +165,6 @@ export async function GET(request: NextRequest) {
     headers: {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
-      'referrer-policy': 'no-referrer',
       'x-robots-tag': 'noindex',
       'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'",
     },
@@ -183,11 +188,17 @@ export async function POST(request: NextRequest) {
     return redirectResponse(request, `${PARENT_LOGIN_PATH}?error=config`)
   }
 
-  // CSRF belt on top of the SameSite=Strict cookie: when Origin is present
-  // it must be this origin (browsers always send it on form POST; an
-  // absent Origin relies on the cookie's Strict scoping).
+  // CSRF belt on top of the SameSite=Strict cookie: a REAL mismatched
+  // Origin is refused; 'null' (opaque context — e.g. a Referrer-Policy:
+  // no-referrer page, sandboxed frame, privacy mode) is treated like an
+  // absent Origin and relies on the cookie's Strict scoping — a cross-site
+  // POST can forge 'null' but can never carry the staged cookie.
   const origin = request.headers.get('origin')
-  if (origin && origin !== new URL(request.url).origin) {
+  if (
+    origin &&
+    origin !== 'null' &&
+    origin !== new URL(request.url).origin
+  ) {
     return redirectResponse(request, GENERIC_FAILURE)
   }
 

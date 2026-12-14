@@ -1,8 +1,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { sanitizeParentNext } from './access.ts'
+import { PARENT_SET_PASSWORD_PATH, sanitizeParentNext } from './access.ts'
 
-/* Parent onboarding: admin-issued invite/recovery links → /auth/confirm →
-   set-password at /dasbor/sandi. This module holds the pure policy and the
+/* Parent onboarding: admin-issued invite/recovery links →
+   /pendaftaran/atur-sandi → /auth/confirm → set-password form back at
+   /pendaftaran/atur-sandi. This module holds the pure policy and the
    HMAC "onboarding grant" helpers so everything is unit-testable under
    `node --test`. The grant is what separates this flow from a plain
    authenticated session: updateUser() would accept ANY valid session, so
@@ -10,9 +11,6 @@ import { sanitizeParentNext } from './access.ts'
    /auth/confirm only stamps this signed, user-bound, short-lived cookie
    AFTER a real invite/recovery token verifies — and the set-password page
    and action both require it. */
-
-export const PARENT_SET_PASSWORD_PATH = '/dasbor/sandi'
-export const AUTH_CONFIRM_PATH = '/auth/confirm'
 
 /* HttpOnly cookie written by /auth/confirm after a token verifies. Value is
    signed and bound to the verified user's id — possession of any OTHER
@@ -173,23 +171,26 @@ export function verifyOnboardingGrant(
   return timingSafeEqual(Buffer.from(expected), Buffer.from(sig))
 }
 
-/* The link the admin delivers out-of-band. It targets OUR /auth/confirm —
-   not Supabase's /auth/v1/verify — so it works regardless of the project's
-   redirect-URL allowlist and the token only ever travels to this origin. */
+/* The link the admin delivers out-of-band. It targets OUR
+   /pendaftaran/atur-sandi — not Supabase's /auth/v1/verify — so the token
+   only ever travels to this origin; the page forwards it to /auth/confirm
+   for the preview-safe two-step redemption. */
 export function buildOnboardingConfirmUrl(
   origin: string,
   params: { tokenHash: string; type: OnboardingLinkType }
 ): string {
-  const url = new URL(AUTH_CONFIRM_PATH, origin)
+  const url = new URL(PARENT_SET_PASSWORD_PATH, origin)
   url.searchParams.set('token_hash', params.tokenHash)
   url.searchParams.set('type', params.type)
   return url.toString()
 }
 
-/* Copyable message body the admin pastes into their OWN verified channel
-   (WhatsApp chat, SMS) — deliberately NOT a wa.me prefilled URL: the link
-   inside grants account access, so it must never ride in a third-party
-   URL where the platform fetches it for a preview card. */
+/* Copyable message body for the admin's OWN verified channel (WhatsApp
+   chat, SMS). Riding inside a wa.me prefilled URL is safe BECAUSE the
+   landing route never redeems on GET: a link-preview fetch only sees the
+   interstitial — the single-use token survives until a human clicks
+   through. Still, the link grants account access, so the message warns
+   the recipient not to forward it. */
 export function buildOnboardingDeliveryMessage(
   siteName: string,
   url: string,

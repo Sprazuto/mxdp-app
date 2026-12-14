@@ -44,6 +44,7 @@ import {
   buildOnboardingDeliveryMessage,
   type OnboardingLinkType,
 } from '@/lib/parent/onboarding'
+import { PARENT_SET_PASSWORD_PATH } from '@/lib/parent/access'
 import { resolveSiteUrl } from '@/lib/site'
 import {
   buildStatusEmailHtml,
@@ -407,6 +408,11 @@ export interface ParentOnboardingLinkState {
   grant: {
     url: string
     message: string
+    /* Prefilled wa.me deep link for the registration's own WhatsApp number,
+     * or null when the record carries no phone. Safe to build BECAUSE the
+     * link's GET never redeems (see /auth/confirm) — a platform preview
+     * fetch only renders the interstitial. */
+    waHref: string | null
     userId: string
     email: string | null
     kind: OnboardingLinkType
@@ -417,10 +423,10 @@ export interface ParentOnboardingLinkState {
    credentials. Two explicit steps: "resolve" shows the exact account the
    request would act on; "confirm" (verified-recipient checkbox required)
    re-resolves server-side and only then mints the single-use link.
-   Delivery is out-of-band by hand: the URL is a bearer credential and is
-   NEVER embedded in a third-party URL (no wa.me prefill — WhatsApp would
-   fetch the link for its preview card and burn the one-time token before
-   the parent opens it).
+   Delivery is out-of-band by hand: the URL is a bearer credential, shown
+   once in a dialog with a copy + prefilled wa.me handoff — a WhatsApp
+   link-preview fetch is harmless because /pendaftaran/atur-sandi and
+   /auth/confirm never redeem a token on GET.
    - New account  → generateLink('invite') creates the auth user; when the
      registration carries a verified parent email only that address may be
      targeted.
@@ -517,22 +523,33 @@ export async function parentOnboardingAction(
   // generateLink performs the GoTrue-side work: 'invite' creates the auth
   // user, 'recovery' requires it to exist. The returned hashed_token is
   // single-use and expires server-side — we only embed it in OUR
-  // /auth/confirm URL, which keeps the token off the Supabase redirect
-  // allowlist entirely.
+  // /pendaftaran/atur-sandi URL. redirectTo points at the same route so a
+  // Supabase-side action_link redirect would land there too; it must be on
+  // the project's auth allowlist (see docs/NEW-CLIENT.md).
+  const origin = resolveSiteUrl()
   const { data, error } = await client.auth.admin.generateLink(
     target.kind === 'invite'
-      ? { type: 'invite', email: target.email }
-      : { type: 'recovery', email: target.email }
+      ? {
+          type: 'invite',
+          email: target.email,
+          options: { redirectTo: `${origin}${PARENT_SET_PASSWORD_PATH}` },
+        }
+      : {
+          type: 'recovery',
+          email: target.email,
+          options: { redirectTo: `${origin}${PARENT_SET_PASSWORD_PATH}` },
+        }
   )
   if (error || !data?.properties?.hashed_token || !data.user) {
     console.error('[admin-onboarding] generateLink failed:', error?.message ?? 'no token returned')
     return fail('Gagal membuat tautan. Coba lagi.', pending)
   }
-  const url = buildOnboardingConfirmUrl(resolveSiteUrl(), {
+  const url = buildOnboardingConfirmUrl(origin, {
     tokenHash: data.properties.hashed_token,
     type: target.kind,
   })
   const site = await getSite()
+  const message = buildOnboardingDeliveryMessage(site.fullName, url, target.kind)
 
   return {
     ok: true,
@@ -540,7 +557,10 @@ export async function parentOnboardingAction(
     pending: null,
     grant: {
       url,
-      message: buildOnboardingDeliveryMessage(site.fullName, url, target.kind),
+      message,
+      waHref: registration.parent_phone.trim()
+        ? waMessageHref(registration.parent_phone, message)
+        : null,
       userId: data.user.id,
       email: data.user.email ?? target.email,
       kind: target.kind,
