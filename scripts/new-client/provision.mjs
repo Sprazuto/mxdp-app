@@ -333,6 +333,7 @@ const steps = [
       `  SELECT pg_class — relrowsecurity = true untuk 7 tabel`,
       `  SELECT storage.buckets — ppdb-documents privat, 4 MiB, 4 mime`,
       `  SELECT role_table_grants — authenticated: tanpa UPDATE/DELETE`,
+      `  SELECT column_privileges — kolom audit billing tanpa grant`,
     ],
     async check() { return 'pending' }, // read-only — selalu jalankan
     async run(ref) {
@@ -370,6 +371,25 @@ const steps = [
       const forbidden = (grants ?? []).filter((g) => g.privilege_type !== 'SELECT' && g.privilege_type !== 'INSERT')
       if (forbidden.length) {
         throw new Error(`Grant berlebih pada registrations: ${forbidden.map((g) => g.privilege_type).join(', ')}`)
+      }
+      // Migrasi 08 memberi authenticated SELECT per-kolom pada tabel billing —
+      // kolom audit admin harus TANPA privilege, kolom bisnis harus ada.
+      const auditGrants = await runSql(ref,
+        `SELECT table_name, column_name FROM information_schema.column_privileges
+         WHERE grantee='authenticated' AND privilege_type='SELECT'
+           AND ((table_name='invoices' AND column_name IN ('created_by','status_changed_by'))
+             OR (table_name='invoice_payments' AND column_name='recorded_by'))`)
+      if ((auditGrants ?? []).length) {
+        throw new Error(
+          `Kolom audit billing terekspos: ${auditGrants.map((g) => `${g.table_name}.${g.column_name}`).join(', ')}`)
+      }
+      const invoiceCols = await runSql(ref,
+        `SELECT column_name FROM information_schema.column_privileges
+         WHERE grantee='authenticated' AND privilege_type='SELECT' AND table_name='invoices'`)
+      for (const col of ['invoice_number', 'amount_idr', 'due_date', 'status']) {
+        if (!(invoiceCols ?? []).some((c) => c.column_name === col)) {
+          throw new Error(`Grant kolom invoices.${col} hilang untuk authenticated — migrasi 08?`)
+        }
       }
       const bucket = await runSql(ref,
         `SELECT id, public, file_size_limit, allowed_mime_types FROM storage.buckets WHERE id='ppdb-documents'`)

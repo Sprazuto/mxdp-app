@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { requireAdmin } from '@/lib/admin/auth'
 import { isUuid } from '@/lib/admin/access'
+import { getRegistration } from '@/lib/admin/data'
 import { isSupabaseConfigured } from '@/lib/supabase/client'
 import type { InvoiceStatus } from '@/types/billing'
 import {
@@ -76,7 +77,7 @@ export async function createInvoiceAction(
   _prev: InvoiceFormState,
   formData: FormData
 ): Promise<InvoiceFormState> {
-  await requireAdmin()
+  const admin = await requireAdmin()
   if (!isSupabaseConfigured()) return { ok: false, error: 'Layanan belum dikonfigurasi.' }
   const fields = parseInvoiceFields(formData)
   if ('error' in fields) return { ok: false, error: fields.error }
@@ -84,7 +85,9 @@ export async function createInvoiceAction(
   const client = createServiceRoleClient()
   let invoice
   try {
-    invoice = await createInvoice(client, fields)
+    const registration = await getRegistration(client, fields.registrationId)
+    if (!registration) return { ok: false, error: 'Registrasi tidak ditemukan.' }
+    invoice = await createInvoice(client, { ...fields, createdBy: admin.id })
   } catch (e) {
     return { ok: false, error: billingError(e) }
   }
@@ -127,7 +130,7 @@ export async function transitionInvoiceAction(
   invoiceId: string,
   to: string
 ): Promise<BillingActionState> {
-  await requireAdmin()
+  const admin = await requireAdmin()
   if (!isUuid(invoiceId) || !isInvoiceStatus(to)) {
     return { ok: false, error: 'Permintaan tidak valid.' }
   }
@@ -135,7 +138,7 @@ export async function transitionInvoiceAction(
   try {
     const invoice = await getInvoice(client, invoiceId)
     if (!invoice) return { ok: false, error: 'Invoice tidak ditemukan.' }
-    await transitionInvoice(client, invoiceId, invoice.status, to as InvoiceStatus)
+    await transitionInvoice(client, invoiceId, invoice.status, to as InvoiceStatus, admin.id)
   } catch (e) {
     return { ok: false, error: billingError(e) }
   }
@@ -199,12 +202,12 @@ export async function recordPaymentAction(
 }
 
 export async function deletePaymentAction(paymentId: string): Promise<BillingActionState> {
-  await requireAdmin()
+  const admin = await requireAdmin()
   if (!isUuid(paymentId)) return { ok: false, error: 'Pembayaran tidak valid.' }
   const client = createServiceRoleClient()
   let invoiceId = ''
   try {
-    const result = await deletePayment(client, paymentId)
+    const result = await deletePayment(client, paymentId, admin.id)
     invoiceId = result.invoiceId
   } catch (e) {
     return { ok: false, error: billingError(e) }

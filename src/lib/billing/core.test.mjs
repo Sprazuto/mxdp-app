@@ -21,6 +21,7 @@ import {
   parentInvoiceStatusCopy,
   parseIdrAmount,
   paymentTotals,
+  todayIso,
 } from './core.ts'
 
 // --- parseIdrAmount: every malformed shape is refused -------------------------
@@ -103,6 +104,16 @@ test('isIsoDate rejects malformed shapes', () => {
   ]) {
     assert.equal(isIsoDate(bad), false, String(bad))
   }
+})
+
+test('todayIso is the Asia/Jakarta date, not the server-local one', () => {
+  // 2026-12-14 17:30 UTC is already 2026-12-15 00:30 WIB — a UTC-derived
+  // "today" would wrongly reject a same-morning Jakarta payment.
+  assert.equal(todayIso(new Date('2026-12-14T17:30:00Z')), '2026-12-15')
+  // 06:59 WIB Dec 14 is still Dec 14 in Jakarta but Dec 13 in UTC.
+  assert.equal(todayIso(new Date('2026-12-13T23:59:00Z')), '2026-12-14')
+  // Midday UTC and Jakarta agree — sanity check the format stays ISO.
+  assert.match(todayIso(new Date('2026-12-14T05:00:00Z')), /^2026-12-14$/)
 })
 
 test('isValidPaidOnDate refuses future dates but allows today and the past', () => {

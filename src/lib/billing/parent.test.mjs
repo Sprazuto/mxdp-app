@@ -78,6 +78,27 @@ test('invoice reads are always scoped to the caller user id and non-DRAFT', asyn
   )
 })
 
+test('parent selects use the column-scoped lists, never select(*)', async () => {
+  const inv = invoiceRow()
+  const client = stubClient({
+    linkRows: [{ registration_id: REG_A }],
+    invRows: [inv],
+    regRows: [],
+    payRows: [],
+  })
+  await getParentInvoice(client, PARENT_A, inv.id)
+  const invoiceSelect = client.calls.find((c) => c[0] === 'invoices' && c[1] === 'select')
+  const paymentSelect = client.calls.find((c) => c[0] === 'invoice_payments' && c[1] === 'select')
+  for (const select of [invoiceSelect, paymentSelect]) {
+    assert.ok(select, 'a select call exists for the table')
+    assert.notEqual(select[2], '*')
+  }
+  // The admin audit columns must never reach a parent payload.
+  assert.ok(!invoiceSelect[2].includes('created_by'))
+  assert.ok(!invoiceSelect[2].includes('status_changed_by'))
+  assert.ok(!paymentSelect[2].includes('recorded_by'))
+})
+
 test('no links short-circuits: invoices are never queried', async () => {
   const client = stubClient({ linkRows: [] })
   const rows = await listParentInvoices(client, PARENT_A)

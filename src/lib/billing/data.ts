@@ -280,6 +280,8 @@ export interface NewInvoiceInput {
   description: string | null
   amountIdr: number
   dueDate: string
+  /* auth user id of the admin creating the invoice — audit column. */
+  createdBy: string
 }
 
 const MAX_NUMBER_ATTEMPTS = 5
@@ -303,6 +305,7 @@ export async function createInvoice(
         amount_idr: input.amountIdr,
         due_date: input.dueDate,
         status: 'DRAFT',
+        created_by: input.createdBy,
       })
       .select('*')
       .single()
@@ -355,14 +358,15 @@ export async function transitionInvoice(
   client: QueryClient,
   id: string,
   expected: InvoiceStatus,
-  to: InvoiceStatus
+  to: InvoiceStatus,
+  changedBy: string
 ): Promise<void> {
   if (!canTransitionInvoice(expected, to)) {
     throw new BillingDataError(`Transisi status ${expected} → ${to} tidak diizinkan.`)
   }
   const { data, error } = await client
     .from('invoices')
-    .update({ status: to })
+    .update({ status: to, status_changed_by: changedBy })
     .eq('id', id)
     .eq('status', expected)
     .select('id')
@@ -394,9 +398,11 @@ export interface NewPaymentInput {
 
 /* Manual payment recording — admin-only, offline money. The DB trigger
    refuses inserts unless the invoice is SENT; we check first so the form
-   gets a clean error. After inserting, the invoice auto-closes to PAID once
-   the recorded total covers the amount (conditional update keeps it
-   race-safe). */
+   gets a clean error. The recorded total is also bounded by the invoice
+   amount — there is no overpayment/refund concept in this ledger — so the
+   form re-verifies coverage before writing. After inserting, the invoice
+   auto-closes to PAID once the recorded total covers the amount
+   (conditional update keeps it race-safe). */
 export async function recordPayment(
   client: QueryClient,
   invoice: Invoice,
@@ -405,6 +411,15 @@ export async function recordPayment(
 ): Promise<{ paidIdr: number; becamePaid: boolean }> {
   if (invoice.status !== 'SENT') {
     throw new BillingDataError('Pembayaran hanya dapat dicatat untuk invoice berstatus Terkirim.')
+  }
+  const { paidIdr: recordedIdr } = paymentTotals(
+    invoice.amount_idr,
+    await listInvoicePayments(client, invoice.id)
+  )
+  if (recordedIdr + payment.amountIdr > invoice.amount_idr) {
+    throw new BillingDataError(
+      `Jumlah melebihi sisa tagihan — sisa ${remainingMessage(recordedIdr, invoice.amount_idr)}.`
+    )
   }
   const { error } = await client.from('invoice_payments').insert({
     invoice_id: invoice.id,
@@ -418,10 +433,14 @@ export async function recordPayment(
 
   const { paidIdr } = paymentTotals(invoice.amount_idr, await listInvoicePayments(client, invoice.id))
   if (paidIdr >= invoice.amount_idr) {
-    await transitionInvoice(client, invoice.id, 'SENT', 'PAID')
+    await transitionInvoice(client, invoice.id, 'SENT', 'PAID', recordedBy)
     return { paidIdr, becamePaid: true }
   }
   return { paidIdr, becamePaid: false }
+}
+
+function remainingMessage(paidIdr: number, amountIdr: number): string {
+  return `Rp${(amountIdr - paidIdr).toLocaleString('id-ID')}`
 }
 
 /* Correction path: remove a mis-recorded payment. On a PAID invoice the
@@ -429,7 +448,8 @@ export async function recordPayment(
    amount — the only PAID → SENT transition the allowlist permits. */
 export async function deletePayment(
   client: QueryClient,
-  paymentId: string
+  paymentId: string,
+  deletedBy: string
 ): Promise<{ invoiceId: string; reopened: boolean }> {
   const { data: paymentRow, error: fetchError } = await client
     .from('invoice_payments')
@@ -454,7 +474,7 @@ export async function deletePayment(
     await listInvoicePayments(client, payment.invoice_id)
   )
   if (invoice.status === 'PAID' && paidIdr < invoice.amount_idr) {
-    await transitionInvoice(client, invoice.id, 'PAID', 'SENT')
+    await transitionInvoice(client, invoice.id, 'PAID', 'SENT', deletedBy)
     return { invoiceId: invoice.id, reopened: true }
   }
   return { invoiceId: invoice.id, reopened: false }

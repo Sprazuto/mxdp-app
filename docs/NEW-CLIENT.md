@@ -120,6 +120,10 @@ SELECT tablename, policyname, cmd FROM pg_policies
 SELECT proname FROM pg_proc WHERE proname = 'check_rate_limit';
 SELECT relname, relrowsecurity FROM pg_class
   WHERE relname IN ('inquiries', 'registrations', 'rate_limit_buckets', 'registration_documents', 'registration_parents', 'invoices', 'invoice_payments');
+SELECT table_name, column_name FROM information_schema.column_privileges
+  WHERE grantee = 'authenticated' AND privilege_type = 'SELECT'
+    AND table_name IN ('invoices', 'invoice_payments')
+  ORDER BY 1, 2;
 SELECT id, public, file_size_limit, allowed_mime_types
   FROM storage.buckets WHERE id = 'ppdb-documents';
 ```
@@ -133,6 +137,10 @@ Yang diharapkan:
   (`registrations`), `Linked parents read published invoices` (`invoices`)
   dan `Linked parents read payments of visible invoices`
   (`invoice_payments`). Tidak ada policy UPDATE/DELETE.
+- Grant `SELECT` ke `authenticated` pada `invoices`/`invoice_payments`
+  bersifat **per-kolom** (migrasi 08): kolom bisnis saja — kolom audit admin
+  `created_by`, `status_changed_by` (`invoices`) dan `recorded_by`
+  (`invoice_payments`) **tidak** muncul di `column_privileges`.
 - `check_rate_limit` ada (dipakai `src/lib/rate-limit.ts` via service role).
 - `relrowsecurity = true` untuk ketujuh tabel; `rate_limit_buckets`,
   `registration_documents`, `invoices` dan `invoice_payments` tanpa policy

@@ -10,7 +10,10 @@
 --     exactly the invoices of the children an admin linked to their account
 --     (registration_parents, migration 07) — nothing else.
 --   - anon/authenticated get SELECT only; the policies also hide DRAFT rows
---     so an unfinished invoice is never visible to parents.
+--     so an unfinished invoice is never visible to parents, and the grants
+--     are COLUMN-scoped (migration-07 discipline): the admin audit columns
+--     created_by / status_changed_by / recorded_by never reach a parent
+--     payload — the app layer selects the same explicit column lists.
 --
 -- State machine (enforced twice: app layer AND enforce_invoice_lifecycle):
 --     DRAFT ──► SENT ──► PAID        (VOID is terminal)
@@ -50,7 +53,12 @@ CREATE TABLE IF NOT EXISTS public.invoices (
     amount_idr BIGINT NOT NULL CHECK (amount_idr > 0),
     due_date DATE NOT NULL,
     status TEXT NOT NULL DEFAULT 'DRAFT'
-        CHECK (status IN ('DRAFT', 'SENT', 'PAID', 'VOID'))
+        CHECK (status IN ('DRAFT', 'SENT', 'PAID', 'VOID')),
+    -- Audit trail: which admin account created the invoice / last moved its
+    -- status. NULL when that admin user is later deleted. Internal only —
+    -- not part of the parent column grant below.
+    created_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+    status_changed_by UUID REFERENCES auth.users(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS public.invoice_payments (
@@ -85,6 +93,7 @@ CREATE INDEX IF NOT EXISTS idx_invoice_payments_invoice
 CREATE OR REPLACE FUNCTION public.enforce_invoice_lifecycle()
 RETURNS trigger
 LANGUAGE plpgsql
+SET search_path = ''
 AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
@@ -145,6 +154,7 @@ CREATE TRIGGER invoice_lifecycle
 CREATE OR REPLACE FUNCTION public.enforce_invoice_payment_guard()
 RETURNS trigger
 LANGUAGE plpgsql
+SET search_path = ''
 AS $$
 DECLARE
     inv_status TEXT;
@@ -224,11 +234,18 @@ CREATE POLICY "Linked parents read payments of visible invoices"
 
 REVOKE ALL ON public.invoices FROM anon;
 REVOKE ALL ON public.invoices FROM authenticated;
-GRANT SELECT ON public.invoices TO authenticated;
+-- Column-scoped grant (migration-07 discipline): the admin audit columns
+-- created_by / status_changed_by are intentionally excluded so they can
+-- never reach a parent payload, even via select(*).
+GRANT SELECT (id, created_at, invoice_number, registration_id, title,
+              description, amount_idr, due_date, status)
+    ON public.invoices TO authenticated;
 
 REVOKE ALL ON public.invoice_payments FROM anon;
 REVOKE ALL ON public.invoice_payments FROM authenticated;
-GRANT SELECT ON public.invoice_payments TO authenticated;
+-- recorded_by (admin user UUID) is excluded for the same reason.
+GRANT SELECT (id, created_at, invoice_id, amount_idr, paid_on, method, note)
+    ON public.invoice_payments TO authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Rollback (manual — drops only what this migration added):
@@ -239,8 +256,11 @@ GRANT SELECT ON public.invoice_payments TO authenticated;
 --   DROP TRIGGER IF EXISTS invoice_lifecycle ON public.invoices;
 --   DROP FUNCTION IF EXISTS public.enforce_invoice_payment_guard;
 --   DROP FUNCTION IF EXISTS public.enforce_invoice_lifecycle;
---   REVOKE SELECT ON public.invoice_payments FROM authenticated;
---   REVOKE SELECT ON public.invoices FROM authenticated;
+--   REVOKE SELECT (id, created_at, invoice_id, amount_idr, paid_on, method, note)
+--       ON public.invoice_payments FROM authenticated;
+--   REVOKE SELECT (id, created_at, invoice_number, registration_id, title,
+--                  description, amount_idr, due_date, status)
+--       ON public.invoices FROM authenticated;
 --   DROP TABLE IF EXISTS public.invoice_payments;   -- before invoices (FK)
 --   DROP TABLE IF EXISTS public.invoices;
 --

@@ -39,6 +39,8 @@ const INVOICE = {
   amount_idr: 1_500_000,
   due_date: '2026-12-31',
   status: 'SENT',
+  created_by: ADMIN_ID,
+  status_changed_by: null,
 }
 
 // --- stub layer -----------------------------------------------------------------
@@ -108,7 +110,7 @@ test('listInvoices resolves registration numbers into the OR filter', async () =
 test('transitionInvoice refuses an illegal move before any PostgREST call', async () => {
   const client = stubClient()
   await assert.rejects(
-    transitionInvoice(client, INV_ID, 'VOID', 'SENT'),
+    transitionInvoice(client, INV_ID, 'VOID', 'SENT', ADMIN_ID),
     /tidak diizinkan/
   )
   assert.equal(client.calls.length, 0)
@@ -116,8 +118,8 @@ test('transitionInvoice refuses an illegal move before any PostgREST call', asyn
 
 test('transitionInvoice writes a conditional update on the expected status', async () => {
   const client = stubClient({ queue: [{ data: [{ id: INV_ID }], error: null }] })
-  await transitionInvoice(client, INV_ID, 'DRAFT', 'SENT')
-  assert.deepEqual(client.calls.find((c) => c[1] === 'update'), ['read', 'update', { status: 'SENT' }])
+  await transitionInvoice(client, INV_ID, 'DRAFT', 'SENT', ADMIN_ID)
+  assert.deepEqual(client.calls.find((c) => c[1] === 'update'), ['read', 'update', { status: 'SENT', status_changed_by: ADMIN_ID }])
   assert.deepEqual(
     client.calls.filter((c) => c[1] === 'eq'),
     [
@@ -130,7 +132,7 @@ test('transitionInvoice writes a conditional update on the expected status', asy
 test('transitionInvoice surfaces a raced status change as a clean error', async () => {
   const client = stubClient({ queue: [{ data: [], error: null }] })
   await assert.rejects(
-    transitionInvoice(client, INV_ID, 'DRAFT', 'SENT'),
+    transitionInvoice(client, INV_ID, 'DRAFT', 'SENT', ADMIN_ID),
     /sudah berubah/
   )
 })
@@ -173,6 +175,36 @@ test('recordPayment refuses to touch a non-SENT invoice', async () => {
   assert.equal(client.calls.length, 0)
 })
 
+test('recordPayment refuses an amount that overpays the invoice', async () => {
+  const client = stubClient({
+    queue: [{ data: [{ amount_idr: 1_200_000 }], error: null }],
+  })
+  await assert.rejects(
+    recordPayment(client, INVOICE, {
+      amountIdr: 400_000, paidOn: '2026-12-14', method: 'CASH', note: null,
+    }, ADMIN_ID),
+    /sisa tagihan/
+  )
+  // The overpayment is refused before any insert reaches PostgREST.
+  assert.equal(client.calls.filter((c) => c[1] === 'insert').length, 0)
+})
+
+test('recordPayment accepts an amount that exactly covers the remainder', async () => {
+  const client = stubClient({
+    queue: [
+      { data: [{ amount_idr: 1_200_000 }], error: null },
+      { data: null, error: null },
+      { data: [{ amount_idr: 1_200_000 }, { amount_idr: 300_000 }], error: null },
+      { data: [{ id: INV_ID }], error: null },
+    ],
+  })
+  const result = await recordPayment(client, INVOICE, {
+    amountIdr: 300_000, paidOn: '2026-12-14', method: 'CASH', note: null,
+  }, ADMIN_ID)
+  assert.equal(result.becamePaid, true)
+  assert.equal(result.paidIdr, 1_500_000)
+})
+
 test('deleteDraftInvoice only deletes rows still in DRAFT', async () => {
   const client = stubClient({ queue: [{ data: [{ id: INV_ID }], error: null }] })
   await deleteDraftInvoice(client, INV_ID)
@@ -202,6 +234,7 @@ test('createInvoice retries on unique invoice_number collisions', async () => {
       description: null,
       amountIdr: 1_500_000,
       dueDate: '2026-12-31',
+      createdBy: ADMIN_ID,
     },
     () => (n++ === 0 ? 'INV-2026-AAAAAA' : 'INV-2026-BBBBBB')
   )
@@ -219,7 +252,7 @@ test('createInvoice gives up after repeated collisions', async () => {
   await assert.rejects(
     createInvoice(
       client,
-      { registrationId: REG_A, title: 'SPP', description: null, amountIdr: 1, dueDate: '2027-01-31' },
+      { registrationId: REG_A, title: 'SPP', description: null, amountIdr: 1, dueDate: '2027-01-31', createdBy: ADMIN_ID },
       () => 'INV-2026-AAAAAA'
     ),
     /nomor invoice unik/
@@ -251,7 +284,9 @@ test('integration: full invoice lifecycle against the emulated triggers', async 
       description: null,
       amountIdr: 1_500_000,
       dueDate: '2026-12-31',
+      createdBy: ADMIN_ID,
     })
+    assert.equal(invoice.created_by, ADMIN_ID)
     assert.equal(invoice.status, 'DRAFT')
     assert.match(invoice.invoice_number, /^INV-\d{4}-[A-Z0-9]{6}$/)
 
@@ -269,11 +304,11 @@ test('integration: full invoice lifecycle against the emulated triggers', async 
       amountIdr: 1_600_000,
       dueDate: '2027-01-05',
     })
-    await assert.rejects(transitionInvoice(client, invoice.id, 'DRAFT', 'PAID'))
+    await assert.rejects(transitionInvoice(client, invoice.id, 'DRAFT', 'PAID', ADMIN_ID))
     assert.equal((await getInvoiceBundle(client, invoice.id)).invoice.amount_idr, 1_600_000)
 
     // Publish → payments allowed → auto-PAID when covered.
-    await transitionInvoice(client, invoice.id, 'DRAFT', 'SENT')
+    await transitionInvoice(client, invoice.id, 'DRAFT', 'SENT', ADMIN_ID)
     const sent = await getInvoiceBundle(client, invoice.id)
     const first = await recordPayment(client, sent.invoice, {
       amountIdr: 1_000_000, paidOn: '2026-12-14', method: 'TRANSFER', note: 'ref-1',
@@ -298,15 +333,15 @@ test('integration: full invoice lifecycle against the emulated triggers', async 
 
     // Payment correction reopens PAID → SENT when the cover is removed.
     const payments = (await getInvoiceBundle(client, invoice.id)).payments
-    const removal = await deletePayment(client, payments[0].id)
+    const removal = await deletePayment(client, payments[0].id, ADMIN_ID)
     assert.equal(removal.reopened, true)
     assert.equal((await getInvoiceBundle(client, invoice.id)).invoice.status, 'SENT')
 
     // VOID is terminal.
-    await transitionInvoice(client, invoice.id, 'SENT', 'VOID')
-    await assert.rejects(transitionInvoice(client, invoice.id, 'VOID', 'SENT'))
+    await transitionInvoice(client, invoice.id, 'SENT', 'VOID', ADMIN_ID)
+    await assert.rejects(transitionInvoice(client, invoice.id, 'VOID', 'SENT', ADMIN_ID))
     // A VOID invoice's remaining payment cannot be removed either.
-    await assert.rejects(deletePayment(client, payments[1].id), /tidak dapat dihapus/)
+    await assert.rejects(deletePayment(client, payments[1].id, ADMIN_ID), /tidak dapat dihapus/)
   } finally {
     await fake.close()
   }
@@ -326,6 +361,7 @@ test('integration: createInvoice retry survives a real unique collision', async 
         description: null,
         amountIdr: 1,
         dueDate: '2027-01-31',
+        createdBy: ADMIN_ID,
       },
       () => (n++ === 0 ? 'INV-2026-AAAAAA' : 'INV-2026-ZZZZZZ')
     )

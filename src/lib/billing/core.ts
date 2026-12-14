@@ -85,9 +85,18 @@ export function isIsoDate(raw: string | null | undefined): boolean {
   )
 }
 
+/* Billing dates are Indonesian business dates, not the server's: on Vercel
+   the process runs UTC, so a server-local "today" rejects same-morning WIB
+   payments and flips OVERDUE a day late. `now` is injectable for tests. */
+const jakartaDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Jakarta',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
 export function todayIso(now: Date = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  return jakartaDate.format(now)
 }
 
 /* A recorded payment may not be dated in the future — a typo'd date would

@@ -20,6 +20,9 @@ export interface Invoice {
   amount_idr: number
   due_date: string
   status: InvoiceStatus
+  /* Admin audit columns — internal only, NOT in the parent column grant. */
+  created_by: string | null
+  status_changed_by: string | null
 }
 
 export interface InvoicePayment {
@@ -41,10 +44,25 @@ export interface InvoiceSummary extends Invoice {
   paid_idr: number
 }
 
-/* Parent-facing invoice: everything the authenticated role may read under
-   the migration-08 policy, plus the linked registration's display labels. */
-export interface ParentInvoice extends Invoice {
+/* Parent-facing invoice: exactly the columns migration 08 grants to the
+   `authenticated` role on public.invoices, plus the linked registration's
+   display labels. The admin audit columns (created_by, status_changed_by)
+   are deliberately absent — this is the full parent-visible surface. */
+export interface ParentInvoice {
+  id: string
+  created_at: string
+  invoice_number: string
+  registration_id: string
+  title: string
+  description: string | null
+  amount_idr: number
+  due_date: string
+  status: InvoiceStatus
   registration_number: string
   child_full_name: string
   child_nickname: string | null
 }
+
+/* Parent-facing payment: the migration-08 column grant minus recorded_by
+   (admin user UUID — internal audit, never a parent payload). */
+export type ParentInvoicePayment = Omit<InvoicePayment, 'recorded_by'>
