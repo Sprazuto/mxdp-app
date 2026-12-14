@@ -57,3 +57,20 @@ CREATE POLICY "Allow public insert to inquiries"
 ON public.inquiries FOR INSERT 
 TO anon 
 WITH CHECK (true);
+---
+
+## 3. Operational Tables (migrations are the source of truth)
+
+The append-only SQL migrations under `supabase/migrations/` define the live
+schema; the excerpts above are illustrative. Current tables:
+
+- `registrations` (02) — PPDB applications; status `PENDING|VERIFIED|ACCEPTED|REJECTED`.
+- `registration_documents` (05) — private PPDB upload metadata; service-role only.
+- `registration_parents` (07) — admin-controlled parent↔registration links;
+  the ONLY source of truth for parent portal visibility.
+- `attendance_entries` (09) — daily attendance, one row per
+  `(registration_id, attendance_date, session)`; `session PAGI|SIANG`,
+  `status HADIR|SAKIT|IZIN|ALPA`, parent-facing `notes`, audit columns
+  `recorded_by`/`updated_by`/`created_at`/`updated_at`. Parents read linked
+  rows only (RLS EXISTS on `registration_parents` + narrowed column grant);
+  writes are service-role only via the admin panel — parents cannot write.

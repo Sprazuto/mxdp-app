@@ -78,7 +78,7 @@ supabase projects create <slug> --org-id <ORG_ID> --region ap-southeast-1 --db-p
 Catat **project ref** dari output (atau `supabase projects list`). Region:
 pilih yang terdekat dengan pengguna (Indonesia → `ap-southeast-1`).
 
-### 3.2 Terapkan migrasi `supabase/migrations/01..07`
+### 3.2 Terapkan migrasi `supabase/migrations/01..10`
 
 **Jangan jalankan `supabase link`** — link menulis state ke `supabase/.temp/`
 di checkout ini, sehingga perintah `supabase` berikutnya dari repo ini tertuju
@@ -91,7 +91,7 @@ supabase db push --db-url "postgresql://postgres:$SUPABASE_DB_PASSWORD@db.<REF>.
 
 Catatan: `db push` mengharapkan nama file berversi timestamp; jika gagal (atau
 koneksi Postgres langsung tidak tersedia), gunakan Path B — terapkan tiap file
-`01..07` lewat SQL editor dashboard atau Management API:
+`01..10` lewat SQL editor dashboard atau Management API:
 
 ```sh
 curl -X POST "https://api.supabase.com/v1/projects/<REF>/database/query" \
@@ -100,12 +100,15 @@ curl -X POST "https://api.supabase.com/v1/projects/<REF>/database/query" \
   -d "{\"query\": \"<isi file migrasi>\"}"
 ```
 
-Tujuh migrasi membuat: `inquiries` (01), `registrations` (02),
+Sepuluh migrasi membuat: `inquiries` (01), `registrations` (02),
 `rate_limit_buckets` + RPC `check_rate_limit` (03), penguncian RLS data
 pelamar (04), `registration_documents` + bucket Storage privat
 `ppdb-documents` (05), trigger batas dokumen atomik
-`registration_documents_limit` (06), dan `registration_parents` — tabel
-kepemilikan akun orang tua ↔ pendaftaran untuk dasbor `/dasbor` (07).
+`registration_documents_limit` (06), `registration_parents` — tabel
+kepemilikan akun orang tua ↔ pendaftaran untuk dasbor `/dasbor` (07),
+`invoices` + `invoice_payments` — tagihan internal + pembayaran manual (08),
+`attendance_entries` — catatan kehadiran harian (09), dan `activity_posts` +
+`activity_post_targets` — posting aktivitas harian untuk orang tua (10).
 `provision.mjs --apply` mencoba Path A lalu otomatis fallback ke Path B per
 file; Management API juga cara yang dipakai saat migrasi 04 dan 05 pertama
 kali diterapkan (lihat catatan di tiap file).
@@ -119,7 +122,11 @@ SELECT tablename, policyname, cmd FROM pg_policies
   WHERE schemaname = 'public' ORDER BY 1, 2;
 SELECT proname FROM pg_proc WHERE proname = 'check_rate_limit';
 SELECT relname, relrowsecurity FROM pg_class
-  WHERE relname IN ('inquiries', 'registrations', 'rate_limit_buckets', 'registration_documents', 'registration_parents');
+  WHERE relname IN ('inquiries', 'registrations', 'rate_limit_buckets', 'registration_documents', 'registration_parents', 'invoices', 'invoice_payments', 'attendance_entries', 'activity_posts', 'activity_post_targets');
+SELECT table_name, column_name FROM information_schema.column_privileges
+  WHERE grantee = 'authenticated' AND privilege_type = 'SELECT'
+    AND table_name IN ('invoices', 'invoice_payments', 'attendance_entries', 'activity_posts', 'activity_post_targets')
+  ORDER BY 1, 2;
 SELECT id, public, file_size_limit, allowed_mime_types
   FROM storage.buckets WHERE id = 'ppdb-documents';
 ```
@@ -127,14 +134,27 @@ SELECT id, public, file_size_limit, allowed_mime_types
 Yang diharapkan:
 
 - `pg_policies` hanya berisi policy **INSERT** publik (`Allow public insert …`)
-  untuk `inquiries` dan `registrations`, plus dua policy **SELECT** portal
-  orang tua dari migrasi 07: `Parents read own registration links`
-  (`registration_parents`) dan `Linked parents read own registrations`
-  (`registrations`). Tidak ada policy UPDATE/DELETE.
+  untuk `inquiries` dan `registrations`, plus tujuh policy **SELECT** portal
+  orang tua dari migrasi 07–10: `Parents read own registration links`
+  (`registration_parents`), `Linked parents read own registrations`
+  (`registrations`), `Linked parents read published invoices` (`invoices`),
+  `Linked parents read payments of visible invoices` (`invoice_payments`),
+  `Linked parents read own attendance` (`attendance_entries`), `Parents read
+  published activities for linked registrations` (`activity_posts`) dan
+  `Parents read activity targets for linked registrations`
+  (`activity_post_targets`). Tidak ada policy UPDATE/DELETE.
+- Grant `SELECT` ke `authenticated` pada `invoices`/`invoice_payments`/
+  `attendance_entries`/`activity_posts` bersifat **per-kolom** (migrasi
+  08–10): kolom bisnis saja — kolom audit admin `created_by`,
+  `status_changed_by` (`invoices`), `recorded_by` (`invoice_payments`),
+  `created_at`, `updated_at`, `recorded_by`, `updated_by`
+  (`attendance_entries`) dan `created_by`, `updated_at` (`activity_posts`)
+  **tidak** muncul di `column_privileges`.
 - `check_rate_limit` ada (dipakai `src/lib/rate-limit.ts` via service role).
-- `relrowsecurity = true` untuk kelima tabel; `rate_limit_buckets` dan
-  `registration_documents` tanpa policy sama sekali (hanya service_role yang
-  menembus).
+- `relrowsecurity = true` untuk kesepuluh tabel; `rate_limit_buckets`,
+  `registration_documents`, `invoices`, `invoice_payments`,
+  `attendance_entries`, `activity_posts` dan `activity_post_targets` tanpa
+  policy INSERT/UPDATE/DELETE sama sekali (hanya service_role yang menembus).
 - Bucket `ppdb-documents` ada dengan `public = false` (privat — dokumen PPDB
   tidak pernah bisa dijangkau lewat URL publik), `file_size_limit = 4194304`
   (4 MiB), dan `allowed_mime_types` = `application/pdf`, `image/jpeg`,

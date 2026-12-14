@@ -5,13 +5,19 @@ import { getSite } from '@/lib/site-server'
 import { createSupabaseAuthClient } from '@/lib/supabase/server'
 import { requireParent } from '@/lib/parent/auth'
 import { signOutParent } from '@/lib/parent/actions'
-import { listLinkedRegistrations } from '@/lib/parent/data'
+import { listLinkedAttendance, listLinkedRegistrations } from '@/lib/parent/data'
+import { listVisibleActivities } from '@/lib/parent/activities'
 import {
   childDisplayName,
   registrationStatusCopy,
 } from '@/lib/registration-documents'
-import type { LinkedRegistration } from '@/types/parent'
-import type { RegistrationStatus } from '@/types/admin'
+import {
+  ATTENDANCE_SESSION_LABELS,
+  ATTENDANCE_STATUS_LABELS,
+} from '@/lib/admin/format'
+import type { LinkedAttendanceEntry, LinkedRegistration } from '@/types/parent'
+import type { ParentActivityView } from '@/types/activity'
+import type { AttendanceStatus, RegistrationStatus } from '@/types/admin'
 
 /* Per-request session verification is the authorization boundary — this page
    must never serve a prerendered/prerenderable shell. */
@@ -40,7 +46,77 @@ const fmtDate = (iso: string) =>
     year: 'numeric',
   })
 
-function RegistrationCard({ registration }: { registration: LinkedRegistration }) {
+const ATTENDANCE_TONE: Record<AttendanceStatus, string> = {
+  HADIR: 'mx-chip--mint',
+  SAKIT: 'mx-chip--peach',
+  IZIN: 'mx-chip--sky',
+  ALPA: 'mx-chip--pink',
+}
+
+/* Read-only attendance strip — parents never write here (no grant, no
+   policy, no controls). `null` means the read failed or migration 09 is
+   not applied yet; the strip then degrades to a muted note instead of
+   hiding the failure. */
+function AttendanceStrip({
+  entries,
+}: {
+  entries: LinkedAttendanceEntry[] | null
+}) {
+  return (
+    <section className="dasbor-att" aria-label="Kehadiran">
+      <h3 className="dasbor-att__title">Kehadiran</h3>
+      {entries === null ? (
+        <p className="dasbor-att__empty">Data kehadiran belum bisa dimuat.</p>
+      ) : entries.length === 0 ? (
+        <p className="dasbor-att__empty">Belum ada catatan kehadiran.</p>
+      ) : (
+        <ul className="dasbor-att__list">
+          {entries.map((entry) => (
+            <li key={entry.id}>
+              <span className="dasbor-att__date">
+                {fmtDate(entry.attendance_date)} ·{' '}
+                {ATTENDANCE_SESSION_LABELS[entry.session] ?? entry.session}
+              </span>
+              <span
+                className={`mx-chip ${ATTENDANCE_TONE[entry.status] ?? 'mx-chip--lav'}`}
+              >
+                {ATTENDANCE_STATUS_LABELS[entry.status] ?? entry.status}
+              </span>
+              {entry.notes && (
+                <span className="dasbor-att__notes">{entry.notes}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function ActivityCard({ activity }: { activity: ParentActivityView }) {
+  return (
+    <article className="form-card act-card">
+      <div className="act-card__head">
+        <span className="mx-chip mx-chip--sky">{fmtDate(activity.activity_date)}</span>
+        {activity.childNames.map((name) => (
+          <span key={name} className="mx-chip mx-chip--lav">
+            {name}
+          </span>
+        ))}
+      </div>
+      <h3 className="act-card__title">{activity.title}</h3>
+      <p className="act-card__body">{activity.body}</p>
+    </article>
+  )
+}
+
+function RegistrationCard({
+  registration,
+  attendance,
+}: {
+  registration: LinkedRegistration
+  attendance: LinkedAttendanceEntry[] | null
+}) {
   const copy = registrationStatusCopy(registration.status)
   const tone = STATUS_TONE[registration.status] ?? 'mx-chip--lav'
   return (
@@ -74,6 +150,7 @@ function RegistrationCard({ registration }: { registration: LinkedRegistration }
           <dd>{fmtDate(registration.created_at)}</dd>
         </div>
       </dl>
+      <AttendanceStrip entries={attendance} />
     </article>
   )
 }
@@ -94,6 +171,38 @@ export default async function DasborPage() {
     console.error('[dasbor] linked registrations load failed:', e)
   }
 
+  // Independent read: a missing migration 09 or a failed attendance query
+  // must never blank the registration cards it sits under.
+  let attendance: LinkedAttendanceEntry[] | null = null
+  try {
+    attendance = await listLinkedAttendance(supabase, user.id)
+  } catch (e) {
+    console.error('[dasbor] linked attendance load failed:', e)
+  }
+
+  const ATTENDANCE_PER_CARD = 10
+  const attendanceByRegistration = new Map<string, LinkedAttendanceEntry[]>()
+  for (const entry of attendance ?? []) {
+    const list = attendanceByRegistration.get(entry.registration_id) ?? []
+    if (list.length < ATTENDANCE_PER_CARD) {
+      list.push(entry)
+      attendanceByRegistration.set(entry.registration_id, list)
+    }
+  }
+
+  /* Read-only activity feed: posts the school published for the parent's
+     linked registrations. Only queried when links loaded — a failed link
+     read shows the registration error state, not a phantom empty feed.
+     Migration 10 not applied yet → the data layer returns an empty list. */
+  let activities: ParentActivityView[] | null = null
+  if (registrations !== null && registrations.length > 0) {
+    try {
+      activities = await listVisibleActivities(supabase, user.id)
+    } catch (e) {
+      console.error('[dasbor] activities load failed:', e)
+    }
+  }
+
   return (
     <main id="konten" className="status-check">
       <div className="sc-wrap">
@@ -106,12 +215,17 @@ export default async function DasborPage() {
               yang ditautkan sekolah ke akun ini yang tampil di sini.
             </p>
           </div>
-          <form action={signOutParent} className="dasbor-lead__logout">
-            <button type="submit" className="mx-btn mx-btn--ghost">
-              <LogOut aria-hidden="true" />
-              Keluar
-            </button>
-          </form>
+          <div className="dasbor-lead__side">
+            <Link href="/dasbor/tagihan" className="mx-btn mx-btn--ghost">
+              Lihat Tagihan
+            </Link>
+            <form action={signOutParent} className="dasbor-lead__logout">
+              <button type="submit" className="mx-btn mx-btn--ghost">
+                <LogOut aria-hidden="true" />
+                Keluar
+              </button>
+            </form>
+          </div>
         </div>
 
         {registrations === null ? (
@@ -145,11 +259,46 @@ export default async function DasborPage() {
             </div>
           </div>
         ) : (
-          <div className="dasbor-grid">
-            {registrations.map((registration) => (
-              <RegistrationCard key={registration.id} registration={registration} />
-            ))}
-          </div>
+          <>
+            <div className="dasbor-grid">
+              {registrations.map((registration) => (
+                <RegistrationCard
+                  key={registration.id}
+                  registration={registration}
+                  attendance={
+                    attendance === null
+                      ? null
+                      : (attendanceByRegistration.get(registration.id) ?? [])
+                  }
+                />
+              ))}
+            </div>
+
+            <section
+              className="dasbor-acts"
+              aria-labelledby="dasbor-acts-title"
+            >
+              <h2 id="dasbor-acts-title" className="dasbor-acts__title">
+                Aktivitas Harian
+              </h2>
+              {activities === null ? (
+                <p className="form-note" role="status">
+                  Aktivitas belum bisa dimuat — muat ulang halaman ini atau
+                  coba lagi nanti.
+                </p>
+              ) : activities.length === 0 ? (
+                <p className="form-note">
+                  Belum ada aktivitas yang dibagikan sekolah untuk anak Anda.
+                </p>
+              ) : (
+                <div className="dasbor-acts__grid">
+                  {activities.map((activity) => (
+                    <ActivityCard key={activity.id} activity={activity} />
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
         )}
       </div>
     </main>

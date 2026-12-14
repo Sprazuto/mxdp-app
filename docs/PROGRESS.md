@@ -656,3 +656,89 @@
   - `GET /pendaftaran/masuk` → 200; `GET /dasbor` + `/dasbor/sandi` unauth → 307 `/pendaftaran/masuk`
   - Browser 390px + 1440px (real Chromium): login/interstitial/sandi-redirect — no horizontal overflow, zero console errors
 - **Residual (as documented):** real GoTrue TTL/single-use/RLS/`signOut('others')`/Secure-cookie semantics untested at live boundary (no accounts/data created — owner deferred live tests); `mx-po` grant is bearer-until-expiry (60 min), not server-single-use; signed staging cannot stop login-CSRF via a legitimate attacker-owned token (inherent design limit); proxy unauth redirect hardcodes `next=/dasbor` (pre-existing, deep path not preserved).
+
+## 2026-12-14: Internal Billing Increment — Invoices + Manual Payments (Phase 3)
+
+### Completed Tasks
+- ✅ **Migration `08_billing_invoices.sql` (NOT yet applied):** `public.invoices` (INV-YYYY-XXXXXX unique number, registration_id FK RESTRICT, title, description, whole-rupiah `amount_idr` BIGINT CHECK > 0, `due_date` DATE, status DRAFT/SENT/PAID/VOID) and `public.invoice_payments` (amount, paid_on, method CASH/TRANSFER/OTHER, note, `recorded_by` audit). Two triggers mirror the app rules at the DB layer: `enforce_invoice_lifecycle` (forward-only transitions, VOID terminal, PAID→SENT only for payment correction, financial fields frozen off-DRAFT, only DRAFT deletable) and `enforce_invoice_payment_guard` (inserts only on SENT invoices, payments immutable, deletes only on SENT/PAID). RLS: `authenticated` gets SELECT only — invoices limited to the caller's `registration_parents` links and non-DRAFT; payments limited to visible invoices. Grants are column-scoped — `created_by`/`status_changed_by`/`recorded_by` never reach a parent payload even via `select(*)`; both trigger functions pin `SET search_path = ''`. No write grants for any public role — all writes are service-role behind `requireAdmin()`.
+- ✅ **Types + pure core** (`src/types/billing.ts`, `src/lib/billing/core.ts`): row shapes mirroring the migration; `parseIdrAmount` (digits or dotted thousands, rejects decimals/commas/negatives/0/overflow), strict `isIsoDate` (round-trips components so 2026-02-30 fails), `isValidPaidOnDate` (no future dates), transition allowlist, derived OVERDUE display state (never stored), IDR formatting, `INV-` number generator, payment totals.
+- ✅ **Data + actions** (`src/lib/billing/{data,actions,parent}.ts`): admin list (OVERDUE→SENT+past-due filter, registration-number-aware OR search, overshoot-refetch pagination), create with unique-number retry (23505), DRAFT-conditioned edits/deletes, expected-status conditional transitions, manual `recordPayment` (SENT-only, auto-PAID when covered) and `deletePayment` (auto-reopen PAID→SENT); both write the acting admin into `status_changed_by`, `createInvoice` writes `created_by`, and `recordPayment` refuses inserts that would overpay (`recorded + amount > amount_idr`) before touching PostgREST. Billing dates (`todayIso`) are computed in Asia/Jakarta, not server-local. All actions `requireAdmin()` + service-role + `isUuid` gates. Parent reads reuse `listLinkedRegistrationIds` and scope every query to the caller's links + non-DRAFT twice (`.neq` + app filter); cross-family/draft detail reads are indistinguishable from not-found.
+- ✅ **Admin UI:** nav "Tagihan"; `/admin/billing` table (no. invoice, registrasi/anak, judul, jatuh tempo, total, terbayar, status chip incl. OVERDUE); `/admin/billing/new` (+ `?reg=` preselect, linked from the registration detail "Buat Invoice" button); `/admin/billing/[id]` detail with transition buttons (VOID behind AlertDialog), draft edit/delete (delete behind dialog), and the payment ledger (`PaymentSection` — record form shown only on SENT, delete corrections behind dialog); `/admin/billing/[id]/edit` for drafts. Pages degrade honestly pre-migration-08.
+- ✅ **Parent UI:** `/dasbor/tagihan` cards + `/dasbor/tagihan/[id]` detail with status copy, amounts, due date, payment history; explicit "no online payment" note; "Lihat Tagihan" link on `/dasbor`. Read-only — no payment writes anywhere.
+- ✅ **Fake Supabase:** added `invoices`/`invoice_payments` tables, `neq`/`lt` filters, PATCH support, invoice_number unique emulation, and trigger emulation (lifecycle transitions, content freeze, not-draft delete, payable/immutable/frozen payment guards).
+- ✅ **Provisioning/docs:** `provision.mjs` titles 01..08, ledger `>= 8`, object check now asserts invoices/invoice_payments + both triggers, RLS verify expects 4 parent SELECT policies + 7 RLS tables; `docs/NEW-CLIENT.md` updated to match.
+
+### Verification
+- ✅ `npx tsc --noEmit` — clean
+- ✅ `npx eslint src` — clean
+- ✅ `npm test` — 235/235 (40 new: money/date/transition/access coverage incl. full lifecycle integration vs emulated triggers, Jakarta-date, overpayment guard, column-list assertions)
+- ✅ `npm run build` — 29 routes compile (`/admin/billing*`, `/dasbor/tagihan*`)
+- ✅ `npx playwright test` — 50/50 (6 new auth-gate specs)
+- ✅ `npm run build:scrollcraft` — no diff
+
+### Remaining gaps
+- ⏳ Migration 08 is NOT applied to the live project — apply via Supabase Management API (`POST /v1/projects/<ref>/database/query`), then run the 3.3 read-only RLS verification; admin billing pages show an honest "belum diterapkan" state until then.
+- ⏳ Live-path verification (real RLS isolation between two parent accounts, real trigger serialization) still needs an authorized disposable project or owner sign-off — the fake proves shipped code paths, not live config.
+- ⏳ No notification on publish/payment (email/WA) — deliberate scope cut; add when a verified sender/channel exists.
+- ⏳ Overpayment is now guarded app-side (recorded + new > amount is refused), but check → insert is still not one transaction; a truly simultaneous double-record could overshoot (harmless overage, correctable via delete). An RPC transaction is a possible hardening follow-up.
+
+## 2026-12-14: Phase 3 Attendance (Kehadiran) — Admin Workflow + Parent Read-Only View
+
+> Integrated onto the billing tree as migration **09** (`09_attendance.sql`);
+> every code/doc reference was renumbered from the PR's original `08`.
+
+### Completed Tasks
+- ✅ **`supabase/migrations/09_attendance.sql` (NOT YET APPLIED):** new `public.attendance_entries` — `registration_id` FK CASCADE, `attendance_date`, `session` ('PAGI'/'SIANG'), `status` ('HADIR'/'SAKIT'/'IZIN'/'ALPA' — uppercase TEXT+CHECK enums matching registrations.status/gender semantics), parent-facing `notes` (≤1000, CHECK-enforced), audit columns (`created_at`, `updated_at`, `recorded_by`, `updated_by` → auth.users SET NULL), UNIQUE (registration_id, date, session). RLS: `authenticated` SELECT via EXISTS on `registration_parents` (same pattern as the registrations policy) + column-level grant `SELECT (id, registration_id, attendance_date, session, status, notes)` — audit columns stay service-role only. No write grant/policy for anon/authenticated — parents cannot record attendance. Idempotent; documented exact-rollback block.
+- ✅ **Admin workflow:** `lib/admin/attendance.ts` (validation `isAttendanceDate`/`parseAttendanceInput`, `listAttendance`, read-then-write `saveAttendance` — recorded_by = first writer, updated_by = last editor — and registration-scoped `deleteAttendance`); `attendanceEntryAction` server action (intent save/delete, `requireAdmin()` first, registration must resolve); `AttendancePanel` client component on `/admin/registrations/[id]` using the custom DatePicker + FormSelect controls (hidden inputs carry values into FormData). Degrades to a "migration 09 not applied" note when the table is missing.
+- ✅ **Parent read-only view:** `listLinkedAttendance` in `lib/parent/data.ts` — explicit `.in('registration_id', linkedIds)` belt-and-braces on top of RLS, selects only the granted columns, bounded at 100 rows. `/dasbor` cards show a `Kehadiran` strip (10 most recent entries/child, chip tones consistent with admin StatusChip); a failed read degrades to a muted note, never blanks the card.
+- ✅ **Consistency:** attendance statuses mapped into the shared `StatusChip` tone map; `ATTENDANCE_*_LABELS` in `lib/admin/format.ts`; mobile-first flex-wrap lists on both surfaces.
+- ✅ **Provisioning/docs (integration):** `provision.mjs` titles 01..09, ledger `>= 9`, object check asserts `attendance_entries`, RLS verify expects 5 parent SELECT policies + 8 RLS tables and extends the audit-column check to `attendance_entries`; `docs/NEW-CLIENT.md` updated to match.
+
+### Files Created
+- `supabase/migrations/09_attendance.sql` (renumbered from PR #19's `08_attendance.sql`)
+- `src/lib/admin/attendance.ts` + `src/lib/admin/attendance.test.mjs`
+- `src/components/admin/AttendancePanel.tsx`
+
+### Files Modified
+- `src/types/admin.ts`, `src/types/parent.ts` (attendance row + parent-visible subset)
+- `src/lib/admin/format.ts` (labels), `src/lib/admin/actions.ts` (action), `src/components/admin/ui.tsx` (chip tones — union with billing statuses)
+- `src/app/admin/(protected)/registrations/[id]/page.tsx` (panel wiring)
+- `src/lib/parent/data.ts`, `src/app/(public)/dasbor/page.tsx` (read-only view)
+- `src/app/globals.css` (`.adm-att__*`, `.dasbor-att__*`)
+- `src/testing/fake-supabase.mjs` (`attendance_entries` table, PATCH handler, multi-column order — merged with billing emulation)
+- `src/lib/parent/data.test.mjs`, `src/lib/admin/actions.test.mjs`, `e2e/admin.spec.ts`
+- `scripts/new-client/provision.mjs`, `docs/NEW-CLIENT.md` (renumbered provisioning deltas)
+- `TODOS.md`
+
+### Verification
+- ✅ `npx tsc --noEmit` — clean
+- ✅ `npx eslint src` — clean
+- ✅ `npm test` — 207/207 (new coverage: date/enum/notes validation, insert→upsert-edit→delete lifecycle with audit-column assertions over real PostgREST-shaped HTTP, registration-scoped delete, parent column-grant + link-scoping + unlinked-account isolation for attendance, fail-closed action boundary)
+- ✅ `npm run build` — all routes compile (`/admin/registrations/[id]`, `/dasbor` dynamic)
+
+### Remaining gaps / live prerequisites
+- ⏳ Migration 09 must be applied remotely via the Management API (`POST /v1/projects/<ref>/database/query`, same method as 03–08) — until then the admin panel shows the degrade note and parents see no attendance strip.
+- ⏳ Real cross-parent RLS isolation still unverified at the live boundary (fake proves the shipped query paths; RLS needs a live or disposable project).
+- ⏳ `notes` is parent-visible by design — admins must not put internal-only comments there.
+- ⏳ Attendance records have no notification/email path (out of scope — `notifyResult` only covers status changes).
+## 2026-12-14: Phase 3 Daily Activities Increment — Admin Authoring + Parent Read-Only Feed
+
+> Integrated as migration **10** (`10_daily_activities.sql`); every code/doc
+> reference was renumbered from the PR's original `08`.
+
+### Completed Tasks
+- ✅ **Migration 10 (`supabase/migrations/10_daily_activities.sql`, idempotent, NOT applied live):** `activity_posts` (activity_date, title, body, status DRAFT/PUBLISHED, published_at, created_by audit) + `activity_post_targets` (post_id ↔ registration_id — the school-selected audience is always an explicit per-registration selection; no broadcast audience exists). RLS: parents (`authenticated`) SELECT only PUBLISHED posts whose targets intersect their own `registration_parents` links (migration 07), column-granted to the portal surface (created_by/updated_at stay service-role); targets readable only for own-linked registrations, which is also what lets the posts policy's EXISTS resolve under RLS. Zero write grants for anon/authenticated — service role only. Manual rollback documented.
+- ✅ **Types** `src/types/activity.ts` mirror the migration; `ParentActivity` enumerates exactly the granted columns.
+- ✅ **Admin authoring** `/admin/activities` (list + status filter + title/body search + pagination + target counts), `/admin/activities/new`, `/admin/activities/[id]` (edit + confirmed permanent delete) via `ActivityForm`/`DeleteActivityButton` (custom DatePicker/FormSelect/base-ui Checkbox, hidden-input FormData mirroring). Server actions in `lib/admin/activity-actions.ts` — `requireAdmin()` + service role + full server-side validation (publish requires ≥1 target; draft may be untargeted; targets verified against registrations; published_at stamps first publish only). Nav link added to the admin shell.
+- ✅ **Parent read-only feed** on `/dasbor`: "Aktivitas Harian" section under the registration cards — published posts for the parent's linked registrations with per-child name chips, per-request session verification unchanged. `lib/parent/activities.ts` is link-scoped at the query layer on top of RLS.
+- ✅ **Testing:** `fake-supabase.mjs` gained PATCH, upsert-resolution, `not.in` delete filters, `or(ilike)` search, PK defaults and post-delete cascade. Unit tests `lib/admin/activities.test.mjs` + `lib/parent/activities.test.mjs` (stub-layer query-shape proofs + real-client fake-server lifecycle; cross-family/draft denial proven at query layer — RLS itself is migration-asserted). E2E `e2e/activities.spec.ts` — signed-out redirects + no form leak at 390/1440 (mock-level only; no authorized session is possible without env).
+- ✅ **Degradation honesty:** pre-migration-10, admin pages show a "migration not applied" state and the parent feed returns empty — no crashes on the pre-10 schema.
+
+### Verification
+- ✅ `npx tsc --noEmit` — clean; `npx eslint src` — clean; `npm test` — 211/211; `npm run build` — all routes compile; `npx playwright test e2e/activities.spec.ts` — 6/6; `npm run build:scrollcraft` — no diff
+- ✅ Live `next start` probe: `/admin/activities*` unauth → 307 `/admin/login?error=config` (proxy), identical to sibling admin pages
+
+### Remaining gaps
+- ⏳ Migration 10 requires migrations 02+07 already applied live; apply via Management API (same method as 03–09) — NOT applied, no seed data created.
+- ⏳ No images/attachments (smallest safe scope — avoids a storage bucket + signed-URL pipeline); text-only posts. Broadcast/program-wide audience, parent read-receipts and per-registration inboxes are product follow-ups.
+- ⏳ Real RLS isolation and authorized admin/parent flows still need an authorized disposable project or owner sign-off; fake-server tests cover shipped code paths, not live policies.

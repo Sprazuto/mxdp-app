@@ -7,6 +7,7 @@
 // service client, supabase-js request building, MIME sniffing) is the real
 // shipped code. No live Supabase project is ever contacted.
 import http from 'node:http'
+import { randomUUID } from 'node:crypto'
 
 function parseEqFilters(searchParams) {
   const filters = []
@@ -19,18 +20,73 @@ function parseEqFilters(searchParams) {
       const inner = value.slice(3).replace(/^\(|\)$/g, '')
       filters.push([key, 'in', inner.split(',').map(decodeURIComponent)])
     }
+    if (value.startsWith('neq.')) {
+      filters.push([key, 'neq', decodeURIComponent(value.slice(4))])
+    }
+    if (value.startsWith('lt.')) {
+      filters.push([key, 'lt', decodeURIComponent(value.slice(3))])
+    }
+    if (value.startsWith('not.in.')) {
+      // not.in.(a,b,c) — used by the activity target pruning delete.
+      const inner = value.slice(7).replace(/^\(|\)$/g, '')
+      filters.push([key, 'not_in', inner.split(',').map(decodeURIComponent)])
+    }
   }
   return filters
 }
 
+/* Row match shared by GET/DELETE/PATCH filter application. */
+function rowMatches(row, filters) {
+  return filters.every(([col, op, val]) => {
+    if (op === 'in') return val.includes(String(row[col]))
+    if (op === 'not_in') return !val.includes(String(row[col]))
+    if (op === 'neq') return String(row[col]) !== val
+    if (op === 'lt') return String(row[col]) < val
+    return String(row[col]) === val
+  })
+}
+
+/* Primary keys per table — enough for merge-duplicates upsert emulation. */
+const TABLE_PK = {
+  registrations: ['id'],
+  registration_documents: ['id'],
+  registration_parents: ['registration_id', 'parent_user_id'],
+  activity_posts: ['id'],
+  activity_post_targets: ['post_id', 'registration_id'],
+}
+
+/* or=(col.ilike.%v%,col2.ilike.*v*) — the admin search pattern: row matches
+   when ANY clause's case-insensitive substring hits. */
+function parseOrClauses(searchParams) {
+  const raw = searchParams.get('or')
+  if (!raw) return null
+  const clauses = raw
+    .replace(/^\(|\)$/g, '')
+    .split(',')
+    .map((c) => {
+      const m = c.match(/^([^.]+)\.ilike\.[%*](.*)[%*]$/)
+      return m ? { col: m[1], term: decodeURIComponent(m[2]).toLowerCase() } : null
+    })
+    .filter(Boolean)
+  return clauses.length > 0 ? clauses : null
+}
+
 function applyOrder(rows, orderParam) {
   if (!orderParam) return rows
-  const [col, dir] = orderParam.split('.')
+  // PostgREST packs multi-column ordering into one comma-separated param:
+  // order=attendance_date.desc,session.asc — later keys break ties.
+  const keys = orderParam.split(',').map((part) => {
+    const [col, dir] = part.split('.')
+    return { col, desc: dir === 'desc' }
+  })
   return [...rows].sort((a, b) => {
-    const av = a[col] ?? ''
-    const bv = b[col] ?? ''
-    const cmp = av < bv ? -1 : av > bv ? 1 : 0
-    return dir === 'desc' ? -cmp : cmp
+    for (const { col, desc } of keys) {
+      const av = a[col] ?? ''
+      const bv = b[col] ?? ''
+      const cmp = av < bv ? -1 : av > bv ? 1 : 0
+      if (cmp !== 0) return desc ? -cmp : cmp
+    }
+    return 0
   })
 }
 
@@ -39,7 +95,10 @@ function applyOrder(rows, orderParam) {
  * @returns {{
  *   url: string,
  *   requests: Array<{method: string, path: string, headers: object, body: Buffer}>,
- *   tables: {registrations: object[], registration_documents: object[]},
+ *   tables: {registrations: object[], registration_documents: object[],
+ *            registration_parents: object[], invoices: object[],
+ *            invoice_payments: object[], attendance_entries: object[],
+ *            activity_posts: object[], activity_post_targets: object[]},
  *   objects: Map<string, {bytes: Buffer, contentType: string|null}>,
  *   overrides: Array<(req: {method: string, path: string, searchParams: URLSearchParams, headers: object, body: Buffer}) => ({status: number, body?: any, headers?: object} | void)>,
  *   close: () => Promise<void>
@@ -49,7 +108,16 @@ export async function startFakeSupabase() {
   const fake = {
     url: '',
     requests: [],
-    tables: { registrations: [], registration_documents: [], registration_parents: [] },
+    tables: {
+      registrations: [],
+      registration_documents: [],
+      registration_parents: [],
+      invoices: [],
+      invoice_payments: [],
+      attendance_entries: [],
+      activity_posts: [],
+      activity_post_targets: [],
+    },
     // Auth user records for /auth/v1/admin/users* — GoTrue's admin surface.
     authUsers: [],
     // Email-link tokens for POST /auth/v1/verify + /admin/generate_link.
@@ -107,11 +175,15 @@ export async function startFakeSupabase() {
 
   function filteredRows(table, searchParams) {
     const filters = parseEqFilters(searchParams)
-    let rows = fake.tables[table].filter((row) =>
-      filters.every(([col, op, val]) =>
-        op === 'in' ? val.includes(String(row[col])) : String(row[col]) === val
+    let rows = fake.tables[table].filter((row) => rowMatches(row, filters))
+    const orClauses = parseOrClauses(searchParams)
+    if (orClauses) {
+      rows = rows.filter((row) =>
+        orClauses.some(({ col, term }) =>
+          String(row[col] ?? '').toLowerCase().includes(term)
+        )
       )
-    )
+    }
     rows = applyOrder(rows, searchParams.get('order'))
     const limit = Number.parseInt(searchParams.get('limit') ?? '', 10)
     if (Number.isFinite(limit)) rows = rows.slice(0, limit)
@@ -158,7 +230,61 @@ export async function startFakeSupabase() {
     if (req.method === 'POST') {
       const payload = JSON.parse(body.toString('utf8') || '[]')
       const rows = Array.isArray(payload) ? payload : [payload]
-      for (const row of rows) row.created_at ??= new Date().toISOString()
+      const prefer = req.headers.prefer ?? ''
+      const pk = TABLE_PK[table] ?? ['id']
+      for (const row of rows) {
+        row.created_at ??= new Date().toISOString()
+        if (pk.includes('id')) row.id ??= randomUUID()
+      }
+      if (prefer.includes('resolution=')) {
+        // upsert(..., {onConflict, ignoreDuplicates}) — merge on the PK;
+        // for these tables the incoming row is identical anyway.
+        for (const row of rows) {
+          const existing = fake.tables[table].find((r) =>
+            pk.every((col) => String(r[col]) === String(row[col]))
+          )
+          if (existing) Object.assign(existing, row)
+          else fake.tables[table].push(row)
+        }
+        if (prefer.includes('return=minimal')) {
+          respond(res, 201)
+          return
+        }
+        const wantsObject = (req.headers.accept ?? '').includes('application/vnd.pgrst.object+json')
+        respond(res, 201, wantsObject ? rows[0] : rows)
+        return
+      }
+      if (table === 'invoices') {
+        // Emulates the UNIQUE constraint on invoice_number (23505) so the
+        // create-with-retry loop in lib/billing/data.ts is real-testable.
+        for (const row of rows) {
+          if (fake.tables.invoices.some((r) => r.invoice_number === row.invoice_number)) {
+            respond(res, 409, {
+              code: '23505',
+              details: null,
+              hint: null,
+              message: `duplicate key value violates unique constraint "invoices_invoice_number_key"`,
+            })
+            return
+          }
+        }
+      }
+      if (table === 'invoice_payments') {
+        // Emulates the invoice_not_payable trigger: inserts only on a SENT
+        // invoice (checks before any row is appended, like a trigger raise).
+        for (const row of rows) {
+          const inv = fake.tables.invoices.find((r) => r.id === row.invoice_id)
+          if (!inv || inv.status !== 'SENT') {
+            respond(res, 400, {
+              code: '23514',
+              details: null,
+              hint: null,
+              message: `invoice_not_payable: payments require a SENT invoice`,
+            })
+            return
+          }
+        }
+      }
       if (table === 'registration_documents') {
         // Emulates the migration-06 trigger: an atomic per-registration cap
         // of 6. A rejected trigger raise aborts the whole statement, so the
@@ -193,16 +319,118 @@ export async function startFakeSupabase() {
       respond(res, 201, wantsObject ? rows[0] : rows)
       return
     }
+    if (req.method === 'PATCH') {
+      // PostgREST update: apply the filters, merge the payload into every
+      // matching row, return the patched rows.
+      const payload = JSON.parse(body.toString('utf8') || '{}')
+      const matched = filteredRows(table, searchParams)
+      if (table === 'invoice_payments') {
+        // Emulates the payment_immutable trigger — UPDATE is refused.
+        respond(res, 400, {
+          code: '23514',
+          details: null,
+          hint: null,
+          message: 'payment_immutable: delete and re-record instead',
+        })
+        return
+      }
+      if (table === 'invoices') {
+        // Emulates enforce_invoice_lifecycle: transition allowlist + the
+        // off-DRAFT content freeze.
+        const TRANSITIONS = {
+          DRAFT: ['DRAFT', 'SENT', 'VOID'],
+          SENT: ['SENT', 'PAID', 'VOID'],
+          PAID: ['PAID', 'SENT'],
+          VOID: ['VOID'],
+        }
+        const FROZEN = ['invoice_number', 'registration_id', 'title', 'description', 'amount_idr', 'due_date']
+        for (const row of matched) {
+          const nextStatus = payload.status ?? row.status
+          if (!(TRANSITIONS[row.status] ?? []).includes(nextStatus)) {
+            respond(res, 400, {
+              code: '23514',
+              details: null,
+              hint: null,
+              message: `invoice_transition: ${row.status} may not become ${nextStatus}`,
+            })
+            return
+          }
+          if (row.status !== 'DRAFT' && FROZEN.some((f) => f in payload && payload[f] !== row[f])) {
+            respond(res, 400, {
+              code: '23514',
+              details: null,
+              hint: null,
+              message: 'invoice_frozen: invoice content is immutable after DRAFT',
+            })
+            return
+          }
+        }
+      }
+      for (const row of matched) Object.assign(row, payload)
+      if ((req.headers.prefer ?? '').includes('return=minimal')) {
+        respond(res, 204)
+        return
+      }
+      const wantsObject = (req.headers.accept ?? '').includes('application/vnd.pgrst.object+json')
+      if (wantsObject) {
+        if (matched.length !== 1) {
+          respond(res, 406, {
+            code: 'PGRST116',
+            details: `Results contain ${matched.length} rows, application/vnd.pgrst.object+json requires 1 row`,
+            message: 'JSON object requested, multiple (or no) rows returned',
+          })
+          return
+        }
+        respond(res, 200, matched[0])
+        return
+      }
+      respond(res, 200, matched)
+      return
+    }
     if (req.method === 'DELETE') {
+      const matched = filteredRows(table, searchParams)
+      if (table === 'invoices') {
+        // Emulates invoice_not_draft — published invoices are undeletable.
+        const bad = matched.find((row) => row.status !== 'DRAFT')
+        if (bad) {
+          respond(res, 400, {
+            code: '23514',
+            details: null,
+            hint: null,
+            message: 'invoice_not_draft: only DRAFT invoices can be deleted',
+          })
+          return
+        }
+      }
+      if (table === 'invoice_payments') {
+        // Emulates invoice_frozen — payments removable only while the parent
+        // invoice is SENT or PAID.
+        const bad = matched.find((row) => {
+          const inv = fake.tables.invoices.find((r) => r.id === row.invoice_id)
+          return inv && inv.status !== 'SENT' && inv.status !== 'PAID'
+        })
+        if (bad) {
+          respond(res, 400, {
+            code: '23514',
+            details: null,
+            hint: null,
+            message: 'invoice_frozen: payments on this invoice cannot be removed',
+          })
+          return
+        }
+      }
       const filters = parseEqFilters(searchParams)
-      const kept = fake.tables[table].filter(
-        (row) =>
-          !filters.every(([col, op, val]) =>
-            op === 'in' ? val.includes(String(row[col])) : String(row[col]) === val
-          )
-      )
+      const kept = fake.tables[table].filter((row) => !rowMatches(row, filters))
+      const removedRows = fake.tables[table].filter((row) => rowMatches(row, filters))
       const removed = fake.tables[table].length - kept.length
       fake.tables[table] = kept
+      if (table === 'activity_posts') {
+        // ON DELETE CASCADE — targets go with the post.
+        const gone = new Set(removedRows.map((r) => r.id))
+        fake.tables.activity_post_targets = fake.tables.activity_post_targets.filter(
+          (t) => !gone.has(t.post_id)
+        )
+      }
       respond(res, 200, Array.from({ length: removed }, () => ({})))
       return
     }

@@ -1275,6 +1275,26 @@ section { position: relative; }
 }
 .dasbor-card { max-width: 28rem; }
 
+/* ---- parent: read-only attendance strip on each dasbor card ------------- */
+.dasbor-att {
+  margin-top: var(--sc-4); padding-top: var(--sc-4);
+  border-top: 1.5px solid var(--sc-hairline);
+}
+.dasbor-att__title {
+  margin: 0 0 var(--sc-2); font-size: var(--sc-t-xs); font-weight: 800;
+  letter-spacing: 0.05em; text-transform: uppercase; color: var(--sc-ink-soft);
+}
+.dasbor-att__empty { margin: 0; font-size: var(--sc-t-sm); color: var(--sc-ink-soft); }
+.dasbor-att__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.dasbor-att__list li {
+  display: flex; align-items: center; gap: var(--sc-2); flex-wrap: wrap;
+  padding: var(--sc-2) 0; border-bottom: 1px solid var(--sc-hairline);
+}
+.dasbor-att__list li:last-child { border-bottom: 0; }
+.dasbor-att__date { font-size: var(--sc-t-sm); font-weight: 700; }
+.dasbor-att__notes { flex-basis: 100%; font-size: var(--sc-t-xs); color: var(--sc-ink-soft); }
+.dasbor-att__list .mx-chip { padding: 0.28rem 0.7rem; font-size: var(--sc-t-xs); box-shadow: none; }
+
 /* ---- admin: linked parent accounts on the registration detail page ------- */
 .adm-parents__list {
   list-style: none; margin: 0 0 var(--sc-4); padding: 0;
@@ -1772,6 +1792,36 @@ section { position: relative; }
 .adm-docs__delete { color: var(--mx-pink-deep); }
 .adm-docs .field__err { margin-top: var(--sc-3); }
 
+/* ---- attendance ---------------------------------------------------------- */
+.adm-att__list {
+  list-style: none; margin: 0 0 var(--sc-4); padding: 0;
+  display: flex; flex-direction: column;
+}
+.adm-att__list li {
+  display: flex; align-items: center; gap: var(--sc-3); flex-wrap: wrap;
+  padding: var(--sc-3) 0; border-bottom: 1.5px solid var(--sc-hairline);
+}
+.adm-att__list li:last-child { border-bottom: 0; }
+.adm-att__date { font-weight: 800; font-size: var(--sc-t-sm); }
+.adm-att__session {
+  margin-left: var(--sc-2); font-size: var(--sc-t-xs); font-weight: 600;
+  color: var(--sc-ink-soft);
+}
+.adm-att__notes { flex-basis: 100%; font-size: var(--sc-t-xs); color: var(--sc-ink-soft); }
+.adm-att__actions { margin-left: auto; display: flex; gap: var(--sc-2); }
+.adm-att__actions .mx-btn {
+  min-height: 2.4rem; padding: 0.4rem 0.9rem; font-size: var(--sc-t-xs);
+}
+.adm-att__delete { color: var(--mx-pink-deep); }
+.adm-att__form {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--sc-3); align-items: end;
+}
+.adm-att__form .field { margin-bottom: 0; }
+.adm-att__notes-field, .adm-att__submit { grid-column: 1 / -1; }
+.adm-att__submit { display: flex; gap: var(--sc-2); flex-wrap: wrap; }
+.adm-att__submit .mx-btn { width: auto; flex: 1 1 12rem; }
+
 /* ---- confirm dialog -------------------------------------------------------- */
 .adm-dialog__backdrop {
   position: fixed; inset: 0; z-index: calc(var(--sc-z-nav) + 20);
@@ -1817,6 +1867,47 @@ section { position: relative; }
   font-size: var(--sc-t-sm); font-weight: 700;
 }
 
+/* ---- billing ------------------------------------------------------------- */
+.adm-form-card { padding: var(--sc-5); max-width: 42rem; }
+.adm-invoice-form .mx-btn { width: 100%; }
+.adm-invoice-form__fixed {
+  margin: 0; padding: var(--sc-3) var(--sc-4); border-radius: var(--sc-r-md);
+  background: var(--sc-canvas); border: 1.5px solid var(--sc-hairline);
+  font-weight: 700; font-size: var(--sc-t-sm);
+}
+.adm-invoice-edit { margin-left: auto; align-self: center; }
+.adm-status__hint { margin: 0; font-size: var(--sc-t-sm); color: var(--sc-ink-soft); }
+.adm-payment-form {
+  border-top: 1.5px solid var(--sc-hairline); margin-top: var(--sc-4);
+  padding-top: var(--sc-4);
+}
+.adm-payment-form h3 {
+  margin: 0 0 var(--sc-1); font-family: var(--sc-font-display);
+  font-weight: 600; font-size: var(--sc-t-base);
+}
+.adm-payment-form .adm-status__hint { margin-bottom: var(--sc-3); }
+
+/* ---- parent: invoice list + detail ---------------------------------------- */
+.dasbor-lead__side { display: flex; align-items: flex-start; gap: var(--sc-2); }
+.dasbor-lead__back { flex: none; padding-bottom: var(--sc-1); }
+.dasbor-back { display: inline-flex; margin-bottom: var(--sc-4); }
+.dasbor-card--wide { max-width: 40rem; }
+.tagihan-title { font-size: var(--sc-t-2xl); margin: 0 0 var(--sc-4); }
+.tagihan-payments { margin-top: var(--sc-5); }
+.tagihan-payments h2 {
+  margin: 0 0 var(--sc-3); font-family: var(--sc-font-display);
+  font-weight: 600; font-size: var(--sc-t-lg); letter-spacing: var(--sc-track-tight);
+}
+.tagihan-payments__list { list-style: none; margin: 0; padding: 0; }
+.tagihan-payments__list li {
+  display: flex; align-items: center; gap: var(--sc-3); flex-wrap: wrap;
+  padding: var(--sc-3) 0; border-bottom: 1px solid var(--sc-hairline);
+}
+.tagihan-payments__list li:last-child { border-bottom: 0; }
+.tagihan-payments__amount { font-weight: 800; }
+.tagihan-payments__meta { font-size: var(--sc-t-xs); font-weight: 700; color: var(--sc-ink-soft); margin-left: auto; }
+.tagihan-note { margin-top: var(--sc-5); }
+
 /* ---- responsive: tables become cards -------------------------------------- */
 @media (max-width: 760px) {
   .adm-filters { grid-template-columns: 1fr; }
@@ -1841,4 +1932,68 @@ section { position: relative; }
   }
   .adm-table td:not([data-label])::before { content: none; }
   .adm-pager { justify-content: center; }
+}
+
+/* ==========================================================================
+   DAILY ACTIVITIES — admin authoring (/admin/activities) + parent feed (/dasbor)
+   ========================================================================== */
+.adm-actform-wrap { padding: var(--sc-4) var(--sc-5); }
+.adm-actmeta { margin-bottom: var(--sc-4); }
+.adm-detail__actions { margin-left: auto; display: flex; align-items: center; gap: var(--sc-2); }
+
+.adm-actform {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(16rem, 1fr);
+  gap: var(--sc-5);
+  align-items: start;
+}
+.adm-actform__fields { display: flex; flex-direction: column; }
+.adm-actform__fields .mx-btn { align-self: flex-start; }
+.adm-actform__targets {
+  margin: 0; padding: 0; border: 0;
+  display: flex; flex-direction: column; gap: var(--sc-2); min-width: 0;
+}
+.adm-actform__targets legend {
+  padding: 0; font-size: var(--sc-t-sm); font-weight: 800;
+}
+.act-targets__search { margin-top: var(--sc-2); }
+.act-targets__search input {
+  width: 100%; min-height: 2.9rem; padding: 0.6rem 0.9rem;
+  border-radius: var(--sc-r-sm); border: 1.5px solid var(--sc-hairline-strong);
+  background: var(--sc-canvas); font: inherit; font-size: var(--sc-t-sm);
+}
+.act-targets__list {
+  list-style: none; margin: 0; padding: var(--sc-2);
+  display: flex; flex-direction: column; gap: var(--sc-2);
+  max-height: 22rem; overflow-y: auto;
+  border: 1.5px solid var(--sc-hairline); border-radius: var(--sc-r-md);
+}
+.act-targets__list .adm-check { align-items: flex-start; }
+.act-targets__list .adm-check span:last-child { overflow-wrap: anywhere; font-weight: 600; }
+.act-targets__empty { padding: var(--sc-3); color: var(--sc-ink-soft); font-size: var(--sc-t-sm); font-weight: 600; }
+
+.dasbor-acts { margin-top: var(--sc-6); }
+.dasbor-acts__title {
+  margin: 0 0 var(--sc-4);
+  font-family: var(--sc-font-display); font-weight: 600;
+  font-size: var(--sc-t-xl); letter-spacing: var(--sc-track-tight);
+}
+.dasbor-acts__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  gap: var(--sc-4);
+}
+.act-card { display: flex; flex-direction: column; gap: var(--sc-2); }
+.act-card__head { display: flex; flex-wrap: wrap; gap: var(--sc-2); margin-bottom: var(--sc-1); }
+.act-card__title {
+  margin: 0; font-family: var(--sc-font-display); font-weight: 600;
+  font-size: var(--sc-t-lg); letter-spacing: var(--sc-track-tight);
+}
+.act-card__body {
+  margin: 0; font-size: var(--sc-t-sm); color: var(--sc-ink-soft);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .adm-actform { grid-template-columns: 1fr; }
 }

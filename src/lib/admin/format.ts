@@ -1,9 +1,12 @@
 /* Presentation helpers shared by admin pages — pure, unit-testable. */
 import type {
+  AttendanceSession,
+  AttendanceStatus,
   InquiryStatus,
   RegistrationDocumentKind,
   RegistrationStatus,
 } from '@/types/admin'
+import type { ActivityStatus } from '@/types/activity'
 
 export const INQUIRY_STATUS_LABELS: Record<InquiryStatus, string> = {
   NEW: 'Baru',
@@ -18,6 +21,11 @@ export const REGISTRATION_STATUS_LABELS: Record<RegistrationStatus, string> = {
   VERIFIED: 'Terverifikasi',
   ACCEPTED: 'Diterima',
   REJECTED: 'Ditolak',
+}
+
+export const ACTIVITY_STATUS_LABELS: Record<ActivityStatus, string> = {
+  DRAFT: 'Draf',
+  PUBLISHED: 'Terbit',
 }
 
 export const REGISTRATION_DOCUMENT_KIND_LABELS: Record<RegistrationDocumentKind, string> = {
@@ -67,4 +75,16 @@ export function queryString(params: Record<string, string | number | undefined>)
   }
   const s = sp.toString()
   return s ? `?${s}` : ''
+}
+
+export const ATTENDANCE_STATUS_LABELS: Record<AttendanceStatus, string> = {
+  HADIR: 'Hadir',
+  SAKIT: 'Sakit',
+  IZIN: 'Izin',
+  ALPA: 'Alpa',
+}
+
+export const ATTENDANCE_SESSION_LABELS: Record<AttendanceSession, string> = {
+  PAGI: 'Pagi',
+  SIANG: 'Siang',
 }

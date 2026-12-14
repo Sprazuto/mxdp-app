@@ -69,6 +69,11 @@
   - [x] `npm run build` passes — all routes compile: `/`, `/ppdb`, `/dashboard`, `/studio`, `/program/[slug]`, `/guru/[slug]`, API routes.
   - [x] Updated TODOS.md and PROGRESS.md.
 
+### Phase 3 (lanjutan): Parent Portal & Kehadiran
+- [x] **Parent Auth Foundation** — admin-linked parent accounts via `registration_parents` (migration 07), column-scoped RLS reads, parent login at `/pendaftaran/masuk`, dashboard at `/dasbor`.
+- [x] **Parent Onboarding** — admin-issued single-use invite/recovery links (`parentOnboardingAction`), scanner-safe `/auth/confirm` interstitial + HMAC-signed staging cookie, `/dasbor/sandi` set-password flow.
+- [x] **Attendance (Kehadiran)** — `attendance_entries` table (migration 09): date/session/status/notes + audit columns (`recorded_by`, `updated_by`, `created_at`, `updated_at`); UNIQUE per (registration, date, session). Admin workflow on the registration detail page (`AttendancePanel` — custom DatePicker/FormSelect). Parent read-only strip on `/dasbor` scoped by link rows; parents have no write grant/policy. Idempotent migration with least-privilege RLS + column grant — **not yet applied live**.
+
 ## Phase 4: Enterprise Playful-Luxury Visual Overhaul (DESIGN-POLICY.md)
 - [x] **Design System Foundation**
   - [x] Create `FloatingOrnaments.tsx` component with stars, clouds, bubbles, and doodle animations.
@@ -139,3 +144,24 @@
   - [x] Rich floating ornaments on every section.
   - [x] Playful typography with font-black and gradient highlights.
   - [x] Updated TODOS.md and PROGRESS.md.
+## Phase 3 (continued): Parent Portal & Internal Billing
+- [x] **Parent Auth Foundation (PR #17)**
+  - [x] `registration_parents` ownership table (migration 07) — admin-controlled linking only.
+  - [x] `/dasbor` parent dashboard with linked-registration cards (RLS + column grant).
+
+- [x] **Parent Onboarding (PR #18)**
+  - [x] Admin-issued invite/recovery links via GoTrue `generateLink` + `/auth/confirm` two-step redemption.
+  - [x] `/dasbor/sandi` set-password flow with signed, user-bound grant cookie.
+
+- [x] **Billing Increment (internal invoices + manual payments)**
+  - [x] `invoices` + `invoice_payments` tables (migration 08) with lifecycle/payment guard triggers, least-privilege SELECT-only grants for `authenticated`, DRAFT hidden from parents.
+  - [x] Admin: `/admin/billing` list (status/OVERDUE filter, search, pagination), `/admin/billing/new` + `/admin/billing/[id]/edit` draft forms, `/admin/billing/[id]` detail with status transitions and manual payment ledger.
+  - [x] Parent: `/dasbor/tagihan` list + `/dasbor/tagihan/[id]` read-only detail for linked children.
+  - [x] Unit tests for amount parsing, strict dates, transitions, and parent access scoping; e2e auth-gate specs.
+
+## Phase 3 (continued): Parent Engagement Increments
+- [x] **Daily Activities Increment (migration 10)**
+  - [x] `activity_posts` + `activity_post_targets` tables with least-privilege RLS/grants — parents read only PUBLISHED posts targeted at their explicitly linked registrations; writes are service-role/admin-only.
+  - [x] Admin authoring: `/admin/activities` list/new/edit/delete with custom controls (DatePicker, FormSelect, Checkbox target picker).
+  - [x] Parent `/dasbor` read-only "Aktivitas Harian" feed with per-child target chips.
+  - [x] Unit (stub + fake-server) and mock e2e coverage; live apply/deployment intentionally left to owner.
