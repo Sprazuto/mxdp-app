@@ -721,3 +721,24 @@
 - ⏳ Real cross-parent RLS isolation still unverified at the live boundary (fake proves the shipped query paths; RLS needs a live or disposable project).
 - ⏳ `notes` is parent-visible by design — admins must not put internal-only comments there.
 - ⏳ Attendance records have no notification/email path (out of scope — `notifyResult` only covers status changes).
+## 2026-12-14: Phase 3 Daily Activities Increment — Admin Authoring + Parent Read-Only Feed
+
+> Integrated as migration **10** (`10_daily_activities.sql`); every code/doc
+> reference was renumbered from the PR's original `08`.
+
+### Completed Tasks
+- ✅ **Migration 10 (`supabase/migrations/10_daily_activities.sql`, idempotent, NOT applied live):** `activity_posts` (activity_date, title, body, status DRAFT/PUBLISHED, published_at, created_by audit) + `activity_post_targets` (post_id ↔ registration_id — the school-selected audience is always an explicit per-registration selection; no broadcast audience exists). RLS: parents (`authenticated`) SELECT only PUBLISHED posts whose targets intersect their own `registration_parents` links (migration 07), column-granted to the portal surface (created_by/updated_at stay service-role); targets readable only for own-linked registrations, which is also what lets the posts policy's EXISTS resolve under RLS. Zero write grants for anon/authenticated — service role only. Manual rollback documented.
+- ✅ **Types** `src/types/activity.ts` mirror the migration; `ParentActivity` enumerates exactly the granted columns.
+- ✅ **Admin authoring** `/admin/activities` (list + status filter + title/body search + pagination + target counts), `/admin/activities/new`, `/admin/activities/[id]` (edit + confirmed permanent delete) via `ActivityForm`/`DeleteActivityButton` (custom DatePicker/FormSelect/base-ui Checkbox, hidden-input FormData mirroring). Server actions in `lib/admin/activity-actions.ts` — `requireAdmin()` + service role + full server-side validation (publish requires ≥1 target; draft may be untargeted; targets verified against registrations; published_at stamps first publish only). Nav link added to the admin shell.
+- ✅ **Parent read-only feed** on `/dasbor`: "Aktivitas Harian" section under the registration cards — published posts for the parent's linked registrations with per-child name chips, per-request session verification unchanged. `lib/parent/activities.ts` is link-scoped at the query layer on top of RLS.
+- ✅ **Testing:** `fake-supabase.mjs` gained PATCH, upsert-resolution, `not.in` delete filters, `or(ilike)` search, PK defaults and post-delete cascade. Unit tests `lib/admin/activities.test.mjs` + `lib/parent/activities.test.mjs` (stub-layer query-shape proofs + real-client fake-server lifecycle; cross-family/draft denial proven at query layer — RLS itself is migration-asserted). E2E `e2e/activities.spec.ts` — signed-out redirects + no form leak at 390/1440 (mock-level only; no authorized session is possible without env).
+- ✅ **Degradation honesty:** pre-migration-10, admin pages show a "migration not applied" state and the parent feed returns empty — no crashes on the pre-10 schema.
+
+### Verification
+- ✅ `npx tsc --noEmit` — clean; `npx eslint src` — clean; `npm test` — 211/211; `npm run build` — all routes compile; `npx playwright test e2e/activities.spec.ts` — 6/6; `npm run build:scrollcraft` — no diff
+- ✅ Live `next start` probe: `/admin/activities*` unauth → 307 `/admin/login?error=config` (proxy), identical to sibling admin pages
+
+### Remaining gaps
+- ⏳ Migration 10 requires migrations 02+07 already applied live; apply via Management API (same method as 03–09) — NOT applied, no seed data created.
+- ⏳ No images/attachments (smallest safe scope — avoids a storage bucket + signed-URL pipeline); text-only posts. Broadcast/program-wide audience, parent read-receipts and per-registration inboxes are product follow-ups.
+- ⏳ Real RLS isolation and authorized admin/parent flows still need an authorized disposable project or owner sign-off; fake-server tests cover shipped code paths, not live policies.

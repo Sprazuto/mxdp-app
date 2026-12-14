@@ -22,6 +22,7 @@ const CHIP_BY_STATUS: Record<string, string> = {
   SAKIT: 'mx-chip--peach',
   IZIN: 'mx-chip--sky',
   ALPA: 'mx-chip--pink',
+  PUBLISHED: 'mx-chip--mint',
 }
 
 export function StatusChip({ status, label }: { status: string; label: string }) {

@@ -158,3 +158,10 @@
   - [x] Admin: `/admin/billing` list (status/OVERDUE filter, search, pagination), `/admin/billing/new` + `/admin/billing/[id]/edit` draft forms, `/admin/billing/[id]` detail with status transitions and manual payment ledger.
   - [x] Parent: `/dasbor/tagihan` list + `/dasbor/tagihan/[id]` read-only detail for linked children.
   - [x] Unit tests for amount parsing, strict dates, transitions, and parent access scoping; e2e auth-gate specs.
+
+## Phase 3 (continued): Parent Engagement Increments
+- [x] **Daily Activities Increment (migration 10)**
+  - [x] `activity_posts` + `activity_post_targets` tables with least-privilege RLS/grants — parents read only PUBLISHED posts targeted at their explicitly linked registrations; writes are service-role/admin-only.
+  - [x] Admin authoring: `/admin/activities` list/new/edit/delete with custom controls (DatePicker, FormSelect, Checkbox target picker).
+  - [x] Parent `/dasbor` read-only "Aktivitas Harian" feed with per-child target chips.
+  - [x] Unit (stub + fake-server) and mock e2e coverage; live apply/deployment intentionally left to owner.

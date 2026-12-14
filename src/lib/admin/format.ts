@@ -6,6 +6,7 @@ import type {
   RegistrationDocumentKind,
   RegistrationStatus,
 } from '@/types/admin'
+import type { ActivityStatus } from '@/types/activity'
 
 export const INQUIRY_STATUS_LABELS: Record<InquiryStatus, string> = {
   NEW: 'Baru',
@@ -20,6 +21,11 @@ export const REGISTRATION_STATUS_LABELS: Record<RegistrationStatus, string> = {
   VERIFIED: 'Terverifikasi',
   ACCEPTED: 'Diterima',
   REJECTED: 'Ditolak',
+}
+
+export const ACTIVITY_STATUS_LABELS: Record<ActivityStatus, string> = {
+  DRAFT: 'Draf',
+  PUBLISHED: 'Terbit',
 }
 
 export const REGISTRATION_DOCUMENT_KIND_LABELS: Record<RegistrationDocumentKind, string> = {
