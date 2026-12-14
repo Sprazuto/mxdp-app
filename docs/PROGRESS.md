@@ -642,3 +642,17 @@
 
 ### Remaining gaps
 - ⏳ Same live-scope residuals as before: real GoTrue/RLS/https-cookie behavior unproven without an authorized disposable project; grant still bearer-until-expiry (consumed-jti store = migration follow-up, not applied).
+
+## 2026-12-14: PR #18 Released to Production
+
+- **Merged:** PR #18 → main via merge commit `505f2d4` (head `28e844c`); feature branch `Sprazuto/phase3-parent-onboarding` retained.
+- **Backup:** tag `backup/pre-merge-main-202612141133` → `d0cb6cd` (pre-merge main), pushed + verified.
+- **Deploy:** Vercel commit status on `505f2d4` = success (deployment `J1AKAJBBmfzsAXyFmVqjpK5TfEeE`); main CI run 49213168971 green (Playwright + tsc/lint/unit/build).
+- **Live verification (https://mxdp.vercel.app):**
+  - `node scripts/new-client/verify.mjs` → 8/8 PASS (home 200, brand clean, CSP `default-src 'self'`, /admin→307 /admin/login, robots, sitemap, both form APIs 503 demo no-write)
+  - `GET /auth/confirm?token_hash=<invalid>&type=recovery` → 200 interstitial, ZERO GoTrue redemption; headers live: `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `CSP: default-src 'none'; style-src 'unsafe-inline'`, `X-Robots-Tag: noindex`, nosniff, XFO DENY; staged `mx-ct` cookie signed, HttpOnly+Secure+SameSite=strict, path `/auth/confirm`, 600s; token absent from markup
+  - `HEAD /auth/confirm` → same lockdown header set
+  - `POST` bare / unsigned-cookie / cross-site Origin → all 307 `?error=tautan`, denied before GoTrue
+  - `GET /pendaftaran/masuk` → 200; `GET /dasbor` + `/dasbor/sandi` unauth → 307 `/pendaftaran/masuk`
+  - Browser 390px + 1440px (real Chromium): login/interstitial/sandi-redirect — no horizontal overflow, zero console errors
+- **Residual (as documented):** real GoTrue TTL/single-use/RLS/`signOut('others')`/Secure-cookie semantics untested at live boundary (no accounts/data created — owner deferred live tests); `mx-po` grant is bearer-until-expiry (60 min), not server-single-use; signed staging cannot stop login-CSRF via a legitimate attacker-owned token (inherent design limit); proxy unauth redirect hardcodes `next=/dasbor` (pre-existing, deep path not preserved).
