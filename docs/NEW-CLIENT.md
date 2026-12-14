@@ -323,6 +323,29 @@ Memeriksa: beranda 200 & tidak mengandung `MXDP`, `/admin` → 307 ke login,
 `robots.txt`/`sitemap.xml`, header CSP, dan respons mode demo/live API tanpa
 membuat baris apa pun.
 
+### 3.14 Webhook revalidasi Sanity → `/api/revalidate`
+
+Fetch Sanity di `src/lib/sanity/queries.ts` memakai ISR `revalidate: 3600` plus
+cache tag per `_type` (lihat `src/lib/sanity/tags.ts`). Webhook ini memanggil
+`POST /api/revalidate` saat konten berubah sehingga publish terlihat dalam
+hitungan detik, bukan menunggu hingga 1 jam:
+
+1. Buat secret acak kuat (mis. `openssl rand -base64 32`), lalu isi
+   `SANITY_REVALIDATE_SECRET` di Vercel untuk environment **Production** dan
+   **Preview** — nilai di-pipe via stdin (`vercel env add`), jangan pernah
+   di-echo atau dicatat. Redeploy production setelah env terisi.
+2. Buat GROQ webhook pada proyek/dataset Sanity klien (management API
+   `POST https://api.sanity.io/v2021-06-07/hooks/projects/<PROJECT_ID>` dengan
+   `SANITY_API_TOKEN`, atau **API → Webhooks** di sanity.io/manage):
+   - `url`: `https://<slug>.vercel.app/api/revalidate`, `httpMethod: POST`
+   - `dataset`: `production`, `secret`: nilai yang sama dengan langkah 1
+   - `filter`: `{ "_type": ["homePage", "siteSettings", "program", "facility", "teacher"] }`
+   - `triggerOn`: `["create", "update", "delete"]`
+3. Uji: edit field teks kecil di Studio, publish, lalu muat beranda produksi —
+   perubahan harus terlihat dalam ±1 menit (route menunggu ~3 detik untuk
+   eventual consistency Content Lake sebelum menjawab). Respons 401 berarti
+   secret webhook ≠ env; 500 berarti env belum terisi/deploy.
+
 ---
 
 ## 4. Tabel environment variables
@@ -340,6 +363,7 @@ Dibaca langsung dari kode (`process.env.*`). `Publik?` = dikirim ke browser
 | `NEXT_PUBLIC_SANITY_DATASET` | Server + client + Studio | Dataset Sanity (`production`) | **Wajib** | Ya |
 | `NEXT_PUBLIC_SANITY_API_VERSION` | Server + client | Tanggal API `YYYY-MM-DD` (default kode `2024-01-01`) | **Wajib** (eksplisit per klien) | Ya |
 | `SANITY_API_TOKEN` | Server/tooling | sanity.io/manage → API → Tokens | Opsional — tidak dibaca kode app saat ini; dipakai tooling seed/import | Tidak — rahasia |
+| `SANITY_REVALIDATE_SECRET` | Server saja | Dibuat acak oleh operator (langkah 3.14); harus sama dengan `secret` webhook Sanity | **Wajib** agar webhook `/api/revalidate` aktif (tanpa ini route menjawab 500) | Tidak — rahasia |
 | `RESEND_API_KEY` | Server saja | https://resend.com/api-keys (`re_…`) | Opsional — tanpa ini form tersimpan tapi email dilewati | Tidak — rahasia |
 | `RESEND_FROM_EMAIL` | Server saja | Alamat pada domain terverifikasi Resend | Opsional (dibutuhkan agar email terkirim) | Tidak |
 | `ADMIN_EMAIL` | Server saja | Email penerima notifikasi form | Opsional (dibutuhkan agar notifikasi admin terkirim) | Tidak |

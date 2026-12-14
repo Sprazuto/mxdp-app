@@ -1,8 +1,14 @@
 import { sanityClient, isSanityConfigured } from './client'
 import { urlFor } from './client'
+import { SANITY_TAGS } from './tags'
 import type { HomePage } from '@/types'
 
-const cacheOptions = { next: { revalidate: 3600 } }
+const cacheOptions = (tags: string[]) => ({ next: { revalidate: 3600, tags } })
+const homePageCache = cacheOptions([SANITY_TAGS.homePage])
+const siteSettingsCache = cacheOptions([SANITY_TAGS.siteSettings])
+const programCache = cacheOptions([SANITY_TAGS.program])
+const facilityCache = cacheOptions([SANITY_TAGS.facility])
+const teacherCache = cacheOptions([SANITY_TAGS.teacher])
 
 export async function getHomePage(): Promise<HomePage | null> {
   if (!isSanityConfigured() || !sanityClient) return null
@@ -17,7 +23,7 @@ export async function getHomePage(): Promise<HomePage | null> {
     admission,
     closing,
     whatsapp
-  }`, {}, cacheOptions)
+  }`, {}, homePageCache)
 }
 
 export async function getSiteSettings() {
@@ -36,7 +42,7 @@ export async function getSiteSettings() {
     operatingHours,
     socialMedia,
     seo
-  }`, {}, cacheOptions)
+  }`, {}, siteSettingsCache)
 }
 
 export async function getPrograms() {
@@ -53,7 +59,7 @@ export async function getPrograms() {
     features,
     isActive,
     order
-  }`, {}, cacheOptions)
+  }`, {}, programCache)
 }
 
 export async function getProgramBySlug(slug: string) {
@@ -70,7 +76,7 @@ export async function getProgramBySlug(slug: string) {
     features,
     isActive,
     order
-  }`, { slug }, cacheOptions)
+  }`, { slug }, programCache)
 }
 
 export async function getFacilities() {
@@ -85,7 +91,7 @@ export async function getFacilities() {
     features,
     hasCctv,
     order
-  }`, {}, cacheOptions)
+  }`, {}, facilityCache)
 }
 
 export async function getFacilityBySlug(slug: string) {
@@ -100,7 +106,7 @@ export async function getFacilityBySlug(slug: string) {
     features,
     hasCctv,
     order
-  }`, { slug }, cacheOptions)
+  }`, { slug }, facilityCache)
 }
 
 export async function getTeachers() {
@@ -117,7 +123,7 @@ export async function getTeachers() {
     specialties,
     socialMedia,
     order
-  }`, {}, cacheOptions)
+  }`, {}, teacherCache)
 }
 
 export async function getTeacherBySlug(slug: string) {
@@ -134,7 +140,7 @@ export async function getTeacherBySlug(slug: string) {
     specialties,
     socialMedia,
     order
-  }`, { slug }, cacheOptions)
+  }`, { slug }, teacherCache)
 }
 
 export { urlFor }
