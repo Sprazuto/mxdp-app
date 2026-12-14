@@ -7,6 +7,7 @@
 // service client, supabase-js request building, MIME sniffing) is the real
 // shipped code. No live Supabase project is ever contacted.
 import http from 'node:http'
+import { randomUUID } from 'node:crypto'
 
 function parseEqFilters(searchParams) {
   const filters = []
@@ -19,8 +20,49 @@ function parseEqFilters(searchParams) {
       const inner = value.slice(3).replace(/^\(|\)$/g, '')
       filters.push([key, 'in', inner.split(',').map(decodeURIComponent)])
     }
+    if (value.startsWith('not.in.')) {
+      // not.in.(a,b,c) — used by the activity target pruning delete.
+      const inner = value.slice(7).replace(/^\(|\)$/g, '')
+      filters.push([key, 'not_in', inner.split(',').map(decodeURIComponent)])
+    }
   }
   return filters
+}
+
+/* Row match shared by GET/DELETE/PATCH filter application. */
+function rowMatches(row, filters) {
+  return filters.every(([col, op, val]) =>
+    op === 'in'
+      ? val.includes(String(row[col]))
+      : op === 'not_in'
+        ? !val.includes(String(row[col]))
+        : String(row[col]) === val
+  )
+}
+
+/* Primary keys per table — enough for merge-duplicates upsert emulation. */
+const TABLE_PK = {
+  registrations: ['id'],
+  registration_documents: ['id'],
+  registration_parents: ['registration_id', 'parent_user_id'],
+  activity_posts: ['id'],
+  activity_post_targets: ['post_id', 'registration_id'],
+}
+
+/* or=(col.ilike.%v%,col2.ilike.*v*) — the admin search pattern: row matches
+   when ANY clause's case-insensitive substring hits. */
+function parseOrClauses(searchParams) {
+  const raw = searchParams.get('or')
+  if (!raw) return null
+  const clauses = raw
+    .replace(/^\(|\)$/g, '')
+    .split(',')
+    .map((c) => {
+      const m = c.match(/^([^.]+)\.ilike\.[%*](.*)[%*]$/)
+      return m ? { col: m[1], term: decodeURIComponent(m[2]).toLowerCase() } : null
+    })
+    .filter(Boolean)
+  return clauses.length > 0 ? clauses : null
 }
 
 function applyOrder(rows, orderParam) {
@@ -49,7 +91,13 @@ export async function startFakeSupabase() {
   const fake = {
     url: '',
     requests: [],
-    tables: { registrations: [], registration_documents: [], registration_parents: [] },
+    tables: {
+      registrations: [],
+      registration_documents: [],
+      registration_parents: [],
+      activity_posts: [],
+      activity_post_targets: [],
+    },
     // Auth user records for /auth/v1/admin/users* — GoTrue's admin surface.
     authUsers: [],
     // Email-link tokens for POST /auth/v1/verify + /admin/generate_link.
@@ -107,11 +155,15 @@ export async function startFakeSupabase() {
 
   function filteredRows(table, searchParams) {
     const filters = parseEqFilters(searchParams)
-    let rows = fake.tables[table].filter((row) =>
-      filters.every(([col, op, val]) =>
-        op === 'in' ? val.includes(String(row[col])) : String(row[col]) === val
+    let rows = fake.tables[table].filter((row) => rowMatches(row, filters))
+    const orClauses = parseOrClauses(searchParams)
+    if (orClauses) {
+      rows = rows.filter((row) =>
+        orClauses.some(({ col, term }) =>
+          String(row[col] ?? '').toLowerCase().includes(term)
+        )
       )
-    )
+    }
     rows = applyOrder(rows, searchParams.get('order'))
     const limit = Number.parseInt(searchParams.get('limit') ?? '', 10)
     if (Number.isFinite(limit)) rows = rows.slice(0, limit)
@@ -158,7 +210,30 @@ export async function startFakeSupabase() {
     if (req.method === 'POST') {
       const payload = JSON.parse(body.toString('utf8') || '[]')
       const rows = Array.isArray(payload) ? payload : [payload]
-      for (const row of rows) row.created_at ??= new Date().toISOString()
+      const prefer = req.headers.prefer ?? ''
+      const pk = TABLE_PK[table] ?? ['id']
+      for (const row of rows) {
+        row.created_at ??= new Date().toISOString()
+        if (pk.includes('id')) row.id ??= randomUUID()
+      }
+      if (prefer.includes('resolution=')) {
+        // upsert(..., {onConflict, ignoreDuplicates}) — merge on the PK;
+        // for these tables the incoming row is identical anyway.
+        for (const row of rows) {
+          const existing = fake.tables[table].find((r) =>
+            pk.every((col) => String(r[col]) === String(row[col]))
+          )
+          if (existing) Object.assign(existing, row)
+          else fake.tables[table].push(row)
+        }
+        if (prefer.includes('return=minimal')) {
+          respond(res, 201)
+          return
+        }
+        const wantsObject = (req.headers.accept ?? '').includes('application/vnd.pgrst.object+json')
+        respond(res, 201, wantsObject ? rows[0] : rows)
+        return
+      }
       if (table === 'registration_documents') {
         // Emulates the migration-06 trigger: an atomic per-registration cap
         // of 6. A rejected trigger raise aborts the whole statement, so the
@@ -193,16 +268,49 @@ export async function startFakeSupabase() {
       respond(res, 201, wantsObject ? rows[0] : rows)
       return
     }
+    if (req.method === 'PATCH') {
+      const filters = parseEqFilters(searchParams)
+      const patch = JSON.parse(body.toString('utf8') || '{}')
+      const matched = []
+      fake.tables[table] = fake.tables[table].map((row) => {
+        if (!rowMatches(row, filters)) return row
+        const updated = { ...row, ...patch }
+        matched.push(updated)
+        return updated
+      })
+      if ((req.headers.prefer ?? '').includes('return=minimal')) {
+        respond(res, 200)
+        return
+      }
+      const wantsObject = (req.headers.accept ?? '').includes('application/vnd.pgrst.object+json')
+      if (wantsObject) {
+        if (matched.length !== 1) {
+          respond(res, 406, {
+            code: 'PGRST116',
+            details: `Results contain ${matched.length} rows, application/vnd.pgrst.object+json requires 1 row`,
+            message: 'JSON object requested, multiple (or no) rows returned',
+          })
+          return
+        }
+        respond(res, 200, matched[0])
+        return
+      }
+      respond(res, 200, matched)
+      return
+    }
     if (req.method === 'DELETE') {
       const filters = parseEqFilters(searchParams)
-      const kept = fake.tables[table].filter(
-        (row) =>
-          !filters.every(([col, op, val]) =>
-            op === 'in' ? val.includes(String(row[col])) : String(row[col]) === val
-          )
-      )
+      const kept = fake.tables[table].filter((row) => !rowMatches(row, filters))
+      const removedRows = fake.tables[table].filter((row) => rowMatches(row, filters))
       const removed = fake.tables[table].length - kept.length
       fake.tables[table] = kept
+      if (table === 'activity_posts') {
+        // ON DELETE CASCADE — targets go with the post.
+        const gone = new Set(removedRows.map((r) => r.id))
+        fake.tables.activity_post_targets = fake.tables.activity_post_targets.filter(
+          (t) => !gone.has(t.post_id)
+        )
+      }
       respond(res, 200, Array.from({ length: removed }, () => ({})))
       return
     }

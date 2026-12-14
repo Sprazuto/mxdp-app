@@ -656,3 +656,22 @@
   - `GET /pendaftaran/masuk` → 200; `GET /dasbor` + `/dasbor/sandi` unauth → 307 `/pendaftaran/masuk`
   - Browser 390px + 1440px (real Chromium): login/interstitial/sandi-redirect — no horizontal overflow, zero console errors
 - **Residual (as documented):** real GoTrue TTL/single-use/RLS/`signOut('others')`/Secure-cookie semantics untested at live boundary (no accounts/data created — owner deferred live tests); `mx-po` grant is bearer-until-expiry (60 min), not server-single-use; signed staging cannot stop login-CSRF via a legitimate attacker-owned token (inherent design limit); proxy unauth redirect hardcodes `next=/dasbor` (pre-existing, deep path not preserved).
+
+## 2026-12-14: Phase 3 Daily Activities Increment — Admin Authoring + Parent Read-Only Feed
+
+### Completed Tasks
+- ✅ **Migration 08 (`supabase/migrations/08_daily_activities.sql`, idempotent, NOT applied live):** `activity_posts` (activity_date, title, body, status DRAFT/PUBLISHED, published_at, created_by audit) + `activity_post_targets` (post_id ↔ registration_id — the school-selected audience is always an explicit per-registration selection; no broadcast audience exists). RLS: parents (`authenticated`) SELECT only PUBLISHED posts whose targets intersect their own `registration_parents` links (migration 07), column-granted to the portal surface (created_by/updated_at stay service-role); targets readable only for own-linked registrations, which is also what lets the posts policy's EXISTS resolve under RLS. Zero write grants for anon/authenticated — service role only. Manual rollback documented.
+- ✅ **Types** `src/types/activity.ts` mirror the migration; `ParentActivity` enumerates exactly the granted columns.
+- ✅ **Admin authoring** `/admin/activities` (list + status filter + title/body search + pagination + target counts), `/admin/activities/new`, `/admin/activities/[id]` (edit + confirmed permanent delete) via `ActivityForm`/`DeleteActivityButton` (custom DatePicker/FormSelect/base-ui Checkbox, hidden-input FormData mirroring). Server actions in `lib/admin/activity-actions.ts` — `requireAdmin()` + service role + full server-side validation (publish requires ≥1 target; draft may be untargeted; targets verified against registrations; published_at stamps first publish only). Nav link added to the admin shell.
+- ✅ **Parent read-only feed** on `/dasbor`: "Aktivitas Harian" section under the registration cards — published posts for the parent's linked registrations with per-child name chips, per-request session verification unchanged. `lib/parent/activities.ts` is link-scoped at the query layer on top of RLS.
+- ✅ **Testing:** `fake-supabase.mjs` gained PATCH, upsert-resolution, `not.in` delete filters, `or(ilike)` search, PK defaults and post-delete cascade. Unit tests `lib/admin/activities.test.mjs` + `lib/parent/activities.test.mjs` (stub-layer query-shape proofs + real-client fake-server lifecycle; cross-family/draft denial proven at query layer — RLS itself is migration-asserted). E2E `e2e/activities.spec.ts` — signed-out redirects + no form leak at 390/1440 (mock-level only; no authorized session is possible without env).
+- ✅ **Degradation honesty:** pre-migration-08, admin pages show an "migration not applied" state and the parent feed returns empty — no crashes on the pre-08 schema.
+
+### Verification
+- ✅ `npx tsc --noEmit` — clean; `npx eslint src` — clean; `npm test` — 211/211; `npm run build` — all routes compile; `npx playwright test e2e/activities.spec.ts` — 6/6; `npm run build:scrollcraft` — no diff
+- ✅ Live `next start` probe: `/admin/activities*` unauth → 307 `/admin/login?error=config` (proxy), identical to sibling admin pages
+
+### Remaining gaps
+- ⏳ Migration 08 requires migrations 02+07 already applied live; apply via Management API (same method as 03–07) — NOT applied, no seed data created.
+- ⏳ No images/attachments (smallest safe scope — avoids a storage bucket + signed-URL pipeline); text-only posts. Broadcast/program-wide audience, parent read-receipts and per-registration inboxes are product follow-ups.
+- ⏳ Real RLS isolation and authorized admin/parent flows still need an authorized disposable project or owner sign-off; fake-server tests cover shipped code paths, not live policies.

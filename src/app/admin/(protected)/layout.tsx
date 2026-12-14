@@ -17,6 +17,7 @@ export default async function ProtectedAdminLayout({
             <Link href="/admin">Ringkasan</Link>
             <Link href="/admin/inquiries">Inquiries</Link>
             <Link href="/admin/registrations">Pendaftaran PPDB</Link>
+            <Link href="/admin/activities">Aktivitas</Link>
           </nav>
           <div className="adm-top__side">
             <span className="adm-user" title={user.email ?? undefined}>

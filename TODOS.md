@@ -139,3 +139,9 @@
   - [x] Rich floating ornaments on every section.
   - [x] Playful typography with font-black and gradient highlights.
   - [x] Updated TODOS.md and PROGRESS.md.
+## Phase 3 (continued): Parent Engagement Increments
+- [x] **Daily Activities Increment (migration 08)**
+  - [x] `activity_posts` + `activity_post_targets` tables with least-privilege RLS/grants — parents read only PUBLISHED posts targeted at their explicitly linked registrations; writes are service-role/admin-only.
+  - [x] Admin authoring: `/admin/activities` list/new/edit/delete with custom controls (DatePicker, FormSelect, Checkbox target picker).
+  - [x] Parent `/dasbor` read-only "Aktivitas Harian" feed with per-child target chips.
+  - [x] Unit (stub + fake-server) and mock e2e coverage; live apply/deployment intentionally left to owner.

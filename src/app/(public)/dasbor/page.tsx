@@ -6,11 +6,13 @@ import { createSupabaseAuthClient } from '@/lib/supabase/server'
 import { requireParent } from '@/lib/parent/auth'
 import { signOutParent } from '@/lib/parent/actions'
 import { listLinkedRegistrations } from '@/lib/parent/data'
+import { listVisibleActivities } from '@/lib/parent/activities'
 import {
   childDisplayName,
   registrationStatusCopy,
 } from '@/lib/registration-documents'
 import type { LinkedRegistration } from '@/types/parent'
+import type { ParentActivityView } from '@/types/activity'
 import type { RegistrationStatus } from '@/types/admin'
 
 /* Per-request session verification is the authorization boundary — this page
@@ -39,6 +41,23 @@ const fmtDate = (iso: string) =>
     month: 'long',
     year: 'numeric',
   })
+
+function ActivityCard({ activity }: { activity: ParentActivityView }) {
+  return (
+    <article className="form-card act-card">
+      <div className="act-card__head">
+        <span className="mx-chip mx-chip--sky">{fmtDate(activity.activity_date)}</span>
+        {activity.childNames.map((name) => (
+          <span key={name} className="mx-chip mx-chip--lav">
+            {name}
+          </span>
+        ))}
+      </div>
+      <h3 className="act-card__title">{activity.title}</h3>
+      <p className="act-card__body">{activity.body}</p>
+    </article>
+  )
+}
 
 function RegistrationCard({ registration }: { registration: LinkedRegistration }) {
   const copy = registrationStatusCopy(registration.status)
@@ -94,6 +113,19 @@ export default async function DasborPage() {
     console.error('[dasbor] linked registrations load failed:', e)
   }
 
+  /* Read-only activity feed: posts the school published for the parent's
+     linked registrations. Only queried when links loaded — a failed link
+     read shows the registration error state, not a phantom empty feed.
+     Migration 08 not applied yet → the data layer returns an empty list. */
+  let activities: ParentActivityView[] | null = null
+  if (registrations !== null && registrations.length > 0) {
+    try {
+      activities = await listVisibleActivities(supabase, user.id)
+    } catch (e) {
+      console.error('[dasbor] activities load failed:', e)
+    }
+  }
+
   return (
     <main id="konten" className="status-check">
       <div className="sc-wrap">
@@ -145,11 +177,38 @@ export default async function DasborPage() {
             </div>
           </div>
         ) : (
-          <div className="dasbor-grid">
-            {registrations.map((registration) => (
-              <RegistrationCard key={registration.id} registration={registration} />
-            ))}
-          </div>
+          <>
+            <div className="dasbor-grid">
+              {registrations.map((registration) => (
+                <RegistrationCard key={registration.id} registration={registration} />
+              ))}
+            </div>
+
+            <section
+              className="dasbor-acts"
+              aria-labelledby="dasbor-acts-title"
+            >
+              <h2 id="dasbor-acts-title" className="dasbor-acts__title">
+                Aktivitas Harian
+              </h2>
+              {activities === null ? (
+                <p className="form-note" role="status">
+                  Aktivitas belum bisa dimuat — muat ulang halaman ini atau
+                  coba lagi nanti.
+                </p>
+              ) : activities.length === 0 ? (
+                <p className="form-note">
+                  Belum ada aktivitas yang dibagikan sekolah untuk anak Anda.
+                </p>
+              ) : (
+                <div className="dasbor-acts__grid">
+                  {activities.map((activity) => (
+                    <ActivityCard key={activity.id} activity={activity} />
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
         )}
       </div>
     </main>
