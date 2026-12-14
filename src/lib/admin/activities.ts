@@ -48,13 +48,16 @@ export type ActivityValidation =
   | { ok: false; error: string }
 
 /* Registration option for the admin's school-selected audience picker —
-   only the columns the picker renders. */
+   the columns the picker renders plus the parent contact the post-publish
+   WhatsApp notice links need. */
 export interface TargetableRegistration {
   id: string
   registration_number: string
   child_full_name: string
   child_nickname: string | null
   program_applied: string
+  parent_name: string
+  parent_phone: string
 }
 
 /* Migration 10 may not be applied yet while this increment ships — a missing
@@ -259,7 +262,7 @@ export async function listTargetableRegistrations(
 ): Promise<TargetableRegistration[]> {
   const { data, error } = await client
     .from('registrations')
-    .select('id, registration_number, child_full_name, child_nickname, program_applied')
+    .select('id, registration_number, child_full_name, child_nickname, program_applied, parent_name, parent_phone')
     .order('created_at', { ascending: false })
     .limit(TARGETABLE_REGISTRATIONS_MAX)
   if (error) throw new AdminDataError(error.message)

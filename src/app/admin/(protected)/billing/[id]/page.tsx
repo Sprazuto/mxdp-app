@@ -1,10 +1,17 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
-import { Pencil } from 'lucide-react'
+import { MessageCircle, Pencil } from 'lucide-react'
 import { requireAdmin } from '@/lib/admin/auth'
 import { createServiceRoleClient } from '@/lib/supabase/service'
+import { getSite } from '@/lib/site-server'
 import { BillingDataError, getInvoiceBundle } from '@/lib/billing/data'
+import {
+  buildInvoiceReceiptMessage,
+  buildInvoiceReminderMessage,
+  hasWaNumber,
+  waChatHref,
+} from '@/lib/whatsapp/notify'
 import {
   formatIdr,
   INVOICE_DISPLAY_STATUS_LABELS,
@@ -39,6 +46,38 @@ export default async function InvoiceDetailPage({
   const today = todayIso()
   const display = invoiceDisplayStatus(invoice.status, invoice.due_date, today)
   const { paidIdr, remainingIdr } = paymentTotals(invoice.amount_idr, payments)
+
+  /* Admin-initiated WhatsApp notice — a wa.me link the admin chooses to open;
+     nothing is sent automatically. Shown for open (SENT/OVERDUE — SENT also
+     covers partially-paid balances via remainingIdr) and PAID invoices. */
+  let waNotifyHref: string | null = null
+  const notifiable = display === 'SENT' || display === 'OVERDUE' || display === 'PAID'
+  if (notifiable && registration && hasWaNumber(registration.parent_phone)) {
+    const site = await getSite()
+    const invoiceUrl = `${site.url}/dasbor/tagihan/${invoice.id}`
+    const base = {
+      siteName: site.name,
+      parentName: registration.parent_name,
+      childName: registration.child_full_name,
+      invoiceNumber: invoice.invoice_number,
+      invoiceUrl,
+    }
+    waNotifyHref =
+      display === 'PAID'
+        ? waChatHref(
+            registration.parent_phone,
+            buildInvoiceReceiptMessage({ ...base, amountIdr: formatIdr(invoice.amount_idr) })
+          )
+        : waChatHref(
+            registration.parent_phone,
+            buildInvoiceReminderMessage({
+              ...base,
+              amountDueIdr: formatIdr(remainingIdr),
+              dueDateLabel: formatDate(invoice.due_date),
+              overdue: display === 'OVERDUE',
+            })
+          )
+  }
 
   const fields: [string, React.ReactNode][] = [
     ['No. Invoice', <span key="n" className="adm-mono">{invoice.invoice_number}</span>],
@@ -88,6 +127,19 @@ export default async function InvoiceDetailPage({
         <div className="mx-card adm-detail__side">
           <InvoiceStatusControls invoiceId={invoice.id} status={invoice.status} />
           {invoice.status === 'DRAFT' && <DeleteDraftButton invoiceId={invoice.id} />}
+          {waNotifyHref && (
+            <div className="adm-wanotify">
+              <a
+                className="adm-wa adm-wa--cta"
+                href={waNotifyHref}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <MessageCircle aria-hidden="true" />
+                <span>Kabari via WhatsApp</span>
+              </a>
+            </div>
+          )}
         </div>
       </div>
 
