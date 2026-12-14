@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   buildCleanSql,
+  buildSeedSql,
   isDummyInvoiceNumber,
   isDummyParentEmail,
   isDummyPostTitle,
@@ -208,6 +209,64 @@ test('buildCleanSql: transaksi tunggal, trigger dinonaktifkan ter-scope, urutan 
   assert.ok(sql.indexOf('DELETE FROM public.invoices') < sql.indexOf('DELETE FROM public.registrations'))
   // guard DO block ada sebelum delete apa pun
   assert.ok(sql.indexOf('RAISE EXCEPTION') < sql.indexOf('DELETE FROM'))
+})
+
+test('buildCleanSql: default mempertahankan auth user dummy, --include-auth menghapusnya', () => {
+  const keep = buildCleanSql()
+  assert.ok(!keep.includes('DELETE FROM auth.users'))
+  // tautan registration_parents tetap dihapus walau user dipertahankan
+  assert.ok(keep.includes('DELETE FROM public.registration_parents'))
+  const withAuth = buildCleanSql({ includeAuth: true })
+  assert.ok(withAuth.includes('DELETE FROM auth.users'))
+  // urutan: auth.users setelah registrations (link sudah hilang)
+  assert.ok(withAuth.indexOf('DELETE FROM public.registrations') < withAuth.indexOf('DELETE FROM auth.users'))
+})
+
+// ---------------------------------------------------------------------------
+// buildSeedSql — set lengkap + id dipin (dirujuk verify-parent-rls-live.mjs).
+// ---------------------------------------------------------------------------
+
+test('buildSeedSql: mencakup seluruh fixture dummy dengan id yang dipin', () => {
+  const sql = buildSeedSql('admin@example.com')
+  // kedua registrasi + id pinned
+  assert.ok(sql.includes("'REG-DUMMY-001'") && sql.includes("'8ef7e7fa-e64f-4891-b28f-2bcc63f75d33'"))
+  assert.ok(sql.includes("'REG-DUMMY-002'") && sql.includes("'fd013195-d23c-4b70-b44e-6f41b5b2beb3'"))
+  // tiga invoice: 2 SENT + 1 DRAFT
+  for (const num of ['INV-DUMMY-001', 'INV-DUMMY-002', 'INV-DUMMY-003']) {
+    assert.ok(sql.includes(`'${num}'`), `${num} hilang`)
+  }
+  assert.ok(sql.includes("'1883843d-ce6a-4e4b-8117-0c5b041ce533'")) // DRAFT invoice id
+  // post PUBLISHED untuk REG-002 + post DRAFT untuk REG-001
+  assert.ok(sql.includes("'33f88d49-8e78-4f3b-b5f6-c241c22dc5cb'"))
+  assert.ok(sql.includes("'527ca8a4-a91d-4875-9a79-505539e8fece'"))
+  assert.ok(sql.includes('DUMMY — Draft Kegiatan'))
+  // attendance + payment REG-002
+  assert.ok(sql.includes("'bf4e65ed-ed68-4bc9-bab1-b811c661fbbe'"))
+  assert.ok(sql.includes("'2ac10d38-60b9-4771-a04d-7ae809e40eb5'"))
+  // satu transaksi
+  assert.ok(sql.startsWith('BEGIN;'))
+  assert.ok(sql.includes('\nCOMMIT;'))
+})
+
+test('buildSeedSql: hanya REG-DUMMY-001 yang ditautkan ke orang tua dummy', () => {
+  const sql = buildSeedSql('admin@example.com')
+  const linkInserts = sql.match(/INSERT INTO public\.registration_parents/g) ?? []
+  assert.equal(linkInserts.length, 1)
+  assert.ok(sql.includes("r.registration_number = 'REG-DUMMY-001' AND u.email = 'orangtua.dummy@example.com'"))
+})
+
+test('buildSeedSql: invoice DRAFT tidak menyetel status_changed_by, SENT menyetelnya', () => {
+  const sql = buildSeedSql('admin@example.com')
+  // statement INSERT per-invoice diakhiri ",'status', created_by, status_changed_by"
+  // tepat sebelum "FROM public.registrations"
+  const stmt = (num) =>
+    sql.split(';').find((s) => s.includes('INSERT INTO public.invoices') && s.includes(`'${num}'`)) ?? ''
+  const draftStmt = stmt('INV-DUMMY-003')
+  assert.ok(draftStmt.includes("'DRAFT'"), 'INV-DUMMY-003 harus DRAFT')
+  assert.ok(draftStmt.includes(', NULL\nFROM public.registrations'), 'status_changed_by DRAFT harus NULL')
+  const sentStmt = stmt('INV-DUMMY-001')
+  assert.ok(sentStmt.includes("'SENT'"))
+  assert.ok(!sentStmt.includes(', NULL\nFROM public.registrations'), 'status_changed_by SENT harus admin')
 })
 
 test('sqlString: escape single-quote', () => {
