@@ -58,39 +58,71 @@ export function isPlausibleTokenHash(
    shape-checked parameters in a SameSite=Strict, HttpOnly, short-lived
    cookie and renders a bare confirmation form; only the explicit POST
    redeems. SameSite=Strict means a cross-site POST carries no cookie → no
-   token → denial, which is the CSRF control (Origin is checked too). The
-   value is deliberately unsigned: the GoTrue token inside IS the
-   credential — tampering only produces a failed verifyOtp. */
+   token → denial, which is the CSRF control (Origin is checked too).
+   The payload is HMAC-signed (same key discipline as the grant) with a
+   server-checked issued-at: a cookie-tossed or tampered value is refused
+   before GoTrue, and expiry no longer relies on client Max-Age alone.
+   Honest residual: this does NOT stop login-CSRF via a legitimate token the
+   ATTACKER owns — a staged cookie minted for the attacker's own valid link
+   verifies fine; it only closes forgery/injection of unsigned material. */
 export const ONBOARDING_STAGING_COOKIE = 'mx-ct'
 export const ONBOARDING_STAGING_TTL_SECONDS = 10 * 60
 
-/* Wire format `v1|<type>|<tokenHash>|<uriEncodedNext>` — every character is
-   cookie-octet-legal. The value may arrive percent-encoded (Set-Cookie
-   serializes it) or raw (some parsers decode) — decode tolerantly. */
-export function encodeOnboardingStaging(
-  type: OnboardingLinkType,
-  tokenHash: string,
-  next: string
-): string {
-  return ['v1', type, tokenHash, encodeURIComponent(next)].join('|')
-}
-
-export function decodeOnboardingStaging(
-  raw: string | null | undefined
-): { type: OnboardingLinkType; tokenHash: string; next: string } | null {
-  if (!raw) return null
-  let decoded = raw
+/* Wire format `v1|<iat>|<type>|<tokenHash>|<uriEncodedNext>|<hmac-hex>` —
+   every character is cookie-octet-legal. Set-Cookie percent-encodes the
+   whole value and request parsers may decode it once — so split on `|`
+   directly first, and only then try ONE outer decode; decoding blindly
+   twice would corrupt the inner-encoded `next` that was signed. */
+function splitOnboardingStaging(raw: string): string[] | null {
+  const direct = raw.split('|')
+  if (direct.length === 6) return direct
   try {
-    if (decoded.includes('%')) decoded = decodeURIComponent(decoded)
+    const decoded = decodeURIComponent(raw).split('|')
+    return decoded.length === 6 ? decoded : null
   } catch {
     return null
   }
-  const parts = decoded.split('|')
-  if (parts.length !== 4 || parts[0] !== 'v1') return null
-  const [, type, tokenHash, nextRaw] = parts
+}
+export function signOnboardingStaging(
+  type: OnboardingLinkType,
+  tokenHash: string,
+  next: string,
+  issuedAtSeconds: number,
+  secret: string
+): string {
+  const payload = [
+    'v1',
+    String(issuedAtSeconds),
+    type,
+    tokenHash,
+    encodeURIComponent(next),
+  ].join('|')
+  const sig = createHmac('sha256', secret).update(payload).digest('hex')
+  return `${payload}|${sig}`
+}
+
+export function verifyOnboardingStaging(
+  raw: string | null | undefined,
+  secret: string,
+  nowSeconds: number,
+  ttlSeconds: number = ONBOARDING_STAGING_TTL_SECONDS
+): { type: OnboardingLinkType; tokenHash: string; next: string } | null {
+  if (!raw || !secret) return null
+  const parts = splitOnboardingStaging(raw)
+  if (!parts || parts[0] !== 'v1') return null
+  const [, issuedAtRaw, type, tokenHash, nextRaw, sig] = parts
+  const issuedAt = Number.parseInt(issuedAtRaw, 10)
+  if (!Number.isFinite(issuedAt)) return null
+  if (issuedAt > nowSeconds + 60) return null // not-from-the-future skew guard
+  if (nowSeconds - issuedAt > ttlSeconds) return null
   if (!isOnboardingLinkType(type) || !isPlausibleTokenHash(tokenHash)) {
     return null
   }
+  const expected = createHmac('sha256', secret)
+    .update(parts.slice(0, 5).join('|'))
+    .digest('hex')
+  if (expected.length !== sig.length) return null
+  if (!timingSafeEqual(Buffer.from(expected), Buffer.from(sig))) return null
   try {
     return {
       type,

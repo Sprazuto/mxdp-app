@@ -12,11 +12,11 @@ import {
   ONBOARDING_STAGING_COOKIE,
   ONBOARDING_STAGING_TTL_SECONDS,
   PARENT_SET_PASSWORD_PATH,
-  decodeOnboardingStaging,
-  encodeOnboardingStaging,
   isOnboardingLinkType,
   isPlausibleTokenHash,
   signOnboardingGrant,
+  signOnboardingStaging,
+  verifyOnboardingStaging,
 } from '@/lib/parent/onboarding'
 import { PARENT_LOGIN_PATH, sanitizeParentNext } from '@/lib/parent/access'
 import { SITE } from '@/lib/site'
@@ -133,9 +133,10 @@ async function throttle(request: NextRequest): Promise<boolean> {
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams
 
-  // The grant-signing secret is required downstream — fail fast rather
-  // than stage a redemption that cannot complete.
-  if (!isSupabaseConfigured() || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  // The signing secret stamps the staged cookie and (later) the grant —
+  // fail fast rather than stage a redemption that cannot complete.
+  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!isSupabaseConfigured() || !secret) {
     return redirectResponse(request, `${PARENT_LOGIN_PATH}?error=config`)
   }
 
@@ -165,7 +166,13 @@ export async function GET(request: NextRequest) {
   })
   response.cookies.set(
     ONBOARDING_STAGING_COOKIE,
-    encodeOnboardingStaging(type, tokenHash, next),
+    signOnboardingStaging(
+      type,
+      tokenHash,
+      next,
+      Math.floor(Date.now() / 1000),
+      secret
+    ),
     stagingCookieOptions()
   )
   return response
@@ -188,24 +195,26 @@ export async function POST(request: NextRequest) {
     return redirectResponse(request, GENERIC_FAILURE)
   }
 
-  const staged = decodeOnboardingStaging(
-    request.cookies.get(ONBOARDING_STAGING_COOKIE)?.value
-  )
-  if (!staged) {
-    return redirectResponse(request, GENERIC_FAILURE)
-  }
-
-  // Check the grant-signing secret BEFORE touching GoTrue — consuming the
-  // single-use token and only then discovering we cannot stamp the grant
-  // would silently burn the parent's link.
+  // Check the signing secret BEFORE anything else — it verifies the staged
+  // cookie and later stamps the grant; without it the staged material is
+  // unreadable and consuming the token could never complete.
   const secret = process.env.SUPABASE_SERVICE_ROLE_KEY
   if (!secret) {
     console.error(
-      '[auth/confirm] SUPABASE_SERVICE_ROLE_KEY missing; cannot stamp onboarding grant'
+      '[auth/confirm] SUPABASE_SERVICE_ROLE_KEY missing; cannot verify staging or stamp onboarding grant'
     )
     return clearStaging(
       redirectResponse(request, `${PARENT_LOGIN_PATH}?error=config`)
     )
+  }
+
+  const staged = verifyOnboardingStaging(
+    request.cookies.get(ONBOARDING_STAGING_COOKIE)?.value,
+    secret,
+    Math.floor(Date.now() / 1000)
+  )
+  if (!staged) {
+    return redirectResponse(request, GENERIC_FAILURE)
   }
 
   // Session cookies land on whichever response wins: the SSR client buffers

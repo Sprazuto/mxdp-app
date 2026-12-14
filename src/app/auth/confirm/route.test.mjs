@@ -18,7 +18,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
 const { NextRequest } = await import('next/server.js')
 const { GET, POST } = await import('./route.ts')
 const { resetRateLimitState } = await import('../../../lib/rate-limit.ts')
-const { verifyOnboardingGrant } = await import('../../../lib/parent/onboarding.ts')
+const { signOnboardingStaging, verifyOnboardingGrant } = await import('../../../lib/parent/onboarding.ts')
 
 const BASE = 'http://localhost:3000'
 
@@ -186,12 +186,15 @@ test('a POST without the staged cookie is denied without reaching GoTrue', async
   assert.equal(verifyCalls().length, 0)
 })
 
-test('a POST with a forged staging cookie is denied without reaching GoTrue', async () => {
+test('a POST with an unsigned or tampered staging cookie is denied without reaching GoTrue', async () => {
+  const good = signOnboardingStaging('invite', 'plausible-token-123', '/dasbor', Math.floor(Date.now() / 1000), 'test-service-role-key')
+  const [, iat, type, token, next, sig] = good.split('|')
   for (const forged of [
     'mx-ct=garbage',
-    'mx-ct=v1|signup|plausible-token-123|/dasbor',
+    `mx-ct=v1|${iat}|${type}|${token}|${next}`,                       // unsigned
+    `mx-ct=v1|${iat}|${type}|forged-token-1|${next}|${sig}`,         // tampered token
+    `mx-ct=v1|${iat}|${type}|${token}|${next}|${'0'.repeat(64)}`,    // wrong sig
     'mx-ct=v1|invite|has%20space|/dasbor',
-    'mx-ct=v2|invite|plausible-token-123|/dasbor',
   ]) {
     const response = await POST(postRequest({ headers: { cookie: forged } }))
     assert.equal(
@@ -200,15 +203,16 @@ test('a POST with a forged staging cookie is denied without reaching GoTrue', as
       forged
     )
   }
-  // Shape-invalid cookies never reach GoTrue — decode rejects them first.
+  // Bad signatures/shapes never reach GoTrue — verify rejects them first.
   assert.equal(verifyCalls().length, 0)
 })
 
-test('a shape-valid but unknown staged token fails at GoTrue, generically', async () => {
-  // Decode cannot know the token is unminted — verifyOtp is the real check
-  // and denies it with the same generic redirect.
+test('a properly-signed cookie for an unminted token fails at GoTrue, generically', async () => {
+  // Signature proves OUR GET staged it, but the token itself may be dead —
+  // verifyOtp is the real check and denies it with the generic redirect.
+  const staged = signOnboardingStaging('invite', 'not-real-token', '/dasbor', Math.floor(Date.now() / 1000), 'test-service-role-key')
   const response = await POST(
-    postRequest({ headers: { cookie: 'mx-ct=v1|invite|not-real-token|/dasbor' } })
+    postRequest({ headers: { cookie: `mx-ct=${encodeURIComponent(staged)}` } })
   )
   assert.equal(
     response.headers.get('location'),

@@ -6,13 +6,14 @@ import assert from 'node:assert/strict'
 import {
   buildOnboardingConfirmUrl,
   buildOnboardingDeliveryMessage,
-  decodeOnboardingStaging,
-  encodeOnboardingStaging,
   isOnboardingLinkType,
   isPlausibleTokenHash,
   signOnboardingGrant,
+  signOnboardingStaging,
   verifyOnboardingGrant,
+  verifyOnboardingStaging,
   ONBOARDING_GRANT_TTL_SECONDS,
+  ONBOARDING_STAGING_TTL_SECONDS,
 } from './onboarding.ts'
 import { validateParentPassword } from './access.ts'
 
@@ -100,11 +101,13 @@ test('password policy rejects short, long and weak secrets', () => {
 
 // --- staged-redemption cookie -------------------------------------------------
 
-test('staging encodes and decodes token, type and next', () => {
-  const wire = encodeOnboardingStaging('invite', 'tok-123_ABC.xyz', '/dasbor/sandi')
-  // Both the raw and the percent-encoded (Set-Cookie-serialized) forms decode.
+const NOW = 1_760_000_000
+
+test('staging signs and verifies token, type and next', () => {
+  const wire = signOnboardingStaging('invite', 'tok-123_ABC.xyz', '/dasbor/sandi', NOW, SECRET)
+  // Both the raw and the percent-encoded (Set-Cookie-serialized) forms verify.
   for (const raw of [wire, encodeURIComponent(wire)]) {
-    const staged = decodeOnboardingStaging(raw)
+    const staged = verifyOnboardingStaging(raw, SECRET, NOW)
     assert.equal(staged?.type, 'invite')
     assert.equal(staged?.tokenHash, 'tok-123_ABC.xyz')
     assert.equal(staged?.next, '/dasbor/sandi')
@@ -112,25 +115,27 @@ test('staging encodes and decodes token, type and next', () => {
 })
 
 test('staging rejects malformed, tampered and hostile values', () => {
+  const good = signOnboardingStaging('invite', 'tok-12345', '/dasbor', NOW, SECRET)
+  const [, iat, type, token, next, sig] = good.split('|')
   for (const bad of [
-    undefined, null, '', 'v1', 'v1|invite|tok',
-    'v2|invite|tok-12345|/dasbor',           // wrong version
-    'v1|signup|tok-12345|/dasbor',           // non-onboarding type
-    'v1|invite|has space|/dasbor',           // implausible token
-    'v1|invite|tok-12345|/dasbor|extra',     // extra field
-    'v1|invite|tok-12345|%E0%A4%A',          // broken percent-encoding
+    undefined, null, '', 'v1', good.slice(0, -1),
+    `v1|${iat}|${type}|${token}|${next}`,                          // missing signature
+    `v1|${iat}|${type}|${token}|${next}|${sig.slice(0, -1)}x`,     // flipped sig char
+    `v1|${iat}|${type}|other-token-1|${next}|${sig}`,              // swapped token
+    `v1|${iat}|recovery|${token}|${next}|${sig}`,                  // swapped type
+    `v1|${iat}|${type}|${token}|%2Fevil|${sig}`,                   // swapped next
+    signOnboardingStaging('invite', 'tok-12345', '/dasbor', NOW, 'different-secret'),
+    signOnboardingStaging('invite', 'tok-12345', '/dasbor', NOW - ONBOARDING_STAGING_TTL_SECONDS - 1, SECRET), // expired
+    signOnboardingStaging('invite', 'tok-12345', '/dasbor', NOW + 300, SECRET), // future-dated
   ]) {
-    assert.equal(decodeOnboardingStaging(bad), null, String(bad))
+    assert.equal(verifyOnboardingStaging(bad, SECRET, NOW), null, String(bad))
   }
-  // A hostile staged `next` is re-sanitized to the portal default.
-  assert.equal(
-    decodeOnboardingStaging('v1|invite|tok-12345|https%3A%2F%2Fevil.example')?.next,
-    '/dasbor'
-  )
-  assert.equal(
-    decodeOnboardingStaging('v1|invite|tok-12345|%2F%2Fevil.example')?.next,
-    '/dasbor'
-  )
+})
+
+test('staging never verifies without the secret', () => {
+  const wire = signOnboardingStaging('invite', 'tok-12345', '/dasbor', NOW, SECRET)
+  assert.equal(verifyOnboardingStaging(wire, '', NOW), null)
+  assert.equal(verifyOnboardingStaging(wire, 'wrong', NOW), null)
 })
 
 // --- confirm URL + delivery message -------------------------------------------

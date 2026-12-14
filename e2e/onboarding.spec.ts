@@ -72,6 +72,31 @@ test('a POST without the staged cookie is denied', async ({ request }) => {
   )
 })
 
+/* Framework-level header regression: the /auth/confirm headers() entry in
+   next.config must give EVERY method the lockdown posture — the global
+   CSP/Referrer-Policy must not win. (Verified live against `next start`,
+   not just the route handler.) */
+for (const method of ['get', 'head', 'post'] as const) {
+  test(`${method.toUpperCase()} /auth/confirm carries the lockdown headers`, async ({
+    request,
+  }) => {
+    const response = await request[method](
+      `/auth/confirm?token_hash=made-up-token-1&type=invite`,
+      { maxRedirects: 0 }
+    )
+    const headers = response.headers()
+    expect(headers['referrer-policy']).toBe('no-referrer')
+    expect(headers['content-security-policy'] ?? '').toContain(
+      "default-src 'none'"
+    )
+    expect(headers['x-robots-tag'] ?? '').toContain('noindex')
+    expect(headers['cache-control'] ?? '').toContain('no-store')
+    // ...and the global hardening still applies on top.
+    expect(headers['x-content-type-options']).toBe('nosniff')
+    expect(headers['x-frame-options']).toBe('DENY')
+  })
+}
+
 for (const viewport of widths) {
   test.describe(`parent onboarding surfaces @ ${viewport.width}px`, () => {
     test.use({ viewport })

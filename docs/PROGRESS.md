@@ -628,3 +628,17 @@
 ### Remaining gaps
 - ⏳ Live-path verification (real GoTrue generateLink→verifyOtp→updateUser, real RLS isolation, real SameSite=Strict cookie behavior over https) still needs an authorized disposable project or owner sign-off.
 - ⏳ The onboarding grant remains bearer-until-expiry within its 1h TTL — a server-side consumed-jti store would close replay within the TTL but requires a table migration (proposed follow-up, not applied).
+
+## 2026-12-14: Final Hardening — Framework-Level /auth/confirm Headers + Signed Staging (PR #18 review #2)
+
+### Completed Tasks
+- ✅ **Route-specific headers fixed at framework level:** `next.config.js` headers() gained a `/auth/confirm` source (after the `/:path*` global so its keys win for this path only): `Cache-Control: no-store`, `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`. The re-review found the global `strict-origin-when-cross-origin` + site CSP were overriding the route-set values on real responses — verified live on `next start` that GET/HEAD/POST now all emit the lockdown set while global hardening (nosniff, XFO, Permissions-Policy, HSTS) still applies.
+- ✅ **Staging cookie is now HMAC-signed** (`v1|<iat>|<type>|<tokenHash>|<encodedNext>|<sig>`, same service-role-key discipline as the grant) with a server-enforced 10-min issued-at expiry — a forged or cookie-tossed staging value is refused before GoTrue; expiry no longer relies on client Max-Age. Decode splits on `|` first and tolerates a single outer percent-decode (parser-dependent), preserving the signed inner encoding. Documented residual: this cannot stop login-CSRF via a legitimate attacker-owned token — inherent to staging designs; /dasbor/sandi still displays the target account.
+- ✅ **Framework-level regression tests** in `e2e/onboarding.spec.ts` assert the effective response headers for GET, HEAD and POST against the real server — no-store, no-referrer, noindex, lockdown CSP, plus global nosniff/XFO intact.
+
+### Verification
+- ✅ `npx tsc --noEmit` — clean; `npx eslint src` — clean; `npm test` — 195/195; `npm run build` — clean; `npx playwright test` — 44/44
+- ✅ Live `next start` probe: GET/HEAD/POST `/auth/confirm` → `CSP: default-src 'none'; style-src 'unsafe-inline'`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`
+
+### Remaining gaps
+- ⏳ Same live-scope residuals as before: real GoTrue/RLS/https-cookie behavior unproven without an authorized disposable project; grant still bearer-until-expiry (consumed-jti store = migration follow-up, not applied).

@@ -57,6 +57,18 @@ const nextConfig = {
         headers: securityHeaders,
       },
       {
+        source: '/auth/confirm',
+        headers: [
+          { key: 'Cache-Control', value: 'no-store' },
+          {
+            key: 'Content-Security-Policy',
+            value: "default-src 'none'; style-src 'unsafe-inline'",
+          },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+        ],
+      },
+      {
         source: '/admin/:path*',
         headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
       },
