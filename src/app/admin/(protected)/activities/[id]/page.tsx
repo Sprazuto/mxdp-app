@@ -1,9 +1,17 @@
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
+import { MessageCircle } from 'lucide-react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ActivityPost } from '@/types/activity'
 import { requireAdmin } from '@/lib/admin/auth'
 import { createServiceRoleClient } from '@/lib/supabase/service'
+import { getSite } from '@/lib/site-server'
+import {
+  buildActivityMessage,
+  hasWaNumber,
+  waChatHref,
+} from '@/lib/whatsapp/notify'
+import { childDisplayName } from '@/lib/registration-documents'
 import {
   getActivityPost,
   isMissingActivityTable,
@@ -69,6 +77,14 @@ export default async function ActivityDetailPage({
     listActivityTargetIds(client, post.id),
   ])
 
+  /* Post-publish, one admin-initiated wa.me button per targeted registration —
+     the admin opens each chat by hand; nothing is sent automatically. */
+  const notifyTargets =
+    post.status === 'PUBLISHED'
+      ? targets.filter((t) => selectedTargets.includes(t.id))
+      : []
+  const site = notifyTargets.length > 0 ? await getSite() : null
+
   const meta: [string, React.ReactNode][] = [
     ['Tanggal Kegiatan', formatDate(post.activity_date)],
     ['Dibuat', formatDateTime(post.created_at)],
@@ -101,6 +117,44 @@ export default async function ActivityDetailPage({
           </div>
         ))}
       </dl>
+
+      {site && notifyTargets.length > 0 && (
+        <div className="mx-card adm-wanotify-card">
+          <h2 className="adm-wanotify__title">Kabari Orang Tua</h2>
+          <ul className="adm-wanotify__list">
+            {notifyTargets.map((reg) => (
+              <li key={reg.id} className="adm-wanotify__row">
+                <span className="adm-wanotify__who">
+                  {childDisplayName(reg.child_nickname, reg.child_full_name)}{' '}
+                  <span className="adm-mono">{reg.registration_number}</span>
+                </span>
+                {hasWaNumber(reg.parent_phone) ? (
+                  <a
+                    className="adm-wa adm-wa--cta"
+                    href={waChatHref(
+                      reg.parent_phone,
+                      buildActivityMessage({
+                        siteName: site.name,
+                        parentName: reg.parent_name,
+                        childName: childDisplayName(reg.child_nickname, reg.child_full_name),
+                        activityTitle: post.title,
+                        dashboardUrl: `${site.url}/dasbor`,
+                      })
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <MessageCircle aria-hidden="true" />
+                    <span>Kabari via WhatsApp</span>
+                  </a>
+                ) : (
+                  <span className="adm-wanotify__nophone">Tanpa nomor WhatsApp</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="mx-card adm-actform-wrap">
         <ActivityForm

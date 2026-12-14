@@ -191,6 +191,7 @@ export interface InvoiceBundle {
     registration_number: string
     child_full_name: string
     parent_name: string
+    parent_phone: string
   } | null
   payments: InvoicePayment[]
 }
@@ -211,15 +212,15 @@ export async function getInvoiceBundle(
 async function registrationLabelsFull(
   client: QueryClient,
   registrationIds: string[]
-): Promise<Map<string, { registration_number: string; child_full_name: string; parent_name: string }>> {
+): Promise<Map<string, { registration_number: string; child_full_name: string; parent_name: string; parent_phone: string }>> {
   const labels = new Map<
     string,
-    { registration_number: string; child_full_name: string; parent_name: string }
+    { registration_number: string; child_full_name: string; parent_name: string; parent_phone: string }
   >()
   if (registrationIds.length === 0) return labels
   const { data, error } = await client
     .from('registrations')
-    .select('id, registration_number, child_full_name, parent_name')
+    .select('id, registration_number, child_full_name, parent_name, parent_phone')
     .in('id', registrationIds)
   if (error) throw new BillingDataError(error.message)
   for (const row of data ?? []) {
@@ -228,11 +229,13 @@ async function registrationLabelsFull(
       registration_number: string
       child_full_name: string
       parent_name: string
+      parent_phone: string
     }
     labels.set(r.id, {
       registration_number: r.registration_number,
       child_full_name: r.child_full_name,
       parent_name: r.parent_name,
+      parent_phone: r.parent_phone,
     })
   }
   return labels

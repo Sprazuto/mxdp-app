@@ -1,7 +1,7 @@
 /* Status-change notification helpers — pure (no next/*, supabase or Resend
    imports) so the decision logic stays unit-testable under `node --test`.
    The Resend send itself lives in the server action. */
-import { waHref } from './access.ts'
+import { waChatHref } from '../whatsapp/notify.ts'
 
 export type NotifyRecordKind = 'inquiry' | 'registration'
 
@@ -50,7 +50,7 @@ function subjectFor(target: NotifyTarget): string {
 /* WhatsApp deep link: wa.me with the 0 trunk prefix normalized to 62 and the
    message body URL-encoded — sent to the admin, never auto-sent. */
 export function waMessageHref(phone: string, message: string): string {
-  return `${waHref(phone)}?text=${encodeURIComponent(message)}`
+  return waChatHref(phone, message)
 }
 
 export function buildStatusMessage(

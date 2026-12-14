@@ -1,5 +1,6 @@
 /* Pure helpers for the MXDP Admin area — no next/* or supabase imports so the
    module stays unit-testable under plain `node --test`. */
+import { normalizeWaNumber } from '../whatsapp/notify.ts'
 
 export function adminEmails(): string[] {
   return (process.env.ADMIN_EMAILS ?? '')
@@ -13,12 +14,10 @@ export function isAdminEmail(email: string | null | undefined): boolean {
   return adminEmails().includes(email.trim().toLowerCase())
 }
 
-/* wa.me requires an international number with no punctuation. Submissions are
-   Indonesian: a leading 0 is the domestic trunk prefix, so map it to 62. */
+/* wa.me requires an international number with no punctuation — the canonical
+   normalization lives in lib/whatsapp/notify.ts (leading 0 → 62). */
 export function waHref(phone: string): string {
-  let digits = phone.replace(/\D/g, '')
-  if (digits.startsWith('0')) digits = `62${digits.slice(1)}`
-  return `https://wa.me/${digits}`
+  return `https://wa.me/${normalizeWaNumber(phone)}`
 }
 
 /* User input feeds PostgREST `.or('col.ilike.%term%')` filters; strip the

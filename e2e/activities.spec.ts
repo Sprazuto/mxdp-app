@@ -31,6 +31,9 @@ for (const viewport of widths) {
         expect(body).not.toContain('adm-actform')
         expect(body).not.toContain('act-targets')
         expect(body).not.toContain('Buat Aktivitas')
+        // The per-target WhatsApp notice list must never leak signed out.
+        expect(body).not.toContain('adm-wanotify')
+        expect(body).not.toContain('Kabari via WhatsApp')
       })
     }
   })
