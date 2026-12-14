@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { NavLink as Link } from '@/components/nav-link'
 import type { Metadata } from 'next'
 import { Download } from 'lucide-react'
 import { requireAdmin } from '@/lib/admin/auth'
@@ -44,6 +44,7 @@ export default async function RegistrationsPage({
         <a
           className="mx-btn mx-btn--ghost adm-export"
           href={`/admin/export/registrations${queryString({ status, q })}`}
+          download
         >
           <Download aria-hidden="true" /> Ekspor CSV
         </a>

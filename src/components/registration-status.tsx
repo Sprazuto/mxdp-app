@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import { NavLink as Link } from '@/components/nav-link'
 import { useId, useRef, useState } from 'react'
 import type { DragEvent, FormEvent, KeyboardEvent, ReactNode } from 'react'
 import {

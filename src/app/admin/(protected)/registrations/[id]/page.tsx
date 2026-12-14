@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { NavLink as Link } from '@/components/nav-link'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import { requireAdmin } from '@/lib/admin/auth'

@@ -19,6 +19,7 @@ const RESOLVED_EXTENSIONS = ['.ts', '.tsx', '.mts', '.js', '.mjs']
    file is next/server.js — the exact same module Next apps import. */
 const SPECIFIER_REWRITES = new Map([
   ['next/server', 'next/server.js'],
+  ['next/link', 'next/link.js'],
   ['next/navigation', 'next/navigation.js'],
   ['next/headers', 'next/headers.js'],
   ['next/cache', 'next/cache.js'],

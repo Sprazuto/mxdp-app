@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import { NavLink as Link } from '@/components/nav-link'
 import { useSyncExternalStore } from 'react'
 import { PARENT_DASHBOARD_PATH, PARENT_LOGIN_PATH } from '@/lib/parent/access'
 

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import { NavLink as Link } from '@/components/nav-link'
 import { AlertCircle, ArrowLeft, ReceiptText } from 'lucide-react'
 import { getSite } from '@/lib/site-server'
 import { createSupabaseAuthClient } from '@/lib/supabase/server'
