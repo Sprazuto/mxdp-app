@@ -429,7 +429,7 @@ export async function recordPayment(
     note: payment.note,
     recorded_by: recordedBy,
   })
-  if (error) throw new BillingDataError(error.message)
+  if (error) throw new BillingDataError(paymentErrorMessage(error))
 
   const { paidIdr } = paymentTotals(invoice.amount_idr, await listInvoicePayments(client, invoice.id))
   if (paidIdr >= invoice.amount_idr) {
@@ -441,6 +441,16 @@ export async function recordPayment(
 
 function remainingMessage(paidIdr: number, amountIdr: number): string {
   return `Rp${(amountIdr - paidIdr).toLocaleString('id-ID')}`
+}
+
+/* The migration-11 trigger raises 23514 'payment_exceeds_balance' when a
+   racing payment consumed the balance between our read and our insert —
+   translate it so the admin sees a reason, not Postgres text. */
+function paymentErrorMessage(error: { code?: string; message?: string }): string {
+  if (error.code === '23514' && (error.message ?? '').includes('payment_exceeds_balance')) {
+    return 'Jumlah melebihi sisa tagihan — pembayaran lain baru saja dicatat. Muat ulang halaman.'
+  }
+  return error.message ?? 'Pembayaran gagal dicatat.'
 }
 
 /* Correction path: remove a mis-recorded payment. On a PAID invoice the
