@@ -17,9 +17,12 @@
  *           --dry-run mencetak apa yang akan dihapus (id + hitungan) tanpa
  *           menulis apa pun. Dokumen Sanity hanya ikut dihapus bila
  *           --with-sanity diberikan (default: disimpan; --keep-sanity adalah
- *           bentuk eksplisit dari default itu). Auth user dummy juga
+ *           bentuk eksplisit dari default itu). Auth user orang tua dummy
  *           DIPERTAHANKAN secara default supaya login orang tua dummy tetap
- *           jalan — hapus dengan --include-auth.
+ *           jalan — hapus dengan --include-auth. Akun auth yatim (daftar
+ *           eksplisit STRAY_DUMMY_AUTH_EMAILS — fixture sekali pakai tanpa
+ *           tautan) SELALU dihapus oleh clean: mereka tidak punya alasan
+ *           sah untuk bertahan, tidak seperti login orang tua dummy.
  *
  * Kredensial (tidak pernah dicetak):
  *   SUPABASE_ACCESS_TOKEN — Management API; fallback: item Keychain
@@ -32,6 +35,8 @@
  *   - registrations.registration_number diawali 'REG-DUMMY-'
  *   - invoices.invoice_number diawali 'INV-DUMMY-'
  *   - auth.users.email diawali 'orangtua.dummy' DAN diakhiri '@example.com'
+ *   - auth.users.email persis salah satu STRAY_DUMMY_AUTH_EMAILS (akun yatim;
+ *     daftar literal — TIDAK pernah pola longgar seperti '%@example.com')
  *   - activity_posts.title memuat 'dummy' (case-insensitive)
  *   - dokumen Sanity dengan marker contoh/dummy di field identitas
  *     (_id, title, name, label, badge, slug.current)
@@ -84,6 +89,30 @@ export const isDummyInvoiceNumber = (v) =>
 /** Auth user dummy: email mulai 'orangtua.dummy' dan berakhir '@example.com'. */
 export const isDummyParentEmail = (v) =>
   typeof v === 'string' && v.startsWith('orangtua.dummy') && v.endsWith('@example.com')
+
+// Akun auth YATIM peninggalan sesi uji — fixture sekali pakai tanpa tautan ke
+// registrasi mana pun. Daftar ini EKSPLISIT per-email (bukan pola) supaya
+// clean tidak pernah bisa mencocokkan user @example.com sembarangan: menambah
+// entri baru berarti menyatakan "akun ini memang sampah uji". Berbeda dengan
+// login orang tua dummy, akun yatim SELALU dihapus oleh clean (tanpa perlu
+// --include-auth) karena tidak ada fixture yang bergantung padanya.
+export const STRAY_DUMMY_AUTH_EMAILS = new Set([
+  'admin.dummy@example.com',
+  'admin.preview@example.com',
+  'admin.preview2@example.com',
+])
+
+/** Auth user yatim: email persis salah satu STRAY_DUMMY_AUTH_EMAILS. */
+export const isStrayDummyAuthEmail = (v) => STRAY_DUMMY_AUTH_EMAILS.has(v)
+
+/** Kandidat akun yatim baru: user @example.com di luar dua pola dikenal di
+ *  atas. Tidak pernah dihapus otomatis — hanya dilaporkan oleh status dan
+ *  clean --dry-run supaya orphan berikutnya terlihat. */
+export const isOrphanAuthEmailCandidate = (v) =>
+  typeof v === 'string' &&
+  v.endsWith('@example.com') &&
+  !isDummyParentEmail(v) &&
+  !isStrayDummyAuthEmail(v)
 
 /** Activity post dummy: judul memuat kata 'dummy' (case-insensitive). */
 export const isDummyPostTitle = (v) => typeof v === 'string' && /dummy/i.test(v)
@@ -196,18 +225,23 @@ export function selectDummyRows(s) {
   const authUserIds = new Set(
     s.authUsers.filter((u) => isDummyParentEmail(u.email)).map((u) => u.id)
   )
+  const strayAuthUserIds = new Set(
+    s.authUsers.filter((u) => isStrayDummyAuthEmail(u.email)).map((u) => u.id)
+  )
+  const orphanAuthUsers = s.authUsers.filter((u) => isOrphanAuthEmailCandidate(u.email))
   const registrationParentKeys = new Set()
   for (const rp of s.registrationParents) {
     const regDummy = registrationIds.has(rp.registration_id)
     const userDummy = authUserIds.has(rp.parent_user_id)
-    if (userDummy && !regDummy) {
+    const userStray = strayAuthUserIds.has(rp.parent_user_id)
+    if ((userDummy || userStray) && !regDummy) {
       violations.push({
         table: 'registration_parents',
         id: parentLinkKey(rp),
         reason: 'user auth dummy tertaut ke registrasi non-dummy',
       })
     }
-    if (regDummy || userDummy) registrationParentKeys.add(parentLinkKey(rp))
+    if (regDummy || userDummy || userStray) registrationParentKeys.add(parentLinkKey(rp))
   }
 
   const sanityDocIds = new Set(
@@ -225,6 +259,8 @@ export function selectDummyRows(s) {
     storageObjectNames,
     registrationParentKeys,
     authUserIds,
+    strayAuthUserIds,
+    orphanAuthUsers,
     sanityDocIds,
     violations,
   }
@@ -239,6 +275,7 @@ export function buildCleanSql({ includeAuth = false } = {}) {
   const REG = `registration_number LIKE 'REG-DUMMY-%'`
   const INV = `invoice_number LIKE 'INV-DUMMY-%'`
   const EMAIL = `email LIKE 'orangtua.dummy%@example.com'`
+  const STRAY = `email IN (${[...STRAY_DUMMY_AUTH_EMAILS].map(sqlString).join(', ')})`
   const POST = `title ILIKE '%dummy%'`
   return `
 BEGIN;
@@ -269,6 +306,14 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'dummy_clean_guard: user dummy tertaut ke registrasi non-dummy';
   END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.registration_parents rp
+    JOIN auth.users u ON u.id = rp.parent_user_id
+    JOIN public.registrations r ON r.id = rp.registration_id
+    WHERE u.${STRAY} AND NOT (r.${REG})
+  ) THEN
+    RAISE EXCEPTION 'dummy_clean_guard: akun auth yatim tertaut ke registrasi non-dummy';
+  END IF;
 END $$;
 
 -- Himpunan kerja (temp table, hidup hanya di transaksi ini).
@@ -286,6 +331,8 @@ CREATE TEMP TABLE _dummy_posts ON COMMIT DROP AS
          AND t.registration_id NOT IN (SELECT id FROM _dummy_regs));
 CREATE TEMP TABLE _dummy_users ON COMMIT DROP AS
   SELECT id FROM auth.users WHERE ${EMAIL};
+CREATE TEMP TABLE _stray_users ON COMMIT DROP AS
+  SELECT id FROM auth.users WHERE ${STRAY};
 -- storage.objects sengaja TIDAK disentuh di sini: trigger
 -- storage.protect_delete menolak DELETE langsung pada tabel storage — object
 -- dummy dihapus lewat Storage API oleh cmdClean sebelum transaksi ini jalan.
@@ -314,18 +361,23 @@ DELETE FROM public.attendance_entries WHERE registration_id IN (SELECT id FROM _
 DELETE FROM public.registration_documents WHERE registration_id IN (SELECT id FROM _dummy_regs);
 DELETE FROM public.registration_parents
  WHERE registration_id IN (SELECT id FROM _dummy_regs)
-    OR parent_user_id IN (SELECT id FROM _dummy_users);
+    OR parent_user_id IN (SELECT id FROM _dummy_users)
+    OR parent_user_id IN (SELECT id FROM _stray_users);
 DELETE FROM public.registrations WHERE id IN (SELECT id FROM _dummy_regs);
-${includeAuth ? 'DELETE FROM auth.users WHERE id IN (SELECT id FROM _dummy_users);' : '-- auth.users dummy DIPERTAHANKAN (login orang tua dummy; hapus dengan --include-auth)'}
+-- Akun yatim selalu dihapus: fixture sekali pakai tanpa tautan, tidak ada
+-- yang bergantung padanya (berbeda dengan login orang tua dummy di bawah).
+DELETE FROM auth.users WHERE id IN (SELECT id FROM _stray_users);
+${includeAuth ? 'DELETE FROM auth.users WHERE id IN (SELECT id FROM _dummy_users);' : '-- auth.users orang tua dummy DIPERTAHANKAN (login orang tua dummy; hapus dengan --include-auth)'}
 
 COMMIT;
 
 -- Verifikasi pasca-commit: hitungan dummy tersisa (auth_users tetap 1 bila
--- login dummy dipertahankan — itu disengaja).
+-- login dummy dipertahankan — itu disengaja; stray_auth_users harus 0).
 SELECT
   (SELECT count(*) FROM public.registrations WHERE ${REG}) AS registrations,
   (SELECT count(*) FROM public.invoices WHERE ${INV}) AS invoices,
-  (SELECT count(*) FROM auth.users WHERE ${EMAIL}) AS auth_users;
+  (SELECT count(*) FROM auth.users WHERE ${EMAIL}) AS auth_users,
+  (SELECT count(*) FROM auth.users WHERE ${STRAY}) AS stray_auth_users;
 `.trim()
 }
 
@@ -1053,12 +1105,23 @@ function reportSelection(sel) {
     ['registration_documents', sel.documentIds],
     ['storage.objects (ppdb-documents)', sel.storageObjectNames],
     ['registration_parents', sel.registrationParentKeys],
-    ['auth.users', sel.authUserIds],
+    ['auth.users (orang tua dummy)', sel.authUserIds],
+    ['auth.users (akun yatim)', sel.strayAuthUserIds],
   ]
   if (sel.sanityDocIds) rows.push(['sanity docs', sel.sanityDocIds])
   for (const [table, set] of rows) {
     console.log(`  ${table.padEnd(32)} ${set.size}`)
   }
+}
+
+// Guard akun yatim: auth user @example.com di luar pola dummy dikenal →
+// kemungkinan orphan dari sesi uji. Dilaporkan (tidak pernah dihapus
+// otomatis) supaya akun tersesat berikutnya terlihat sebelum menumpuk.
+function reportOrphanAuthUsers(orphans) {
+  if (!orphans?.length) return
+  console.log('PERINGATAN — auth user @example.com di luar pola dummy yang dikenal (kemungkinan akun yatim):')
+  for (const u of orphans) console.log(`  ${u.email} (${u.id})`)
+  console.log('  → TIDAK dihapus otomatis; tambahkan ke STRAY_DUMMY_AUTH_EMAILS bila memang fixture uji.')
 }
 
 async function cmdStatus(env, flags) {
@@ -1069,6 +1132,10 @@ async function cmdStatus(env, flags) {
   if (sel.authUserIds.size > 0) {
     console.log('  (auth.users dummy = login orang tua dummy; clean default mempertahankannya, hapus dengan --include-auth)')
   }
+  if (sel.strayAuthUserIds.size > 0) {
+    console.log('  (akun yatim selalu ikut dihapus oleh clean — fixture sekali pakai tanpa tautan)')
+  }
+  reportOrphanAuthUsers(sel.orphanAuthUsers)
   if (sel.violations.length) {
     console.log('PERINGATAN — baris tidak konsisten marker (clean akan menolak):')
     for (const v of sel.violations) console.log(`  ${v.table} ${v.id}: ${v.reason}`)
@@ -1108,8 +1175,9 @@ async function cmdClean(env, flags) {
   console.log(`== dummy:clean ${dryRun ? '(DRY-RUN)' : ''} ==`)
   reportSelection(sel)
   if (!includeAuth && sel.authUserIds.size > 0) {
-    console.log('  (auth.users dipertahankan — login orang tua dummy; hapus dengan --include-auth)')
+    console.log('  (auth.users orang tua dummy dipertahankan — login orang tua dummy; hapus dengan --include-auth)')
   }
+  reportOrphanAuthUsers(sel.orphanAuthUsers)
   const idDump = {
     registrations: [...sel.registrationIds],
     invoices: [...sel.invoiceIds],
@@ -1120,6 +1188,7 @@ async function cmdClean(env, flags) {
     registration_documents: [...sel.documentIds],
     storage_objects: [...sel.storageObjectNames],
     registration_parents: [...sel.registrationParentKeys],
+    stray_auth_users: [...sel.strayAuthUserIds],
     ...(includeAuth ? { auth_users: [...sel.authUserIds] } : {}),
     ...(withSanity ? { sanity_docs: [...sel.sanityDocIds] } : {}),
   }
@@ -1206,9 +1275,11 @@ async function main() {
   node scripts/dummy-data.mjs clean --dry-run [--with-sanity | --keep-sanity] [--include-auth]
   node scripts/dummy-data.mjs clean --yes [--with-sanity | --keep-sanity] [--include-auth] [--backup-dir <path>]
 
-  Default clean MENYIMPAN auth user dummy (login orang tua) dan dokumen
-  Sanity. --include-auth ikut menghapus auth user; --with-sanity ikut
-  menghapus dokumen contoh (--keep-sanity = default eksplisit).`)
+  Default clean MENYIMPAN auth user orang tua dummy (login orang tua) dan
+  dokumen Sanity, tapi SELALU menghapus akun auth yatim yang terdaftar di
+  STRAY_DUMMY_AUTH_EMAILS. --include-auth ikut menghapus auth user orang tua
+  dummy; --with-sanity ikut menghapus dokumen contoh (--keep-sanity =
+  default eksplisit).`)
   process.exit(2)
 }
 

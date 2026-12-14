@@ -7,9 +7,12 @@ import {
   isDummyParentEmail,
   isDummyPostTitle,
   isDummyRegistrationNumber,
+  isOrphanAuthEmailCandidate,
+  isStrayDummyAuthEmail,
   sanityDocIsDummy,
   selectDummyRows,
   sqlString,
+  STRAY_DUMMY_AUTH_EMAILS,
 } from './dummy-data.mjs'
 
 // ---------------------------------------------------------------------------
@@ -48,6 +51,34 @@ test('isDummyParentEmail: harus mulai orangtua.dummy DAN berakhir @example.com',
   assert.ok(!isDummyParentEmail('orangtua.dummy@example.com.evil.org'))
   assert.ok(!isDummyParentEmail('ORANGTUA.DUMMY@EXAMPLE.COM')) // case-sensitive by design
   assert.ok(!isDummyParentEmail(''))
+})
+
+test('isStrayDummyAuthEmail: hanya daftar literal, bukan pola', () => {
+  for (const email of STRAY_DUMMY_AUTH_EMAILS) assert.ok(isStrayDummyAuthEmail(email))
+  assert.ok(isStrayDummyAuthEmail('admin.dummy@example.com'))
+  // penolakan — daftar tidak pernah melonggar jadi pola
+  assert.ok(!isStrayDummyAuthEmail('admin.preview3@example.com'))
+  assert.ok(!isStrayDummyAuthEmail('admin.dummy2@example.com'))
+  assert.ok(!isStrayDummyAuthEmail('admin@example.com'))
+  assert.ok(!isStrayDummyAuthEmail('orangtua.dummy@example.com')) // pola orang tua, bukan yatim
+  assert.ok(!isStrayDummyAuthEmail('Admin.Dummy@Example.Com'))
+  assert.ok(!isStrayDummyAuthEmail('admin.dummy@example.com.evil.org'))
+  assert.ok(!isStrayDummyAuthEmail(''))
+  assert.ok(!isStrayDummyAuthEmail(null))
+  assert.ok(!isStrayDummyAuthEmail(undefined))
+})
+
+test('isOrphanAuthEmailCandidate: @example.com di luar dua pola dikenal', () => {
+  assert.ok(isOrphanAuthEmailCandidate('admin.preview3@example.com'))
+  assert.ok(isOrphanAuthEmailCandidate('siapapun@example.com'))
+  // penolakan — pola dikenal dan domain lain bukan kandidat orphan
+  assert.ok(!isOrphanAuthEmailCandidate('orangtua.dummy@example.com'))
+  assert.ok(!isOrphanAuthEmailCandidate('orangtua.dummy9@example.com'))
+  assert.ok(!isOrphanAuthEmailCandidate('admin.dummy@example.com'))
+  assert.ok(!isOrphanAuthEmailCandidate('sprazuto23@yahoo.com'))
+  assert.ok(!isOrphanAuthEmailCandidate('user@example.org'))
+  assert.ok(!isOrphanAuthEmailCandidate(''))
+  assert.ok(!isOrphanAuthEmailCandidate(null))
 })
 
 test('isDummyPostTitle: substring dummy case-insensitive', () => {
@@ -103,6 +134,8 @@ const SNAP = {
   ],
   authUsers: [
     { id: 'user-dummy', email: 'orangtua.dummy@example.com' },
+    { id: 'user-stray', email: 'admin.dummy@example.com' },
+    { id: 'user-orphan', email: 'admin.preview9@example.com' },
     { id: 'user-real', email: 'orangtua.asli@gmail.com' },
     { id: 'user-admin', email: 'sprazuto23@yahoo.com' },
   ],
@@ -122,6 +155,8 @@ test('selectDummyRows: memilih semua baris dummy, tak menyentuh baris asli', () 
   assert.deepEqual([...sel.documentIds], ['doc-1'])
   assert.deepEqual([...sel.storageObjectNames], ['reg-dummy-1/doc-1.pdf'])
   assert.deepEqual([...sel.authUserIds], ['user-dummy'])
+  assert.deepEqual([...sel.strayAuthUserIds], ['user-stray'])
+  assert.deepEqual(sel.orphanAuthUsers, [{ id: 'user-orphan', email: 'admin.preview9@example.com' }])
   assert.equal(sel.registrationParentKeys.size, 1)
   assert.ok(sel.registrationParentKeys.has('reg-dummy-1|user-dummy'))
   assert.deepEqual([...sel.sanityDocIds], ['program-contoh-kb'])
@@ -157,6 +192,27 @@ test('selectDummyRows: user dummy tertaut ke registrasi asli = violation', () =>
   snap.registrationParents.push({ registration_id: 'reg-real', parent_user_id: 'user-dummy' })
   const sel = selectDummyRows(snap)
   assert.ok(sel.violations.some((v) => v.table === 'registration_parents'))
+})
+
+test('selectDummyRows: akun yatim tertaut ke registrasi asli = violation', () => {
+  const snap = structuredClone(SNAP)
+  snap.registrationParents.push({ registration_id: 'reg-real', parent_user_id: 'user-stray' })
+  const sel = selectDummyRows(snap)
+  assert.ok(sel.violations.some((v) => v.table === 'registration_parents' && v.id === 'reg-real|user-stray'))
+})
+
+test('selectDummyRows: akun yatim tertaut ke registrasi dummy → tautan ikut dihapus, bukan violation', () => {
+  const snap = structuredClone(SNAP)
+  snap.registrationParents.push({ registration_id: 'reg-dummy-2', parent_user_id: 'user-stray' })
+  const sel = selectDummyRows(snap)
+  assert.ok(sel.registrationParentKeys.has('reg-dummy-2|user-stray'))
+  assert.equal(sel.violations.length, 0)
+})
+
+test('selectDummyRows: kandidat orphan tidak ikut terhapus', () => {
+  const sel = selectDummyRows(SNAP)
+  assert.ok(!sel.authUserIds.has('user-orphan'))
+  assert.ok(!sel.strayAuthUserIds.has('user-orphan'))
 })
 
 test('selectDummyRows: invoice INV-DUMMY pada registrasi asli = dummy-marked (dihapus), bukan violation', () => {
@@ -213,13 +269,31 @@ test('buildCleanSql: transaksi tunggal, trigger dinonaktifkan ter-scope, urutan 
 
 test('buildCleanSql: default mempertahankan auth user dummy, --include-auth menghapusnya', () => {
   const keep = buildCleanSql()
-  assert.ok(!keep.includes('DELETE FROM auth.users'))
+  assert.ok(!keep.includes('DELETE FROM auth.users WHERE id IN (SELECT id FROM _dummy_users)'))
   // tautan registration_parents tetap dihapus walau user dipertahankan
   assert.ok(keep.includes('DELETE FROM public.registration_parents'))
   const withAuth = buildCleanSql({ includeAuth: true })
-  assert.ok(withAuth.includes('DELETE FROM auth.users'))
+  assert.ok(withAuth.includes('DELETE FROM auth.users WHERE id IN (SELECT id FROM _dummy_users)'))
   // urutan: auth.users setelah registrations (link sudah hilang)
   assert.ok(withAuth.indexOf('DELETE FROM public.registrations') < withAuth.indexOf('DELETE FROM auth.users'))
+})
+
+test('buildCleanSql: akun yatim SELALU dihapus (tanpa --include-auth) dan guard-nya ada', () => {
+  for (const sql of [buildCleanSql(), buildCleanSql({ includeAuth: true })]) {
+    assert.ok(sql.includes('DELETE FROM auth.users WHERE id IN (SELECT id FROM _stray_users)'))
+    // urutan: yatim dihapus setelah registrations
+    assert.ok(sql.indexOf('DELETE FROM public.registrations') < sql.indexOf('DELETE FROM auth.users'))
+    // tautan registration_parents akun yatim ikut dihapus
+    assert.ok(sql.includes('parent_user_id IN (SELECT id FROM _stray_users)'))
+    // guard menolak bila akun yatim tertaut ke registrasi non-dummy
+    assert.ok(sql.includes('dummy_clean_guard: akun auth yatim tertaut ke registrasi non-dummy'))
+  }
+  // seleksi yatim harus daftar literal — tidak pernah pola domain longgar
+  const sql = buildCleanSql()
+  for (const email of STRAY_DUMMY_AUTH_EMAILS) assert.ok(sql.includes(`'${email}'`))
+  assert.ok(!sql.includes(`email LIKE '%@example.com'`))
+  // verifikasi pasca-commit menghitung yatim tersisa
+  assert.ok(sql.includes('stray_auth_users'))
 })
 
 // ---------------------------------------------------------------------------
