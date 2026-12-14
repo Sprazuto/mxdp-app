@@ -18,7 +18,8 @@ export async function proxy(request: NextRequest) {
   const isAdmin = pathname.startsWith('/admin')
   const isAdminLogin = pathname === '/admin/login'
   const isParentLogin = pathname === PARENT_LOGIN_PATH
-  const isDashboard = pathname === PARENT_DASHBOARD_PATH
+  const isDashboard =
+    pathname === PARENT_DASHBOARD_PATH || pathname.startsWith(`${PARENT_DASHBOARD_PATH}/`)
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -83,5 +84,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/admin/:path*', '/dasbor', '/pendaftaran/masuk'],
+  matcher: ['/admin/:path*', '/dasbor/:path*', '/pendaftaran/masuk'],
 }

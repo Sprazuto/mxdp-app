@@ -3,6 +3,7 @@
 import { useActionState } from 'react'
 import { CircleAlert, Link2, Unlink } from 'lucide-react'
 import { parentLinkAction, type ParentLinkState } from '@/lib/admin/actions'
+import { ParentOnboarding } from './ParentOnboarding'
 import type { LinkedParentView } from '@/types/parent'
 
 const initialState: ParentLinkState = { ok: false, error: null, message: null }
@@ -111,11 +112,14 @@ export function ParentLinks({
           {state.message}
         </p>
       )}
+      <ParentOnboarding registrationId={registrationId} />
+
       <p className="form-note adm-parents__note">
-        Akun orang tua dibuat manual di Supabase Auth (Authentication → Users →
-        Add user) — pendaftaran akun publik nonaktif dan tidak ada email
-        undangan yang dikirim dari sini. Bila satu email dipakai lebih dari
-        satu akun, tautkan lewat User ID (salin UUID di daftar Users).
+        Akun orang tua dibuat lewat tautan undangan di atas (atau manual di
+        Supabase Auth) — pendaftaran akun publik nonaktif dan tidak ada email
+        yang dikirim. Tautan akun ke pendaftaran tetap langkah terpisah yang
+        Anda lakukan sendiri. Bila satu email dipakai lebih dari satu akun,
+        tautkan lewat User ID (salin UUID di daftar Users).
       </p>
     </section>
   )

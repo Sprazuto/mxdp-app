@@ -8,9 +8,13 @@ import { isSupabaseConfigured } from '@/lib/supabase/client'
 import { createSupabaseAuthClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getSite } from '@/lib/site-server'
-import { checkLoginRateLimit, getClientIpFromHeaders } from '@/lib/rate-limit'
+import {
+  checkLoginRateLimit,
+  checkRateLimitDistributed,
+  getClientIpFromHeaders,
+} from '@/lib/rate-limit'
 import { requireAdmin } from './auth'
-import { isAdminEmail, isUuid } from './access'
+import { isAdminEmail, isUuid, waHref } from './access'
 import {
   AdminDataError,
   getInquiry,
@@ -29,6 +33,12 @@ import {
   linkParentToRegistration,
   unlinkParentFromRegistration,
 } from './parents'
+import {
+  buildOnboardingConfirmUrl,
+  buildOnboardingWaMessage,
+  type OnboardingLinkType,
+} from '@/lib/parent/onboarding'
+import { resolveSiteUrl } from '@/lib/site'
 import {
   buildStatusEmailHtml,
   buildStatusEmailSubject,
@@ -371,6 +381,160 @@ export async function parentLinkAction(
   }
 
   return { ok: false, error: 'Aksi tidak dikenal.', message: null }
+}
+
+export interface ParentOnboardingLinkState {
+  ok: boolean
+  error: string | null
+  /* The one-time credential handoff shown ONCE to the admin. The raw token
+     lives only in this URL inside the action response — never written to a
+     table, never logged. */
+  grant: {
+    url: string
+    waHref: string | null
+    userId: string
+    email: string | null
+    kind: OnboardingLinkType
+  } | null
+}
+
+/* Admin-issued invite/recovery link — the ONLY way a parent gets portal
+   credentials. Resend's sender is unverified, so no email is sent: the
+   generated URL is handed to the admin for out-of-band delivery on a
+   channel the school has already verified (a prefilled wa.me message to
+   the registration's stored phone number is offered for that).
+   - New account  → generateLink('invite') creates the auth user.
+   - Existing one → generateLink('recovery') for a fresh set-password pass.
+   Linking the account to THIS registration remains a separate, explicit
+   admin decision — nothing here auto-links by email/phone. */
+export async function parentOnboardingAction(
+  _prev: ParentOnboardingLinkState,
+  formData: FormData
+): Promise<ParentOnboardingLinkState> {
+  const admin = await requireAdmin()
+  const registrationId = String(formData.get('registrationId') ?? '').trim()
+  if (!isUuid(registrationId)) {
+    return { ok: false, error: 'Registrasi tidak valid.', grant: null }
+  }
+  const email = String(formData.get('email') ?? '').trim()
+  const parentUserId = String(formData.get('parentUserId') ?? '').trim()
+  if (!email && !parentUserId) {
+    return { ok: false, error: 'Isi email akun atau User ID orang tua.', grant: null }
+  }
+
+  const client = createServiceRoleClient()
+  let registration
+  try {
+    registration = await getRegistration(client, registrationId)
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof AdminDataError ? e.message : 'Gagal memuat registrasi.',
+      grant: null,
+    }
+  }
+  if (!registration) {
+    return { ok: false, error: 'Registrasi tidak ditemukan.', grant: null }
+  }
+
+  // Bounded per admin — a compromised/admin-misuse loop cannot mint links
+  // unboundedly without tripping the distributed limiter.
+  const throttle = await checkRateLimitDistributed(
+    `admin-onboard:${admin.id}`,
+    20,
+    10 * 60 * 1000
+  )
+  if (throttle.degraded) {
+    console.warn('[admin-onboarding] distributed limiter unavailable; decision is instance-local only')
+  }
+  if (!throttle.allowed) {
+    return {
+      ok: false,
+      error: 'Terlalu banyak tautan dibuat. Coba lagi dalam beberapa menit.',
+      grant: null,
+    }
+  }
+
+  let kind: OnboardingLinkType
+  let linkEmail: string
+  if (parentUserId) {
+    if (!isUuid(parentUserId)) {
+      return { ok: false, error: 'User ID harus berupa UUID.', grant: null }
+    }
+    const { data, error } = await client.auth.admin.getUserById(parentUserId)
+    if (error || !data?.user) {
+      return { ok: false, error: 'User ID tidak ditemukan di Supabase Auth.', grant: null }
+    }
+    if (!data.user.email) {
+      return {
+        ok: false,
+        error: 'Akun ini tidak memiliki email — tautan undangan butuh alamat email.',
+        grant: null,
+      }
+    }
+    linkEmail = data.user.email
+    kind = 'recovery'
+  } else {
+    const lookup = await findAuthUserByEmail(client, email)
+    if (lookup.kind === 'ambiguous') {
+      return {
+        ok: false,
+        error:
+          `${lookup.count} akun memakai email ini — gunakan User ID ` +
+          '(Authentication → Users → salin UUID) supaya akun yang benar terpilih.',
+        grant: null,
+      }
+    }
+    if (lookup.kind === 'incomplete') {
+      return {
+        ok: false,
+        error:
+          'Pencarian akun tidak mencakup semua pengguna (>500 akun). ' +
+          'Gunakan User ID (Authentication → Users → salin UUID).',
+        grant: null,
+      }
+    }
+    kind = lookup.kind === 'unique' ? 'recovery' : 'invite'
+    linkEmail = email
+  }
+
+  // generateLink performs the GoTrue-side work: 'invite' creates the auth
+  // user, 'recovery' requires it to exist. The returned hashed_token is
+  // single-use and expires server-side — we only embed it in OUR
+  // /auth/confirm URL, which keeps the token off the Supabase redirect
+  // allowlist entirely.
+  const { data, error } = await client.auth.admin.generateLink(
+    kind === 'invite'
+      ? { type: 'invite', email: linkEmail }
+      : { type: 'recovery', email: linkEmail }
+  )
+  if (error || !data?.properties?.hashed_token || !data.user) {
+    console.error('[admin-onboarding] generateLink failed:', error?.message ?? 'no token returned')
+    return { ok: false, error: 'Gagal membuat tautan. Coba lagi.', grant: null }
+  }
+  const url = buildOnboardingConfirmUrl(resolveSiteUrl(), {
+    tokenHash: data.properties.hashed_token,
+    type: kind,
+  })
+  const site = await getSite()
+  const phone = registration.parent_phone?.trim()
+  const waLink = phone
+    ? `${waHref(phone)}?text=${encodeURIComponent(
+        buildOnboardingWaMessage(site.fullName, url, kind)
+      )}`
+    : null
+
+  return {
+    ok: true,
+    error: null,
+    grant: {
+      url,
+      waHref: waLink,
+      userId: data.user.id,
+      email: data.user.email ?? linkEmail,
+      kind,
+    },
+  }
 }
 
 export interface DocumentActionState {

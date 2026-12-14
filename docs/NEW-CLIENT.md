@@ -247,11 +247,16 @@ curl -X POST "<NEXT_PUBLIC_SUPABASE_URL>/auth/v1/admin/users" \
 Pastikan email yang sama ada di `ADMIN_EMAILS` (env var, comma-separated) —
 `isAdminEmail()` di `src/lib/admin/access.ts` adalah gerbang `/admin`.
 
-Akun **orang tua** (untuk `/pendaftaran/masuk` + `/dasbor`) dibuat dengan cara
-yang sama — Auth Admin API atau dashboard — tanpa `ADMIN_EMAILS`. Login tidak
-menampilkan apa pun sampai admin menautkan akun ke pendaftaran lewat bagian
-*Orang Tua* di halaman detail pendaftaran admin; tidak ada auto-linking
-berdasarkan email/telepon.
+Akun **orang tua** (untuk `/pendaftaran/masuk` + `/dasbor`) dibuat lewat
+tombol **Buat tautan** di bagian *Akun Orang Tua* pada halaman detail
+pendaftaran admin — atau manual via Auth Admin API/dashboard — tanpa
+`ADMIN_EMAILS`. Tombol itu menerbitkan tautan `/auth/confirm?token_hash=…`
+sekali pakai (undangan untuk akun baru, pemulihan untuk akun yang sudah
+ada) yang diserahkan admin lewat kanal terverifikasi — email tidak dikirim
+karena sender Resend belum terverifikasi. Orang tua membuka tautan, membuat
+kata sandi di `/dasbor/sandi`, lalu masuk. Login tidak menampilkan apa pun
+sampai admin menautkan akun ke pendaftaran lewat bagian yang sama; tidak
+ada auto-linking berdasarkan email/telepon.
 
 ### 3.10 Isi konten Sanity
 

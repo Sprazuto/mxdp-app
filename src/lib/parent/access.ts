@@ -6,6 +6,29 @@
 export const PARENT_LOGIN_PATH = '/pendaftaran/masuk'
 export const PARENT_DASHBOARD_PATH = '/dasbor'
 
+/* ---------------------------------------------------------------------------
+   Password policy for the invite/recovery set-password flow — enforced
+   server-side in completeParentOnboarding and mirrored as input hints in
+   SetPasswordForm. Returns an Indonesian error string for the first
+   violated rule, null when the password is acceptable. Kept in this pure
+   module because the client form imports the constants too.
+   ------------------------------------------------------------------------ */
+export const PASSWORD_MIN_LENGTH = 10
+export const PASSWORD_MAX_LENGTH = 128
+
+export function validateParentPassword(password: string): string | null {
+  if (password.length < PASSWORD_MIN_LENGTH) {
+    return `Kata sandi minimal ${PASSWORD_MIN_LENGTH} karakter.`
+  }
+  if (password.length > PASSWORD_MAX_LENGTH) {
+    return `Kata sandi maksimal ${PASSWORD_MAX_LENGTH} karakter.`
+  }
+  if (!/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
+    return 'Kata sandi harus mengandung huruf dan angka.'
+  }
+  return null
+}
+
 /* Post-login redirect targets must stay inside the parent portal. An open
    redirect here would let a crafted /pendaftaran/masuk?next=... link bounce
    parents to an attacker origin, so the allowlist is a fixed set of

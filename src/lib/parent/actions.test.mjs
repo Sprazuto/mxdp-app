@@ -18,8 +18,8 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'test-anon-key'
 process.env.ADMIN_EMAILS = 'admin@example.id'
 
-const { signInParent, signOutParent } = await import('./actions.ts')
-const { parentLinkAction } = await import('../admin/actions.ts')
+const { signInParent, signOutParent, completeParentOnboarding } = await import('./actions.ts')
+const { parentLinkAction, parentOnboardingAction } = await import('../admin/actions.ts')
 const { checkLoginRateLimit, resetRateLimitState } = await import('../rate-limit.ts')
 
 const OUTSIDE_REQUEST_SCOPE = /outside a request scope|NEXT_REDIRECT/
@@ -58,6 +58,23 @@ test('admin parent-link actions require the admin boundary before any Supabase c
     () => parentLinkAction({ ok: false, error: null, message: null }, linkForm('unlink')),
     OUTSIDE_REQUEST_SCOPE
   )
+  assert.equal(fake.requests.length, 0)
+})
+
+test('parent onboarding actions stay fail-closed outside a request context', async () => {
+  const pwForm = new FormData()
+  pwForm.set('password', 'sandiKu2026')
+  pwForm.set('passwordConfirm', 'sandiKu2026')
+  pwForm.set('next', '/dasbor')
+  await assert.rejects(
+    () => completeParentOnboarding({ error: null }, pwForm),
+    OUTSIDE_REQUEST_SCOPE
+  )
+  await assert.rejects(
+    () => parentOnboardingAction({ ok: false, error: null, grant: null }, linkForm('link')),
+    OUTSIDE_REQUEST_SCOPE
+  )
+  // Neither reached the fake server: no session, no token work, no link.
   assert.equal(fake.requests.length, 0)
 })
 

@@ -587,3 +587,24 @@
 ### Remaining gaps
 - ⏳ The trigger's real Postgres serialization (FOR UPDATE blocking) is proven by design + contract-level tests; verifying on live Postgres still needs a disposable project or owner-authorized writes.
 - ⏳ Migration 06 is NOT yet applied to project xfuhblvopseswfownnmf — execution plan, backup and rollback notes are in the migration header and PR body awaiting owner confirmation.
+
+## 2026-12-14: Parent Onboarding — Invite/Recovery Link + Set-Password Flow (Phase 3)
+
+### Completed Tasks
+- ✅ Admin-issued credential links replace the manual "create user in Supabase dashboard" step: `parentOnboardingAction` on the registration detail page resolves the account (unique-email scan, explicit-UUID fallback for ambiguous/incomplete lookups), calls `auth.admin.generateLink` — `invite` creates the auth user, `recovery` refreshes an existing one — and returns an app-side `/auth/confirm?token_hash=…` URL shown ONCE plus a prefilled wa.me message to the registration's stored phone for out-of-band delivery. No email (Resend sender unverified), no token persisted, no auto-linking (link stays a separate explicit admin step).
+- ✅ `GET /auth/confirm` route handler: per-IP distributed throttle, strict type allowlist (`invite`|`recovery`) and token-hash input gate before GoTrue, `verifyOtp` for single-use redemption, then stamps a signed, user-bound, 1-hour onboarding-grant cookie (`mx-po`, HMAC keyed on the service-role key) and 307s to `/dasbor/sandi`. Every failure mode is one generic `?error=tautan` redirect; responses are `no-store` + `no-referrer`; tokens never reach logs or the Location header.
+- ✅ `/dasbor/sandi` set-password page + `completeParentOnboarding` server action: requires BOTH an authenticated session AND the unexpired grant (a stolen/ordinary session alone can never set a password — updateUser would accept any session), server-side password policy (≥10 chars, letter+digit, ≤128) + confirmation, per-account distributed throttle, `updateUser({password})`, grant cookie burned, `signOut({scope:'others'})` revokes other sessions, then lands on a sanitized `next` inside `/dasbor`. The page displays which account's password is being set.
+- ✅ Fake Supabase grew GoTrue coverage (`/verify` token_hash single-use+expiry, `/token` password grant, `/admin/generate_link` invite/recovery semantics, `GET/PUT /user`, `/logout`) — the ONLY mock layer; real supabase-js + real route handler run on real HTTP.
+- ✅ proxy matcher covers `/dasbor/:path*`; login page documents the school-issued reset path (honest — no fake "email sent" flow).
+
+### Verification
+- ✅ `npx tsc --noEmit` — clean
+- ✅ `npx eslint src` — clean
+- ✅ `npm test` — 179/179 (incl. confirm-route E2E vs fake GoTrue: happy path, replay, expiry, wrong-type, malformed, hostile next, limiter deny, unconfigured)
+- ✅ `npm run build` — 24 routes compile (`/auth/confirm`, `/dasbor/sandi` dynamic)
+- ✅ `npx playwright test` — 39/39 (incl. 10 new onboarding specs at 390/1440)
+
+### Remaining gaps
+- ⏳ Live-path verification (real GoTrue generateLink→verifyOtp→updateUser, real RLS isolation between two parent accounts) still needs an authorized disposable project or owner sign-off — the fake proves the shipped code paths, not the live config.
+- ⏳ Invite/recovery token TTL is whatever the live project's mailer OTP expiry is configured to (GoTrue-side setting, not ours).
+- ⏳ No issuance audit trail — link generation is rate-limited but not journaled; a lightweight `parent_onboarding_events` table is a possible follow-up.
