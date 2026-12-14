@@ -5,10 +5,14 @@
 -- count-then-upload-then-insert sequence lets two concurrent uploads for the
 -- same registration both observe < 6 documents and both insert. This trigger
 -- makes the cap atomic in Postgres: it locks the parent registrations row
--- (SELECT ... FOR UPDATE) so concurrent inserts for the same registration
+-- (SELECT ... FOR UPDATE) so concurrent writes for the same registration
 -- serialize, then counts. A second transaction that was blocked re-reads the
 -- count under a fresh READ COMMITTED snapshot once the first commits, sees
 -- the row the first inserted, and is rejected.
+--
+-- UPDATE OF registration_id is included so a reparenting UPDATE cannot slip
+-- a document past the cap into a registration that is already full. No app
+-- code reparents documents today; the guard covers the path anyway.
 --
 -- The guard fires on EVERY insertion path — the current route handler, any
 -- future writer, and manual service-role writes — and mirrors
@@ -46,9 +50,13 @@ BEGIN
     PERFORM 1 FROM public.registrations
         WHERE id = NEW.registration_id FOR UPDATE;
 
+    -- Exclude the row being written: on a reparenting UPDATE the old tuple
+    -- still sits under its previous registration_id, but if a writer ever
+    -- "reparents" a row to the same registration it must not count itself.
     SELECT count(*) INTO v_count
     FROM public.registration_documents
-    WHERE registration_id = NEW.registration_id;
+    WHERE registration_id = NEW.registration_id
+      AND id <> NEW.id;
 
     IF v_count >= 6 THEN
         RAISE EXCEPTION 'document_count_exceeded: registration % already has % documents',
@@ -66,6 +74,6 @@ REVOKE EXECUTE ON FUNCTION public.enforce_registration_document_limit() FROM ano
 
 DROP TRIGGER IF EXISTS registration_documents_limit ON public.registration_documents;
 CREATE TRIGGER registration_documents_limit
-    BEFORE INSERT ON public.registration_documents
+    BEFORE INSERT OR UPDATE OF registration_id ON public.registration_documents
     FOR EACH ROW
     EXECUTE FUNCTION public.enforce_registration_document_limit();
