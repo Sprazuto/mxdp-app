@@ -20,6 +20,7 @@ process.env.ADMIN_EMAILS = 'admin@example.id'
 
 const { signInParent, signOutParent } = await import('./actions.ts')
 const { parentLinkAction } = await import('../admin/actions.ts')
+const { checkLoginRateLimit, resetRateLimitState } = await import('../rate-limit.ts')
 
 const OUTSIDE_REQUEST_SCOPE = /outside a request scope|NEXT_REDIRECT/
 
@@ -58,4 +59,28 @@ test('admin parent-link actions require the admin boundary before any Supabase c
     OUTSIDE_REQUEST_SCOPE
   )
   assert.equal(fake.requests.length, 0)
+})
+
+/* The login throttle the sign-in actions consult before touching Auth:
+   after the per-account budget is spent the decision is local-only — no
+   RPC, and the limiter itself never reaches GoTrue. */
+test('login throttle denies past the budget without any auth call', async () => {
+  resetRateLimitState()
+  fake.requests.length = 0
+  const results = []
+  for (let i = 0; i < 6; i++) {
+    results.push(await checkLoginRateLimit('ayah@example.id', '203.0.113.7'))
+  }
+  assert.equal(results.slice(0, 5).every((r) => r.allowed), true)
+  assert.equal(results[5].allowed, false)
+  const rpcCalls = fake.requests.filter((r) => r.path === '/rest/v1/rpc/check_rate_limit')
+  // 5 allowed attempts × 2 keys (identity + ip); the 6th is a local deny.
+  assert.equal(rpcCalls.length, 10)
+  assert.equal(fake.requests.filter((r) => r.path.startsWith('/auth/v1/')).length, 0)
+  // Distributed keys are hashed — the raw email never reaches the store.
+  for (const r of rpcCalls) {
+    const payload = r.body.toString('utf8')
+    assert.equal(payload.includes('ayah@example.id'), false)
+    assert.match(payload, /login-(id|ip):[0-9a-f]{64}/)
+  }
 })

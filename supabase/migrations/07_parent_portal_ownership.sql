@@ -87,7 +87,7 @@ CREATE POLICY "Linked parents read own registrations"
     );
 
 -- ---------------------------------------------------------------------------
--- Rollback (manual — restores the post-04 posture):
+-- Rollback (manual — restores the EXACT pre-07 grant posture, nothing more):
 --
 --   DROP POLICY IF EXISTS "Linked parents read own registrations" ON public.registrations;
 --   DROP POLICY IF EXISTS "Parents read own registration links" ON public.registration_parents;
@@ -96,4 +96,24 @@ CREATE POLICY "Linked parents read own registrations"
 --       ON public.registrations FROM authenticated;
 --   DROP TABLE IF EXISTS public.registration_parents;
 --   GRANT SELECT, UPDATE ON public.registrations TO authenticated;
+--
+-- Why this is the exact pre-state and not a blind privilege restore:
+--   - Migration 02 granted SELECT, UPDATE on registrations to authenticated;
+--     migration 04 dropped the policies but left those grants in place
+--     (inert — a grant without a matching policy yields zero rows). This
+--     migration only narrowed those grants; the rollback puts them back.
+--   - It deliberately does NOT recreate the 02-era SELECT/UPDATE policies —
+--     re-adding those would expose every applicant row to any signed-in
+--     user and is NOT part of the pre-07 state.
+--   - anon privileges (INSERT on registrations/inquiries) were never
+--     touched here and must not be touched in rollback either.
+--   - If the live project accumulated grant drift beyond the documented
+--     baseline, snapshot first:
+--       SELECT grantee, privilege_type, table_name
+--         FROM information_schema.role_table_grants
+--        WHERE table_schema='public' AND table_name IN
+--              ('registrations','registration_parents');
+--       SELECT grantee, privilege_type, column_name
+--         FROM information_schema.column_privileges
+--        WHERE table_schema='public' AND table_name='registrations';
 -- ---------------------------------------------------------------------------

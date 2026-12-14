@@ -1,8 +1,10 @@
 'use server'
 
 import { redirect } from 'next/navigation'
+import { headers } from 'next/headers'
 import { isSupabaseConfigured } from '@/lib/supabase/client'
 import { createSupabaseAuthClient } from '@/lib/supabase/server'
+import { checkLoginRateLimit, getClientIpFromHeaders } from '@/lib/rate-limit'
 import { PARENT_LOGIN_PATH, sanitizeParentNext } from './access'
 
 export interface ParentLoginState {
@@ -23,6 +25,21 @@ export async function signInParent(
   const next = sanitizeParentNext(String(formData.get('next') ?? ''))
   if (!email || !password) return { error: 'Email dan kata sandi wajib diisi.' }
   if (!isSupabaseConfigured()) return { error: 'Layanan belum dikonfigurasi.' }
+
+  // App-level login throttle — GoTrue rate-limits /token by the serverless
+  // egress IP, which does not isolate a brute-forcer. Keyed on the
+  // normalized submitted email (hashed for the distributed store) plus the
+  // trusted client IP; a denied attempt never reaches Supabase Auth.
+  const throttle = await checkLoginRateLimit(
+    email,
+    getClientIpFromHeaders(await headers())
+  )
+  if (throttle.degraded) {
+    console.warn('[parent-login] distributed login limiter unavailable; decision is instance-local only')
+  }
+  if (!throttle.allowed) {
+    return { error: 'Terlalu banyak percobaan masuk. Coba lagi dalam beberapa menit.' }
+  }
 
   const supabase = await createSupabaseAuthClient()
   const { error } = await supabase.auth.signInWithPassword({ email, password })

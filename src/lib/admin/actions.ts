@@ -2,13 +2,15 @@
 
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
+import { headers } from 'next/headers'
 import { Resend } from 'resend'
 import { isSupabaseConfigured } from '@/lib/supabase/client'
 import { createSupabaseAuthClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getSite } from '@/lib/site-server'
+import { checkLoginRateLimit, getClientIpFromHeaders } from '@/lib/rate-limit'
 import { requireAdmin } from './auth'
-import { isAdminEmail } from './access'
+import { isAdminEmail, isUuid } from './access'
 import {
   AdminDataError,
   getInquiry,
@@ -49,6 +51,21 @@ export async function signIn(_prev: LoginState, formData: FormData): Promise<Log
   const password = String(formData.get('password') ?? '')
   if (!email || !password) return { error: 'Email dan kata sandi wajib diisi.' }
   if (!isSupabaseConfigured()) return { error: 'Layanan belum dikonfigurasi.' }
+
+  // App-level login throttle — GoTrue rate-limits /token by the serverless
+  // egress IP, which does not isolate a brute-forcer. Keyed on the
+  // normalized submitted email (hashed for the distributed store) plus the
+  // trusted client IP; a denied attempt never reaches Supabase Auth.
+  const throttle = await checkLoginRateLimit(
+    email,
+    getClientIpFromHeaders(await headers())
+  )
+  if (throttle.degraded) {
+    console.warn('[admin-login] distributed login limiter unavailable; decision is instance-local only')
+  }
+  if (!throttle.allowed) {
+    return { error: 'Terlalu banyak percobaan masuk. Coba lagi dalam beberapa menit.' }
+  }
 
   const supabase = await createSupabaseAuthClient()
   const { error } = await supabase.auth.signInWithPassword({ email, password })
@@ -232,9 +249,11 @@ export interface ParentLinkState {
    auth.users account to a registration for portal access (migration 07).
    No parent-facing claim flow exists: there is no signup, no invitation
    email, and nothing here matches on the registration's stored email or
-   phone. The admin types the auth account's email; it is matched exactly
-   (case-insensitive) against auth.users and the link row records which
-   admin created it. */
+   phone. The admin types the auth account's email or — whenever email
+   matching is ambiguous or the bounded scan cannot cover every account —
+   its exact User ID (UUID from Authentication → Users). Email matches
+   must be exactly one account; two same-email accounts never get a
+   first-match guess. */
 export async function parentLinkAction(
   _prev: ParentLinkState,
   formData: FormData
@@ -242,29 +261,77 @@ export async function parentLinkAction(
   const admin = await requireAdmin()
   const intent = String(formData.get('intent') ?? '')
   const registrationId = String(formData.get('registrationId') ?? '').trim()
-  if (!registrationId) return { ok: false, error: 'Registrasi tidak valid.', message: null }
+  // Format gate before PostgREST — a malformed id must become a form error,
+  // not a 500 from "invalid input syntax" bubbling out of getRegistration.
+  if (!isUuid(registrationId)) {
+    return { ok: false, error: 'Registrasi tidak valid.', message: null }
+  }
 
   const client = createServiceRoleClient()
-  const registration = await getRegistration(client, registrationId)
+  let registration
+  try {
+    registration = await getRegistration(client, registrationId)
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof AdminDataError ? e.message : 'Gagal memuat registrasi.',
+      message: null,
+    }
+  }
   if (!registration) {
     return { ok: false, error: 'Registrasi tidak ditemukan.', message: null }
   }
 
   if (intent === 'link') {
     const email = String(formData.get('email') ?? '').trim()
-    if (!email) {
-      return { ok: false, error: 'Email akun orang tua wajib diisi.', message: null }
+    const parentUserId = String(formData.get('parentUserId') ?? '').trim()
+    if (!email && !parentUserId) {
+      return { ok: false, error: 'Isi email akun atau User ID orang tua.', message: null }
     }
+    let user: { id: string; email?: string | null }
     try {
-      const user = await findAuthUserByEmail(client, email)
-      if (!user) {
-        return {
-          ok: false,
-          error:
-            'Akun orang tua tidak ditemukan. Buat akun di Supabase Auth ' +
-            '(Authentication → Users → Add user), lalu tautkan ulang.',
-          message: null,
+      if (parentUserId) {
+        // Explicit UUID linking — the fallback when email matching is
+        // ambiguous or the bounded user scan is incomplete. The account
+        // must resolve in Auth before it can be linked.
+        if (!isUuid(parentUserId)) {
+          return { ok: false, error: 'User ID harus berupa UUID.', message: null }
         }
+        const { data, error } = await client.auth.admin.getUserById(parentUserId)
+        if (error || !data?.user) {
+          return { ok: false, error: 'User ID tidak ditemukan di Supabase Auth.', message: null }
+        }
+        user = data.user
+      } else {
+        const lookup = await findAuthUserByEmail(client, email)
+        if (lookup.kind === 'none') {
+          return {
+            ok: false,
+            error:
+              'Akun orang tua tidak ditemukan. Buat akun di Supabase Auth ' +
+              '(Authentication → Users → Add user), lalu tautkan ulang.',
+            message: null,
+          }
+        }
+        if (lookup.kind === 'ambiguous') {
+          return {
+            ok: false,
+            error:
+              `${lookup.count} akun memakai email ini — tautkan dengan User ID ` +
+              '(Authentication → Users → salin UUID) supaya akun yang benar terpilih.',
+            message: null,
+          }
+        }
+        if (lookup.kind === 'incomplete') {
+          return {
+            ok: false,
+            error:
+              'Pencarian akun tidak mencakup semua pengguna (>500 akun). ' +
+              'Tautkan dengan User ID (Authentication → Users → salin UUID).',
+            message: null,
+          }
+        }
+        user = lookup.user
       }
       // Idempotent: re-linking the same pair is a no-op (PK conflict ignored).
       await linkParentToRegistration(client, registrationId, user.id, admin.id)
@@ -279,13 +346,15 @@ export async function parentLinkAction(
     return {
       ok: true,
       error: null,
-      message: `Akun ${email} tertaut ke ${registration.registration_number}.`,
+      // Show the resolved account (email when known, else its UUID) so the
+      // admin sees exactly which auth user was linked.
+      message: `Akun ${user.email ?? user.id} tertaut ke ${registration.registration_number}.`,
     }
   }
 
   if (intent === 'unlink') {
     const parentUserId = String(formData.get('parentUserId') ?? '').trim()
-    if (!parentUserId) {
+    if (!isUuid(parentUserId)) {
       return { ok: false, error: 'Data tautan tidak valid.', message: null }
     }
     try {

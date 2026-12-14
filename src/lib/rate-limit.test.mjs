@@ -5,6 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
+  checkLoginRateLimit,
   checkRateLimit,
   checkRateLimitDistributed,
   getClientIp,
@@ -145,4 +146,58 @@ test('deterministic failure (function missing) is cached and stops retrying', as
   const second = await checkRateLimitDistributed('ppdb:10.0.0.6', 5, 60_000, { client: missing })
   assert.equal(second.degraded, true)
   assert.equal(rpcCalls, 1)
+})
+
+test('login throttle denies after the per-account budget (normalized email)', async () => {
+  const client = fakeClient(async () => ok())
+  // Same account, different casings/whitespace — one shared bucket.
+  const variants = ['Ayah@X.id', 'ayah@x.id', ' AYAH@x.id ', 'ayah@x.id', 'ayah@x.id']
+  for (const variant of variants) {
+    const r = await checkLoginRateLimit(variant, '203.0.113.1', { client })
+    assert.equal(r.allowed, true)
+  }
+  const denied = await checkLoginRateLimit('ayah@x.id', '203.0.113.1', { client })
+  assert.equal(denied.allowed, false)
+  assert.ok(denied.retryAfterSeconds >= 1)
+  // A different account at the same IP is unaffected.
+  const other = await checkLoginRateLimit('ibu@x.id', '203.0.113.1', { client })
+  assert.equal(other.allowed, true)
+})
+
+test('login throttle denies per source IP across different accounts', async () => {
+  const client = fakeClient(async () => ok())
+  for (let i = 0; i < 20; i++) {
+    const r = await checkLoginRateLimit(`user${i}@x.id`, '198.51.100.9', { client })
+    assert.equal(r.allowed, true)
+  }
+  const denied = await checkLoginRateLimit('fresh@x.id', '198.51.100.9', { client })
+  assert.equal(denied.allowed, false)
+})
+
+test('login throttle hashes identity and IP keys for the distributed store', async () => {
+  const calls = []
+  const client = fakeClient(async (name, args) => {
+    calls.push({ name, args })
+    return ok()
+  })
+  await checkLoginRateLimit('Ayah@X.id', '203.0.113.44', { client })
+  assert.equal(calls.length, 2) // identity key + ip key
+  const scopes = calls.map((c) => c.args.p_key.split(':')[0]).sort()
+  assert.deepEqual(scopes, ['login-id', 'login-ip'])
+  for (const c of calls) {
+    assert.match(c.args.p_key, /:[0-9a-f]{64}$/)
+    assert.ok(!c.args.p_key.includes('Ayah@X.id'))
+    assert.ok(!c.args.p_key.includes('203.0.113.44'))
+  }
+})
+
+test('login throttle still denies locally when the distributed layer degrades', async () => {
+  // client: null → degraded; the local brake must still enforce the budget.
+  for (let i = 0; i < 5; i++) {
+    const r = await checkLoginRateLimit('bunda@x.id', 'unknown', { client: null })
+    assert.equal(r.allowed, true)
+    assert.equal(r.degraded, true)
+  }
+  const denied = await checkLoginRateLimit('bunda@x.id', 'unknown', { client: null })
+  assert.equal(denied.allowed, false)
 })

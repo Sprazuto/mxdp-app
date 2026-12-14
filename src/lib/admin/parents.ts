@@ -20,16 +20,31 @@ export function pickAuthUserByEmail(
 }
 
 /* auth.admin.listUsers has no email filter, so we scan bounded pages.
-   5 pages × 100 covers 500 auth users — well past current scale; if a
-   deploy outgrows it, linking can also be done by SQL on
-   registration_parents. */
+   5 pages × 100 covers 500 auth users — well past current scale. A scan
+   that hits the bound while more users may exist is reported 'incomplete',
+   never 'none': telling the admin "not found" then would invite creating
+   a duplicate account — the exact ambiguity this lookup exists to avoid. */
 const LIST_USERS_MAX_PAGES = 5
 const LIST_USERS_PAGE_SIZE = 100
+
+export type AuthUserLookup =
+  | { kind: 'unique'; user: User }
+  | { kind: 'none' }
+  /* >1 DISTINCT auth users share the email — auth.users.email is not
+     guaranteed unique (manual admin creation, mixed providers). Linking
+     any first match could hand a stranger a child's registration, so the
+     caller must refuse and fall back to explicit User-ID linking. */
+  | { kind: 'ambiguous'; count: number }
+  | { kind: 'incomplete' }
 
 export async function findAuthUserByEmail(
   client: SupabaseClient,
   email: string
-): Promise<User | null> {
+): Promise<AuthUserLookup> {
+  const needle = email.trim().toLowerCase()
+  const matches = new Map<string, User>()
+  let scanned = 0
+  let complete = false
   for (let page = 1; page <= LIST_USERS_MAX_PAGES; page++) {
     const { data, error } = await client.auth.admin.listUsers({
       page,
@@ -37,11 +52,37 @@ export async function findAuthUserByEmail(
     })
     if (error) throw new AdminDataError(error.message)
     const users = data?.users ?? []
-    const match = pickAuthUserByEmail(users, email)
-    if (match) return match as User
-    if (users.length < LIST_USERS_PAGE_SIZE) return null
+    scanned += users.length
+    for (const user of users) {
+      if (user.email?.trim().toLowerCase() === needle && !matches.has(user.id)) {
+        matches.set(user.id, user as User)
+      }
+    }
+    // A second distinct match is definitive — refuse without scanning on.
+    if (matches.size > 1) return { kind: 'ambiguous', count: matches.size }
+    // supabase-js surfaces GoTrue's x-total-count/link headers as
+    // data.{total,nextPage,lastPage} — all ZERO when the headers are
+    // absent, so a zero/empty metadata set is "unknown", not "done".
+    const total = typeof data?.total === 'number' && data.total > 0 ? data.total : null
+    const nextPage = typeof data?.nextPage === 'number' ? data.nextPage : null
+    const moreMayExist =
+      nextPage !== null
+        ? true
+        : total !== null
+          ? scanned < total
+          : users.length === LIST_USERS_PAGE_SIZE
+    if (!moreMayExist) {
+      complete = true
+      break
+    }
+    // One match so far does NOT allow an early exit — a duplicate could
+    // still sit on an unscanned page, so keep going until the bound.
   }
-  return null
+  if (matches.size > 1) return { kind: 'ambiguous', count: matches.size }
+  if (!complete) return { kind: 'incomplete' }
+  const found = [...matches.values()]
+  if (found.length === 0) return { kind: 'none' }
+  return { kind: 'unique', user: found[0] }
 }
 
 export async function linkParentToRegistration(

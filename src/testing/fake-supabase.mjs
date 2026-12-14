@@ -233,12 +233,20 @@ export async function startFakeSupabase() {
   }
 
   function handleAuth(req, res, path, searchParams) {
-    // GET /auth/v1/admin/users — list (page/per_page pagination like GoTrue)
+    // GET /auth/v1/admin/users — list. GoTrue exposes pagination via
+    // x-total-count + RFC-5988 link headers (rel="next"/rel="last"), NOT in
+    // the JSON body — supabase-js parses those into
+    // data.{users,total,nextPage,lastPage}.
     if (req.method === 'GET' && path === '/auth/v1/admin/users') {
       const page = Number.parseInt(searchParams.get('page') ?? '1', 10) || 1
       const perPage = Number.parseInt(searchParams.get('per_page') ?? '50', 10) || 50
+      const total = fake.authUsers.length
+      const lastPage = Math.max(1, Math.ceil(total / perPage))
       const users = fake.authUsers.slice((page - 1) * perPage, page * perPage)
-      respond(res, 200, { users, total: fake.authUsers.length })
+      const links = []
+      if (page < lastPage) links.push(`<${fake.url}/auth/v1/admin/users?page=${page + 1}>; rel="next"`)
+      links.push(`<${fake.url}/auth/v1/admin/users?page=${lastPage}>; rel="last"`)
+      respond(res, 200, { users }, { 'x-total-count': String(total), link: links.join(', ') })
       return
     }
     // GET /auth/v1/admin/users/<id> — getUserById

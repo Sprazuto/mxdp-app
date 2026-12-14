@@ -57,13 +57,85 @@ test('findAuthUserByEmail scans paginated admin users until the exact match', as
     { id: PARENT_A, email: 'Ayah@Example.id' }
   )
   const found = await findAuthUserByEmail(client, 'ayah@example.id')
-  assert.equal(found?.id, PARENT_A)
+  assert.equal(found.kind, 'unique')
+  assert.equal(found.kind === 'unique' && found.user.id, PARENT_A)
   const listCalls = fake.requests.filter((r) => r.path === '/auth/v1/admin/users')
   assert.ok(listCalls.length >= 2) // page 1 (100 users) then page 2
 
   fake.requests.length = 0
   const missing = await findAuthUserByEmail(client, 'nobody@example.id')
-  assert.equal(missing, null)
+  assert.equal(missing.kind, 'none')
+})
+
+/* auth.users.email is not unique — two DISTINCT ids sharing an email must
+   never resolve to a first-match guess. */
+test('findAuthUserByEmail refuses same-page duplicate emails', async () => {
+  fake.authUsers.push(
+    { id: 'dup-a', email: 'ayah@example.id' },
+    { id: 'dup-b', email: 'ayah@example.id' }
+  )
+  const lookup = await findAuthUserByEmail(client, 'ayah@example.id')
+  assert.equal(lookup.kind, 'ambiguous')
+  assert.equal(lookup.kind === 'ambiguous' && lookup.count, 2)
+})
+
+/* A match on page 1 proves nothing until later pages are scanned — a
+   second account with the same email could sit behind it. */
+test('findAuthUserByEmail catches a duplicate on a later page', async () => {
+  fake.authUsers.push(
+    { id: 'first', email: 'ayah@example.id' },
+    ...Array.from({ length: 150 }, (_, i) => ({ id: `u-${i}`, email: `user${i}@example.id` })),
+    { id: 'second', email: 'AYAH@example.id' }
+  )
+  const lookup = await findAuthUserByEmail(client, 'ayah@example.id')
+  assert.equal(lookup.kind, 'ambiguous')
+  assert.equal(lookup.kind === 'ambiguous' && lookup.count, 2)
+})
+
+/* More auth users than the bounded scan can reach: a partial result is
+   'incomplete', never 'none' — the admin must not be told "not found". */
+test('findAuthUserByEmail reports incomplete past the scan bound', async () => {
+  fake.authUsers.push(
+    ...Array.from({ length: 501 }, (_, i) => ({ id: `u-${i}`, email: `user${i}@example.id` }))
+  )
+  const lookup = await findAuthUserByEmail(client, 'nobody@example.id')
+  assert.equal(lookup.kind, 'incomplete')
+})
+
+/* Full 5-page boundary, but GoTrue metadata says 500 total — the scan is
+   complete and a match on the last page still resolves. */
+test('findAuthUserByEmail completes exactly at the bound when metadata allows', async () => {
+  fake.authUsers.push(
+    ...Array.from({ length: 499 }, (_, i) => ({ id: `u-${i}`, email: `user${i}@example.id` })),
+    { id: PARENT_A, email: 'ayah@example.id' }
+  )
+  const lookup = await findAuthUserByEmail(client, 'ayah@example.id')
+  assert.equal(lookup.kind, 'unique')
+  const listCalls = fake.requests.filter((r) => r.path === '/auth/v1/admin/users')
+  assert.equal(listCalls.length, 5)
+})
+
+/* Without GoTrue metadata the only completion signal is a short last page —
+   five full pages mean the scan could not be proven complete. */
+test('findAuthUserByEmail falls back to page size when metadata is absent', async () => {
+  fake.authUsers.push(
+    ...Array.from({ length: 500 }, (_, i) => ({ id: `u-${i}`, email: `user${i}@example.id` }))
+  )
+  const stripped = {
+    auth: {
+      admin: {
+        listUsers: async (args) => {
+          const res = await client.auth.admin.listUsers(args)
+          delete res.data.total
+          delete res.data.lastPage
+          delete res.data.nextPage
+          return res
+        },
+      },
+    },
+  }
+  const lookup = await findAuthUserByEmail(stripped, 'nobody@example.id')
+  assert.equal(lookup.kind, 'incomplete')
 })
 
 test('link/unlink write only to registration_parents with both keys', async () => {

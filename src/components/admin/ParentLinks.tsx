@@ -79,9 +79,19 @@ export function ParentLinks({
             id="parent-link-email"
             name="email"
             type="email"
-            required
             autoComplete="off"
             placeholder="email akun di Supabase Auth"
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="parent-link-uid">atau User ID (UUID)</label>
+          <input
+            id="parent-link-uid"
+            name="parentUserId"
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
           />
         </div>
         <button type="submit" className="mx-btn mx-btn--primary" disabled={pending}>
@@ -104,7 +114,8 @@ export function ParentLinks({
       <p className="form-note adm-parents__note">
         Akun orang tua dibuat manual di Supabase Auth (Authentication → Users →
         Add user) — pendaftaran akun publik nonaktif dan tidak ada email
-        undangan yang dikirim dari sini.
+        undangan yang dikirim dari sini. Bila satu email dipakai lebih dari
+        satu akun, tautkan lewat User ID (salin UUID di daftar Users).
       </p>
     </section>
   )

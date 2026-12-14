@@ -36,3 +36,12 @@ export function clampPage(raw: string | string[] | undefined): number {
 export function firstParam(raw: string | string[] | undefined): string {
   return (Array.isArray(raw) ? raw[0] : raw) ?? ''
 }
+
+/* Loose format gate for ids taken from admin form input before they reach
+   PostgREST — a malformed value would otherwise surface as a raw PostgREST
+   "invalid input syntax" error instead of a clean form error. */
+export function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    value.trim()
+  )
+}
