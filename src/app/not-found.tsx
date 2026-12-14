@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { NavLink as Link } from '@/components/nav-link'
 import type { Metadata } from 'next'
 import { Butterfly, WordmarkMark } from '@/components/illustrations'
 import { getSite } from '@/lib/site-server'

@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { NavLink as Link } from '@/components/nav-link'
 import { ArrowUpRight } from 'lucide-react'
 import { NAV_LINKS, whatsappHref } from '@/lib/site'
 import type { SiteInfo, SiteSocial } from '@/lib/site'

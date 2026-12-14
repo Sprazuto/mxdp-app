@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Fredoka, Nunito } from 'next/font/google'
 import './globals.css'
 import { EducationalOrganizationJsonLd } from '@/components/JsonLd'
+import { NavProgress } from '@/components/nav-progress'
 import { getSite } from '@/lib/site-server'
 import { themeToCssVars } from '@/lib/theme'
 
@@ -84,6 +85,7 @@ export default async function RootLayout({
     >
       <body>
         <EducationalOrganizationJsonLd />
+        <NavProgress />
         {children}
       </body>
     </html>

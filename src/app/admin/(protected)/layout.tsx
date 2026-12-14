@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { NavLink as Link } from '@/components/nav-link'
 import { requireAdmin } from '@/lib/admin/auth'
 import { signOut } from '@/lib/admin/actions'
 import { SubmitButton } from '@/components/submit-button'

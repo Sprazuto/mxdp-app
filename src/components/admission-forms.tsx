@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import Link from 'next/link'
+import { NavLink as Link } from '@/components/nav-link'
 import {
   AlertCircle,
   ArrowRight,

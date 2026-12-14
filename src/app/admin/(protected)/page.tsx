@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { NavLink as Link } from '@/components/nav-link'
 import type { Metadata } from 'next'
 import { ArrowRight, ClipboardList, FileText } from 'lucide-react'
 import { requireAdmin } from '@/lib/admin/auth'

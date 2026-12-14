@@ -454,6 +454,55 @@ video[data-sc-scrub].sc-has-clip { opacity: 1; }
 .mx-link:hover svg { transform: translateX(4px); }
 .mx-link:hover { text-decoration: underline; }
 
+/* ---- navigation pending feedback ------------------------------------------
+   Every internal link goes through NavLink, which toggles data-pending on the
+   anchor while its route transition is in flight. pointer-events:none makes a
+   second click a no-op for the duration; pending always resolves, so the link
+   can never get stuck disabled. */
+/* The hint span itself is display:contents — it exists only so NavLink's
+   PendingHint can find its anchor and toggle data-pending; it generates no
+   box, so it can never shift layout inside flex anchors. The visible dot is
+   an absolutely-positioned ::after that only exists while pending. */
+.navlink-hint { display: contents; }
+a[data-pending] { position: relative; opacity: 0.65; pointer-events: none; cursor: progress; }
+a[data-pending]::after {
+  content: ""; position: absolute; inset-inline-end: 0.4em; top: 50%;
+  translate: 0 -50%; width: 0.45em; height: 0.45em; border-radius: 50%;
+  background: currentColor; opacity: 0;
+  /* ~100ms delay keeps prefetched instant navigations flash-free */
+  transition: opacity var(--sc-d-fast) var(--sc-ease-out) 80ms;
+  animation: navhint-pulse 0.8s var(--sc-ease-out) 0.15s infinite alternate;
+}
+a[data-pending]::after { opacity: 1; }
+@keyframes navhint-pulse { from { transform: scale(0.8); } to { transform: scale(1.5); } }
+
+/* top edge progress strip — visible while an internal route navigation is in
+   flight (NavProgress drives data-pending; the motion here communicates, it
+   never blocks navigation) */
+.nav-progress {
+  position: fixed; inset: 0 0 auto 0; height: 3px; z-index: calc(var(--sc-z-nav) + 2);
+  background: linear-gradient(90deg,
+    var(--mx-pink) 0%, var(--mx-peach) 25%, var(--mx-mint) 50%,
+    var(--mx-sky) 75%, var(--mx-lav) 100%);
+  transform-origin: 0 50%; transform: scaleX(0); opacity: 0;
+  pointer-events: none;
+}
+.nav-progress[data-pending] { animation: nav-progress-fill 1.4s var(--sc-ease-out) forwards; }
+/* opacity ramps in over the first ~10% (~140ms) so instant navigations
+   resolve before the strip ever paints — no flash on fast transitions */
+@keyframes nav-progress-fill {
+  0% { opacity: 0; transform: scaleX(0); }
+  10% { opacity: 1; }
+  100% { opacity: 1; transform: scaleX(0.85); }
+}
+
+/* pressed feedback for same-page anchors and text links — instant, even
+   before any scroll/navigation happens */
+.site-nav a:active, .mnav__links a:active, .site-footer a:active,
+.adm-nav a:active, .adm-brand:active, .mx-link:active {
+  opacity: 0.6;
+}
+
 /* ---- chips, pills, badges ------------------------------------------------ */
 .mx-chip {
   display: inline-flex; align-items: center; gap: var(--sc-2);
@@ -1592,6 +1641,8 @@ section { position: relative; }
   .safety-stars span, .spin { animation: none !important; }
   .mx-btn, .mx-link svg, .pillar, .program-card, .env-card, .edu-card,
   .site-nav a, .mnav { transition: none !important; }
+  .navlink-hint, .nav-progress { animation: none !important; }
+  .nav-progress[data-pending] { transform: scaleX(0.85); }
 }
 
 /* --------------------------------------------------------------- mobile -- */
@@ -1664,6 +1715,17 @@ section { position: relative; }
   flex: 1; width: 100%; max-width: var(--sc-maxw); margin-inline: auto;
   padding: var(--sc-6) var(--sc-gutter-mobile) var(--sc-8);
 }
+
+.adm-loading {
+  flex: 1; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: var(--sc-3); padding: var(--sc-7) 0;
+  color: var(--sc-ink-soft);
+}
+.adm-loading__dot {
+  width: 0.9rem; height: 0.9rem; border-radius: 50%;
+  background: var(--mx-sky-deep);
+}
+.adm-loading p { margin: 0; font-weight: 700; }
 
 .adm-list__head, .adm-detail__head { display: flex; align-items: baseline; gap: var(--sc-3); flex-wrap: wrap; }
 .adm-list h1, .adm-dash h1, .adm-detail h1 {

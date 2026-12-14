@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { NavLink as Link } from '@/components/nav-link'
 import { Butterfly } from '@/components/illustrations'
 
 export default function NotFound() {

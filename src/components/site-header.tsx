@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { NavLink as Link } from '@/components/nav-link'
 import { CalendarDays } from 'lucide-react'
 import { NAV_LINKS } from '@/lib/site'
 import type { SiteInfo } from '@/lib/site'
