@@ -1275,6 +1275,26 @@ section { position: relative; }
 }
 .dasbor-card { max-width: 28rem; }
 
+/* ---- parent: read-only attendance strip on each dasbor card ------------- */
+.dasbor-att {
+  margin-top: var(--sc-4); padding-top: var(--sc-4);
+  border-top: 1.5px solid var(--sc-hairline);
+}
+.dasbor-att__title {
+  margin: 0 0 var(--sc-2); font-size: var(--sc-t-xs); font-weight: 800;
+  letter-spacing: 0.05em; text-transform: uppercase; color: var(--sc-ink-soft);
+}
+.dasbor-att__empty { margin: 0; font-size: var(--sc-t-sm); color: var(--sc-ink-soft); }
+.dasbor-att__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.dasbor-att__list li {
+  display: flex; align-items: center; gap: var(--sc-2); flex-wrap: wrap;
+  padding: var(--sc-2) 0; border-bottom: 1px solid var(--sc-hairline);
+}
+.dasbor-att__list li:last-child { border-bottom: 0; }
+.dasbor-att__date { font-size: var(--sc-t-sm); font-weight: 700; }
+.dasbor-att__notes { flex-basis: 100%; font-size: var(--sc-t-xs); color: var(--sc-ink-soft); }
+.dasbor-att__list .mx-chip { padding: 0.28rem 0.7rem; font-size: var(--sc-t-xs); box-shadow: none; }
+
 /* ---- admin: linked parent accounts on the registration detail page ------- */
 .adm-parents__list {
   list-style: none; margin: 0 0 var(--sc-4); padding: 0;
@@ -1771,6 +1791,36 @@ section { position: relative; }
 .adm-docs__actions .mx-btn { min-height: 2.4rem; padding: 0.4rem 0.9rem; font-size: var(--sc-t-sm); }
 .adm-docs__delete { color: var(--mx-pink-deep); }
 .adm-docs .field__err { margin-top: var(--sc-3); }
+
+/* ---- attendance ---------------------------------------------------------- */
+.adm-att__list {
+  list-style: none; margin: 0 0 var(--sc-4); padding: 0;
+  display: flex; flex-direction: column;
+}
+.adm-att__list li {
+  display: flex; align-items: center; gap: var(--sc-3); flex-wrap: wrap;
+  padding: var(--sc-3) 0; border-bottom: 1.5px solid var(--sc-hairline);
+}
+.adm-att__list li:last-child { border-bottom: 0; }
+.adm-att__date { font-weight: 800; font-size: var(--sc-t-sm); }
+.adm-att__session {
+  margin-left: var(--sc-2); font-size: var(--sc-t-xs); font-weight: 600;
+  color: var(--sc-ink-soft);
+}
+.adm-att__notes { flex-basis: 100%; font-size: var(--sc-t-xs); color: var(--sc-ink-soft); }
+.adm-att__actions { margin-left: auto; display: flex; gap: var(--sc-2); }
+.adm-att__actions .mx-btn {
+  min-height: 2.4rem; padding: 0.4rem 0.9rem; font-size: var(--sc-t-xs);
+}
+.adm-att__delete { color: var(--mx-pink-deep); }
+.adm-att__form {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--sc-3); align-items: end;
+}
+.adm-att__form .field { margin-bottom: 0; }
+.adm-att__notes-field, .adm-att__submit { grid-column: 1 / -1; }
+.adm-att__submit { display: flex; gap: var(--sc-2); flex-wrap: wrap; }
+.adm-att__submit .mx-btn { width: auto; flex: 1 1 12rem; }
 
 /* ---- confirm dialog -------------------------------------------------------- */
 .adm-dialog__backdrop {

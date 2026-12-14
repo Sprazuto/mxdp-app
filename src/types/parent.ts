@@ -1,7 +1,11 @@
 /* Row shapes mirror supabase/migrations/07_parent_portal_ownership.sql
    column-for-column; keep in sync with the migration. */
 
-import type { RegistrationStatus } from './admin.ts'
+import type {
+  AttendanceSession,
+  AttendanceStatus,
+  RegistrationStatus,
+} from './admin.ts'
 
 export interface RegistrationParent {
   registration_id: string
@@ -29,4 +33,18 @@ export interface LinkedParentView {
   parentUserId: string
   email: string | null
   linkedAt: string
+}
+
+/* Exactly the columns migration 09 grants to the `authenticated` role on
+   public.attendance_entries — selecting anything else errors at PostgREST.
+   Parents only ever see rows for registrations an admin linked to their
+   auth user; the audit columns stay service-role only. `notes` is the
+   parent-facing remark for the day by design (see the migration header). */
+export interface LinkedAttendanceEntry {
+  id: string
+  registration_id: string
+  attendance_date: string
+  session: AttendanceSession
+  status: AttendanceStatus
+  notes: string | null
 }

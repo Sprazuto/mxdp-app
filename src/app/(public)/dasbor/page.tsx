@@ -5,13 +5,17 @@ import { getSite } from '@/lib/site-server'
 import { createSupabaseAuthClient } from '@/lib/supabase/server'
 import { requireParent } from '@/lib/parent/auth'
 import { signOutParent } from '@/lib/parent/actions'
-import { listLinkedRegistrations } from '@/lib/parent/data'
+import { listLinkedAttendance, listLinkedRegistrations } from '@/lib/parent/data'
 import {
   childDisplayName,
   registrationStatusCopy,
 } from '@/lib/registration-documents'
-import type { LinkedRegistration } from '@/types/parent'
-import type { RegistrationStatus } from '@/types/admin'
+import {
+  ATTENDANCE_SESSION_LABELS,
+  ATTENDANCE_STATUS_LABELS,
+} from '@/lib/admin/format'
+import type { LinkedAttendanceEntry, LinkedRegistration } from '@/types/parent'
+import type { AttendanceStatus, RegistrationStatus } from '@/types/admin'
 
 /* Per-request session verification is the authorization boundary — this page
    must never serve a prerendered/prerenderable shell. */
@@ -40,7 +44,60 @@ const fmtDate = (iso: string) =>
     year: 'numeric',
   })
 
-function RegistrationCard({ registration }: { registration: LinkedRegistration }) {
+const ATTENDANCE_TONE: Record<AttendanceStatus, string> = {
+  HADIR: 'mx-chip--mint',
+  SAKIT: 'mx-chip--peach',
+  IZIN: 'mx-chip--sky',
+  ALPA: 'mx-chip--pink',
+}
+
+/* Read-only attendance strip — parents never write here (no grant, no
+   policy, no controls). `null` means the read failed or migration 09 is
+   not applied yet; the strip then degrades to a muted note instead of
+   hiding the failure. */
+function AttendanceStrip({
+  entries,
+}: {
+  entries: LinkedAttendanceEntry[] | null
+}) {
+  return (
+    <section className="dasbor-att" aria-label="Kehadiran">
+      <h3 className="dasbor-att__title">Kehadiran</h3>
+      {entries === null ? (
+        <p className="dasbor-att__empty">Data kehadiran belum bisa dimuat.</p>
+      ) : entries.length === 0 ? (
+        <p className="dasbor-att__empty">Belum ada catatan kehadiran.</p>
+      ) : (
+        <ul className="dasbor-att__list">
+          {entries.map((entry) => (
+            <li key={entry.id}>
+              <span className="dasbor-att__date">
+                {fmtDate(entry.attendance_date)} ·{' '}
+                {ATTENDANCE_SESSION_LABELS[entry.session] ?? entry.session}
+              </span>
+              <span
+                className={`mx-chip ${ATTENDANCE_TONE[entry.status] ?? 'mx-chip--lav'}`}
+              >
+                {ATTENDANCE_STATUS_LABELS[entry.status] ?? entry.status}
+              </span>
+              {entry.notes && (
+                <span className="dasbor-att__notes">{entry.notes}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function RegistrationCard({
+  registration,
+  attendance,
+}: {
+  registration: LinkedRegistration
+  attendance: LinkedAttendanceEntry[] | null
+}) {
   const copy = registrationStatusCopy(registration.status)
   const tone = STATUS_TONE[registration.status] ?? 'mx-chip--lav'
   return (
@@ -74,6 +131,7 @@ function RegistrationCard({ registration }: { registration: LinkedRegistration }
           <dd>{fmtDate(registration.created_at)}</dd>
         </div>
       </dl>
+      <AttendanceStrip entries={attendance} />
     </article>
   )
 }
@@ -92,6 +150,25 @@ export default async function DasborPage() {
     registrations = await listLinkedRegistrations(supabase, user.id)
   } catch (e) {
     console.error('[dasbor] linked registrations load failed:', e)
+  }
+
+  // Independent read: a missing migration 09 or a failed attendance query
+  // must never blank the registration cards it sits under.
+  let attendance: LinkedAttendanceEntry[] | null = null
+  try {
+    attendance = await listLinkedAttendance(supabase, user.id)
+  } catch (e) {
+    console.error('[dasbor] linked attendance load failed:', e)
+  }
+
+  const ATTENDANCE_PER_CARD = 10
+  const attendanceByRegistration = new Map<string, LinkedAttendanceEntry[]>()
+  for (const entry of attendance ?? []) {
+    const list = attendanceByRegistration.get(entry.registration_id) ?? []
+    if (list.length < ATTENDANCE_PER_CARD) {
+      list.push(entry)
+      attendanceByRegistration.set(entry.registration_id, list)
+    }
   }
 
   return (
@@ -152,7 +229,15 @@ export default async function DasborPage() {
         ) : (
           <div className="dasbor-grid">
             {registrations.map((registration) => (
-              <RegistrationCard key={registration.id} registration={registration} />
+              <RegistrationCard
+                key={registration.id}
+                registration={registration}
+                attendance={
+                  attendance === null
+                    ? null
+                    : (attendanceByRegistration.get(registration.id) ?? [])
+                }
+              />
             ))}
           </div>
         )}

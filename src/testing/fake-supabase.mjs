@@ -31,12 +31,20 @@ function parseEqFilters(searchParams) {
 
 function applyOrder(rows, orderParam) {
   if (!orderParam) return rows
-  const [col, dir] = orderParam.split('.')
+  // PostgREST packs multi-column ordering into one comma-separated param:
+  // order=attendance_date.desc,session.asc — later keys break ties.
+  const keys = orderParam.split(',').map((part) => {
+    const [col, dir] = part.split('.')
+    return { col, desc: dir === 'desc' }
+  })
   return [...rows].sort((a, b) => {
-    const av = a[col] ?? ''
-    const bv = b[col] ?? ''
-    const cmp = av < bv ? -1 : av > bv ? 1 : 0
-    return dir === 'desc' ? -cmp : cmp
+    for (const { col, desc } of keys) {
+      const av = a[col] ?? ''
+      const bv = b[col] ?? ''
+      const cmp = av < bv ? -1 : av > bv ? 1 : 0
+      if (cmp !== 0) return desc ? -cmp : cmp
+    }
+    return 0
   })
 }
 
@@ -47,7 +55,7 @@ function applyOrder(rows, orderParam) {
  *   requests: Array<{method: string, path: string, headers: object, body: Buffer}>,
  *   tables: {registrations: object[], registration_documents: object[],
  *            registration_parents: object[], invoices: object[],
- *            invoice_payments: object[]},
+ *            invoice_payments: object[], attendance_entries: object[]},
  *   objects: Map<string, {bytes: Buffer, contentType: string|null}>,
  *   overrides: Array<(req: {method: string, path: string, searchParams: URLSearchParams, headers: object, body: Buffer}) => ({status: number, body?: any, headers?: object} | void)>,
  *   close: () => Promise<void>
@@ -63,6 +71,7 @@ export async function startFakeSupabase() {
       registration_parents: [],
       invoices: [],
       invoice_payments: [],
+      attendance_entries: [],
     },
     // Auth user records for /auth/v1/admin/users* — GoTrue's admin surface.
     authUsers: [],
@@ -247,6 +256,8 @@ export async function startFakeSupabase() {
       return
     }
     if (req.method === 'PATCH') {
+      // PostgREST update: apply the filters, merge the payload into every
+      // matching row, return the patched rows.
       const payload = JSON.parse(body.toString('utf8') || '{}')
       const matched = filteredRows(table, searchParams)
       if (table === 'invoice_payments') {

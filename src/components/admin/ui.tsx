@@ -18,6 +18,10 @@ const CHIP_BY_STATUS: Record<string, string> = {
   OVERDUE: 'mx-chip--peach',
   PAID: 'mx-chip--mint',
   VOID: 'mx-chip--pink',
+  HADIR: 'mx-chip--mint',
+  SAKIT: 'mx-chip--peach',
+  IZIN: 'mx-chip--sky',
+  ALPA: 'mx-chip--pink',
 }
 
 export function StatusChip({ status, label }: { status: string; label: string }) {

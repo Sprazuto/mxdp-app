@@ -4,6 +4,7 @@ import type { Metadata } from 'next'
 import { requireAdmin } from '@/lib/admin/auth'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getRegistration } from '@/lib/admin/data'
+import { listAttendance } from '@/lib/admin/attendance'
 import { listRegistrationDocuments } from '@/lib/admin/documents'
 import { listLinkedParents } from '@/lib/admin/parents'
 import { updateRegistrationStatusAction } from '@/lib/admin/actions'
@@ -16,6 +17,7 @@ import {
 } from '@/lib/admin/format'
 import { canEmailParent } from '@/lib/admin/notify'
 import { BackLink, StatusChip, WaLink } from '@/components/admin/ui'
+import { AttendancePanel } from '@/components/admin/AttendancePanel'
 import { DocumentList } from '@/components/admin/DocumentList'
 import { ParentLinks } from '@/components/admin/ParentLinks'
 import { StatusForm } from '@/components/admin/StatusForm'
@@ -42,6 +44,12 @@ export default async function RegistrationDetailPage({
       return null
     }
   )
+  // Same degrade pattern: pre-migration-09 the section shows an unavailable
+  // note instead of taking the detail page down.
+  const attendance = await listAttendance(client, registration.id).catch((e) => {
+    console.warn('[admin] attendance unavailable (migration 09?):', e)
+    return null
+  })
   const docViews = documents.map((d) => ({
     id: d.id,
     kindLabel: REGISTRATION_DOCUMENT_KIND_LABELS[d.kind] ?? d.kind,
@@ -109,6 +117,8 @@ export default async function RegistrationDetailPage({
           />
         </div>
       </div>
+
+      <AttendancePanel registrationId={registration.id} entries={attendance} />
 
       <ParentLinks registrationId={registration.id} links={linkedParents} />
 
