@@ -4,6 +4,7 @@ import { NAV_LINKS } from '@/lib/site'
 import type { SiteInfo } from '@/lib/site'
 import { WordmarkMark } from '@/components/illustrations'
 import { MobileNav } from '@/components/mobile-nav'
+import { ParentAuthLink } from '@/components/parent-auth-link'
 
 export function Wordmark({ site }: { site: SiteInfo }) {
   return (
@@ -33,6 +34,7 @@ export function SiteHeader({ site }: { site: SiteInfo }) {
               {link.label}
             </a>
           ))}
+          <ParentAuthLink />
         </nav>
         <a href="#kunjung" className="mx-btn mx-btn--primary">
           <CalendarDays aria-hidden="true" />

@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useId, useRef, useState } from 'react'
 import type { DragEvent, FormEvent, KeyboardEvent, ReactNode } from 'react'
 import {
@@ -184,6 +185,9 @@ export function RegistrationStatusCheck({ site }: { site: SiteInfo }) {
           pesan WhatsApp dari tim admisi.
         </p>
       </div>
+      <p className="status-lookup__auth">
+        Sudah punya akun? <Link href="/pendaftaran/masuk">Masuk</Link>
+      </p>
     </form>
   )
 }
