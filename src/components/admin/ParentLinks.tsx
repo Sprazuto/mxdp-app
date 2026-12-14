@@ -8,6 +8,7 @@ import {
   type ParentLinkState,
   type ParentOnboardingLinkState,
 } from '@/lib/admin/actions'
+import { SubmitButton } from '@/components/submit-button'
 import { ParentOnboarding } from './ParentOnboarding'
 import type { LinkedParentView } from '@/types/parent'
 
@@ -75,25 +76,23 @@ export function ParentLinks({
                 <input type="hidden" name="intent" value="resolve" />
                 <input type="hidden" name="registrationId" value={registrationId} />
                 <input type="hidden" name="parentUserId" value={link.parentUserId} />
-                <button
-                  type="submit"
+                <SubmitButton
+                  pending={onboardPending}
                   className="mx-btn mx-btn--ghost adm-parents__pw"
-                  disabled={onboardPending}
                 >
                   <KeyRound aria-hidden="true" /> Atur kata sandi
-                </button>
+                </SubmitButton>
               </form>
               <form action={formAction}>
                 <input type="hidden" name="intent" value="unlink" />
                 <input type="hidden" name="registrationId" value={registrationId} />
                 <input type="hidden" name="parentUserId" value={link.parentUserId} />
-                <button
-                  type="submit"
+                <SubmitButton
+                  pending={pending}
                   className="mx-btn mx-btn--ghost adm-parents__unlink"
-                  disabled={pending}
                 >
                   <Unlink aria-hidden="true" /> Lepas
-                </button>
+                </SubmitButton>
               </form>
             </li>
           ))}
@@ -124,10 +123,14 @@ export function ParentLinks({
             placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
           />
         </div>
-        <button type="submit" className="mx-btn mx-btn--primary" disabled={pending}>
+        <SubmitButton
+          pending={pending}
+          pendingLabel="Menautkan…"
+          className="mx-btn mx-btn--primary"
+        >
           <Link2 aria-hidden="true" />
-          {pending ? 'Menautkan…' : 'Tautkan akun'}
-        </button>
+          Tautkan akun
+        </SubmitButton>
       </form>
 
       {state.error && (

@@ -5,6 +5,7 @@ import { getSite } from '@/lib/site-server'
 import { createSupabaseAuthClient } from '@/lib/supabase/server'
 import { requireParent } from '@/lib/parent/auth'
 import { signOutParent } from '@/lib/parent/actions'
+import { SubmitButton } from '@/components/submit-button'
 import { listLinkedAttendance, listLinkedRegistrations } from '@/lib/parent/data'
 import { listVisibleActivities } from '@/lib/parent/activities'
 import {
@@ -220,10 +221,10 @@ export default async function DasborPage() {
               Lihat Tagihan
             </Link>
             <form action={signOutParent} className="dasbor-lead__logout">
-              <button type="submit" className="mx-btn mx-btn--ghost">
+              <SubmitButton pendingLabel="Keluar…" className="mx-btn mx-btn--ghost">
                 <LogOut aria-hidden="true" />
                 Keluar
-              </button>
+              </SubmitButton>
             </form>
           </div>
         </div>

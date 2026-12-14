@@ -6,11 +6,11 @@ import {
   AlertCircle,
   CheckCircle2,
   FileUp,
-  Loader2,
   Search,
 } from 'lucide-react'
 import { DemoPanel } from '@/components/admission-forms'
 import { FormSelect } from '@/components/form-controls'
+import { SubmitButton } from '@/components/submit-button'
 import type { SiteInfo } from '@/lib/site'
 import {
   DOCUMENT_KIND_LABELS,
@@ -92,6 +92,7 @@ export function RegistrationStatusCheck({ site }: { site: SiteInfo }) {
     setLookupError('')
     if (next.regNo || next.phone) return
 
+    if (checking) return
     setChecking(true)
     try {
       const res = await fetch('/api/ppdb/status', {
@@ -170,14 +171,14 @@ export function RegistrationStatusCheck({ site }: { site: SiteInfo }) {
         </p>
       ) : null}
       <div className="form-foot">
-        <button type="submit" className="mx-btn mx-btn--primary" disabled={checking}>
-          {checking ? (
-            <Loader2 className="spin" aria-hidden="true" />
-          ) : (
-            <Search aria-hidden="true" />
-          )}
-          {checking ? 'Memeriksa…' : 'Cek Status Pendaftaran'}
-        </button>
+        <SubmitButton
+          pending={checking}
+          pendingLabel="Memeriksa…"
+          className="mx-btn mx-btn--primary"
+        >
+          <Search aria-hidden="true" />
+          Cek Status Pendaftaran
+        </SubmitButton>
         <p className="form-note">
           Nomor registrasi Anda tertera pada halaman konfirmasi pendaftaran dan
           pesan WhatsApp dari tim admisi.
@@ -263,6 +264,7 @@ function StatusResult({
       setDemo(true)
       return
     }
+    if (uploading) return
     setUploading(true)
     const form = new FormData()
     form.set('registrationNumber', credentials.registrationNumber)
@@ -403,19 +405,16 @@ function StatusResult({
               ) : null}
             </div>
             <div className="form-foot">
-              <button
+              <SubmitButton
                 type="button"
+                pending={uploading}
+                pendingLabel="Mengunggah…"
                 className="mx-btn mx-btn--primary"
-                disabled={uploading}
                 onClick={onUpload}
               >
-                {uploading ? (
-                  <Loader2 className="spin" aria-hidden="true" />
-                ) : (
-                  <FileUp aria-hidden="true" />
-                )}
-                {uploading ? 'Mengunggah…' : 'Unggah Dokumen'}
-              </button>
+                <FileUp aria-hidden="true" />
+                Unggah Dokumen
+              </SubmitButton>
               <p className="form-note">
                 Dokumen tersimpan privat dan hanya dapat dilihat tim admisi.
               </p>

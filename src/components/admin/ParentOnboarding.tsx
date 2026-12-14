@@ -11,6 +11,7 @@ import {
   ShieldAlert,
   UserCheck,
 } from 'lucide-react'
+import { SubmitButton } from '@/components/submit-button'
 import type { ParentOnboardingLinkState } from '@/lib/admin/actions'
 
 export type OnboardingAction = (payload: FormData) => void
@@ -91,10 +92,14 @@ export function ParentOnboarding({
             placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
           />
         </div>
-        <button type="submit" className="mx-btn mx-btn--primary" disabled={pending}>
+        <SubmitButton
+          pending={pending}
+          pendingLabel="Memeriksa…"
+          className="mx-btn mx-btn--primary"
+        >
           <KeyRound aria-hidden="true" />
-          {pending ? 'Memeriksa…' : 'Periksa akun'}
-        </button>
+          Periksa akun
+        </SubmitButton>
       </form>
 
       {state.error && !state.pending && (
@@ -140,10 +145,14 @@ export function ParentOnboarding({
                 {state.error}
               </p>
             )}
-            <button type="submit" className="mx-btn mx-btn--primary" disabled={pending}>
+            <SubmitButton
+              pending={pending}
+              pendingLabel="Membuat tautan…"
+              className="mx-btn mx-btn--primary"
+            >
               <UserCheck aria-hidden="true" />
-              {pending ? 'Membuat tautan…' : 'Buat tautan atur kata sandi'}
-            </button>
+              Buat tautan atur kata sandi
+            </SubmitButton>
           </form>
         </div>
       )}

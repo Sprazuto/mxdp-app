@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react'
 import { CircleAlert } from 'lucide-react'
+import { SubmitButton } from '@/components/submit-button'
 import { signInParent, type ParentLoginState } from '@/lib/parent/actions'
 
 const initialState: ParentLoginState = { error: null }
@@ -39,9 +40,9 @@ export function ParentLoginForm({ next }: { next: string }) {
           {state.error}
         </p>
       )}
-      <button type="submit" className="mx-btn mx-btn--primary" disabled={pending}>
-        {pending ? 'Memeriksa…' : 'Masuk'}
-      </button>
+      <SubmitButton pending={pending} pendingLabel="Memeriksa…" className="mx-btn mx-btn--primary">
+        Masuk
+      </SubmitButton>
     </form>
   )
 }

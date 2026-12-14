@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react'
 import { CircleAlert } from 'lucide-react'
+import { SubmitButton } from '@/components/submit-button'
 import { signIn, type LoginState } from '@/lib/admin/actions'
 
 const initialState: LoginState = { error: null }
@@ -38,9 +39,9 @@ export function LoginForm() {
           {state.error}
         </p>
       )}
-      <button type="submit" className="mx-btn mx-btn--primary" disabled={pending}>
-        {pending ? 'Memeriksa…' : 'Masuk'}
-      </button>
+      <SubmitButton pending={pending} pendingLabel="Memeriksa…" className="mx-btn mx-btn--primary">
+        Masuk
+      </SubmitButton>
     </form>
   )
 }

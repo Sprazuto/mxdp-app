@@ -3,6 +3,7 @@
 import { useActionState, useState } from 'react'
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { CircleAlert, Trash2 } from 'lucide-react'
+import { SubmitButton } from '@/components/submit-button'
 import {
   deleteDraftInvoiceAction,
   type BillingActionState,
@@ -47,12 +48,16 @@ export function DeleteDraftButton({ invoiceId }: { invoiceId: string }) {
               Tindakan ini tidak dapat dibatalkan.
             </AlertDialog.Description>
             <div className="adm-dialog__actions">
-              <AlertDialog.Close className="mx-btn mx-btn--ghost">Kembali</AlertDialog.Close>
+              <AlertDialog.Close className="mx-btn mx-btn--ghost" disabled={pending}>Kembali</AlertDialog.Close>
               <form action={formAction}>
                 <input type="hidden" name="invoiceId" value={invoiceId} />
-                <button type="submit" className="mx-btn mx-btn--primary" disabled={pending}>
-                  {pending ? 'Menghapus…' : 'Hapus permanen'}
-                </button>
+                <SubmitButton
+                  pending={pending}
+                  pendingLabel="Menghapus…"
+                  className="mx-btn mx-btn--primary"
+                >
+                  Hapus permanen
+                </SubmitButton>
               </form>
             </div>
           </AlertDialog.Popup>

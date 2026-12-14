@@ -6,6 +6,7 @@ import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { Checkbox } from '@base-ui/react/checkbox'
 import { Check, CircleAlert, Trash2 } from 'lucide-react'
 import { DatePicker, FormSelect, type SelectOption } from '@/components/form-controls'
+import { SubmitButton } from '@/components/submit-button'
 import {
   deleteActivityAction,
   saveActivityAction,
@@ -119,9 +120,13 @@ export function ActivityForm({
           </p>
         </div>
 
-        <button type="submit" className="mx-btn mx-btn--primary" disabled={saving}>
-          {saving ? 'Menyimpan…' : post ? 'Simpan Perubahan' : 'Simpan Kegiatan'}
-        </button>
+        <SubmitButton
+          pending={saving}
+          pendingLabel="Menyimpan…"
+          className="mx-btn mx-btn--primary"
+        >
+          {post ? 'Simpan Perubahan' : 'Simpan Kegiatan'}
+        </SubmitButton>
 
         {state.ok && !saving && (
           <p className="adm-flash adm-flash--ok" role="status">
@@ -228,17 +233,18 @@ export function DeleteActivityButton({ post }: { post: ActivityPost }) {
               Tindakan ini tidak dapat dibatalkan.
             </AlertDialog.Description>
             <div className="adm-dialog__actions">
-              <AlertDialog.Close className="mx-btn mx-btn--ghost">
+              <AlertDialog.Close className="mx-btn mx-btn--ghost" disabled={pending}>
                 Batal
               </AlertDialog.Close>
-              <button
+              <SubmitButton
                 type="button"
+                pending={pending}
+                pendingLabel="Menghapus…"
                 className="mx-btn mx-btn--primary"
-                disabled={pending}
                 onClick={remove}
               >
-                {pending ? 'Menghapus…' : 'Hapus'}
-              </button>
+                Hapus
+              </SubmitButton>
             </div>
           </AlertDialog.Popup>
         </AlertDialog.Portal>

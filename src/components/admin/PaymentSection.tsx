@@ -18,6 +18,7 @@ import {
 } from '@/lib/billing/core'
 import { formatDate } from '@/lib/admin/format'
 import { DatePicker, FormSelect } from '@/components/form-controls'
+import { SubmitButton } from '@/components/submit-button'
 import type { InvoicePayment, InvoiceStatus } from '@/types/billing'
 
 const initialState: PaymentFormState = {
@@ -137,15 +138,16 @@ function PaymentList({
                 : ''}
             </AlertDialog.Description>
             <div className="adm-dialog__actions">
-              <AlertDialog.Close className="mx-btn mx-btn--ghost">Batal</AlertDialog.Close>
-              <button
+              <AlertDialog.Close className="mx-btn mx-btn--ghost" disabled={pending}>Batal</AlertDialog.Close>
+              <SubmitButton
                 type="button"
+                pending={pending}
+                pendingLabel="Menghapus…"
                 className="mx-btn mx-btn--primary"
-                disabled={pending}
                 onClick={remove}
               >
-                {pending ? 'Menghapus…' : 'Hapus'}
-              </button>
+                Hapus
+              </SubmitButton>
             </div>
           </AlertDialog.Popup>
         </AlertDialog.Portal>
@@ -243,9 +245,13 @@ function PaymentForm({
           Pembayaran tercatat{state.becamePaid ? ' — invoice kini Lunas.' : '.'}
         </p>
       )}
-      <button type="submit" className="mx-btn mx-btn--primary" disabled={pending}>
-        {pending ? 'Menyimpan…' : 'Catat Pembayaran'}
-      </button>
+      <SubmitButton
+        pending={pending}
+        pendingLabel="Menyimpan…"
+        className="mx-btn mx-btn--primary"
+      >
+        Catat Pembayaran
+      </SubmitButton>
     </form>
   )
 }

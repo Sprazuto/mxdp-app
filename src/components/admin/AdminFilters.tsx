@@ -1,9 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useTransition } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { Search } from 'lucide-react'
 import { FormSelect, type SelectOption } from '@/components/form-controls'
+import { SubmitButton } from '@/components/submit-button'
 
 export function AdminFilters({
   status,
@@ -23,13 +24,15 @@ export function AdminFilters({
   const router = useRouter()
   const pathname = usePathname()
   const [term, setTerm] = useState(search)
+  const [pending, startTransition] = useTransition()
 
   const apply = (nextStatus: string, nextSearch: string) => {
     const params = new URLSearchParams()
     if (nextStatus) params.set('status', nextStatus)
     const trimmed = nextSearch.trim()
     if (trimmed) params.set('q', trimmed)
-    router.push(params.size ? `${pathname}?${params.toString()}` : pathname)
+    const href = params.size ? `${pathname}?${params.toString()}` : pathname
+    startTransition(() => router.push(href))
   }
 
   return (
@@ -62,9 +65,9 @@ export function AdminFilters({
             onChange={(e) => setTerm(e.target.value)}
             placeholder={searchPlaceholder}
           />
-          <button type="submit" className="mx-btn mx-btn--ghost" aria-label="Cari">
+          <SubmitButton pending={pending} className="mx-btn mx-btn--ghost" aria-label="Cari">
             <Search aria-hidden="true" />
-          </button>
+          </SubmitButton>
         </div>
       </div>
     </form>

@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from 'react'
 import { CircleAlert, Eye, EyeOff } from 'lucide-react'
+import { SubmitButton } from '@/components/submit-button'
 import {
   completeParentOnboarding,
   type ParentOnboardingState,
@@ -68,9 +69,9 @@ export function SetPasswordForm({ next }: { next: string }) {
           {state.error}
         </p>
       )}
-      <button type="submit" className="mx-btn mx-btn--primary" disabled={pending}>
-        {pending ? 'Menyimpan…' : 'Simpan kata sandi'}
-      </button>
+      <SubmitButton pending={pending} pendingLabel="Menyimpan…" className="mx-btn mx-btn--primary">
+        Simpan kata sandi
+      </SubmitButton>
     </form>
   )
 }

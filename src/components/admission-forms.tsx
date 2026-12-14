@@ -9,7 +9,6 @@ import {
   CalendarDays,
   CheckCircle2,
   Info,
-  Loader2,
   Send,
 } from 'lucide-react'
 import { contactFormSchema } from '@/lib/validations/contact'
@@ -17,6 +16,7 @@ import { ppdbRegistrationSchema } from '@/lib/validations/ppdb'
 import { whatsappHref } from '@/lib/site'
 import type { SiteInfo } from '@/lib/site'
 import { DatePicker, FormSelect, todayIso } from '@/components/form-controls'
+import { SubmitButton } from '@/components/submit-button'
 import type { Program } from '@/types'
 
 type Status = 'idle' | 'submitting' | 'success' | 'error' | 'demo'
@@ -178,6 +178,7 @@ function VisitForm({ site }: { site: SiteInfo }) {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (status === 'submitting') return
     const parsed = contactFormSchema.safeParse(values)
     if (!parsed.success) {
       setErrors(firstError(parsed.error))
@@ -328,14 +329,14 @@ function VisitForm({ site }: { site: SiteInfo }) {
         />
       </div>
       <div className="form-foot">
-        <button type="submit" className="mx-btn mx-btn--primary" disabled={status === 'submitting'}>
-          {status === 'submitting' ? (
-            <Loader2 className="spin" aria-hidden="true" />
-          ) : (
-            <Send aria-hidden="true" />
-          )}
-          {status === 'submitting' ? 'Mengirim…' : 'Kirim Permintaan Kunjungan'}
-        </button>
+        <SubmitButton
+          pending={status === 'submitting'}
+          pendingLabel="Mengirim…"
+          className="mx-btn mx-btn--primary"
+        >
+          <Send aria-hidden="true" />
+          Kirim Permintaan Kunjungan
+        </SubmitButton>
         <p className="form-note">
           Data Anda hanya digunakan untuk menindaklanjuti permintaan kunjungan.
         </p>
@@ -375,6 +376,7 @@ function PpdbForm({ programs, site }: { programs: Program[]; site: SiteInfo }) {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (status === 'submitting') return
     const payload = {
       ...values,
       parentEmail: values.parentEmail || undefined,
@@ -575,14 +577,14 @@ function PpdbForm({ programs, site }: { programs: Program[]; site: SiteInfo }) {
         />
       </div>
       <div className="form-foot">
-        <button type="submit" className="mx-btn mx-btn--primary" disabled={status === 'submitting'}>
-          {status === 'submitting' ? (
-            <Loader2 className="spin" aria-hidden="true" />
-          ) : (
-            <Send aria-hidden="true" />
-          )}
-          {status === 'submitting' ? 'Mengirim…' : 'Kirim Pendaftaran PPDB'}
-        </button>
+        <SubmitButton
+          pending={status === 'submitting'}
+          pendingLabel="Mengirim…"
+          className="mx-btn mx-btn--primary"
+        >
+          <Send aria-hidden="true" />
+          Kirim Pendaftaran PPDB
+        </SubmitButton>
         <p className="form-note">
           Setelah terkirim, Anda akan menerima nomor registrasi untuk proses
           verifikasi.

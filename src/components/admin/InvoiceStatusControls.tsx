@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { CircleAlert, Send, CheckCircle2, Ban } from 'lucide-react'
+import { SubmitButton } from '@/components/submit-button'
 import { transitionInvoiceAction } from '@/lib/billing/actions'
 import { allowedInvoiceTransitions } from '@/lib/billing/core'
 import type { InvoiceStatus } from '@/types/billing'
@@ -75,15 +76,15 @@ export function InvoiceStatusControls({
           )
         }
         return (
-          <button
+          <SubmitButton
             key={to}
             type="button"
+            pending={pending}
             className="mx-btn mx-btn--primary"
-            disabled={pending}
             onClick={() => apply(to)}
           >
             {conf.icon} {conf.label}
-          </button>
+          </SubmitButton>
         )
       })}
       {error && (
@@ -105,15 +106,16 @@ export function InvoiceStatusControls({
               diterbitkan atau dihapus. Orang tua tetap dapat melihat riwayatnya.
             </AlertDialog.Description>
             <div className="adm-dialog__actions">
-              <AlertDialog.Close className="mx-btn mx-btn--ghost">Kembali</AlertDialog.Close>
-              <button
+              <AlertDialog.Close className="mx-btn mx-btn--ghost" disabled={pending}>Kembali</AlertDialog.Close>
+              <SubmitButton
                 type="button"
+                pending={pending}
+                pendingLabel="Memproses…"
                 className="mx-btn mx-btn--primary"
-                disabled={pending}
                 onClick={() => apply('VOID')}
               >
-                {pending ? 'Memproses…' : 'Ya, batalkan'}
-              </button>
+                Ya, batalkan
+              </SubmitButton>
             </div>
           </AlertDialog.Popup>
         </AlertDialog.Portal>
