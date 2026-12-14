@@ -73,8 +73,12 @@ export interface ParentOnboardingState {
    password. Requires BOTH an authenticated session AND the unexpired,
    user-bound grant cookie that only /auth/confirm can stamp — an ordinary
    sign-in session alone must never be enough to change a password. The
-   grant is cleared on success and every OTHER session is revoked, so a
-   leaked refresh token dies with the password change. */
+   grant is cleared on success and every OTHER session's refresh token is
+   revoked on a best-effort basis (a signOut failure is logged, never
+   silently claimed). The grant itself is bearer-until-expiry — clearing
+   the cookie is the client's consumption; a server-side consumed-jti
+   store would make it truly single-use but needs a table migration
+   (deliberately not done — see onboarding.ts). */
 export async function completeParentOnboarding(
   _prev: ParentOnboardingState,
   formData: FormData
@@ -119,10 +123,19 @@ export async function completeParentOnboarding(
     return { error: 'Gagal menyimpan kata sandi. Coba lagi.' }
   }
 
-  // Burn the grant: one link, one password set. Then revoke refresh tokens
-  // on every other session — the current one stays signed in and proceeds.
+  // Burn the grant cookie (bearer-until-expiry — clearing is the client-
+  // side consumption), then revoke refresh tokens on every other session.
+  // Best-effort: if the logout call fails the password still changed but
+  // other sessions may persist — log it honestly, never claim a full
+  // revocation that did not happen.
   const store = await cookies()
   store.delete(ONBOARDING_GRANT_COOKIE)
-  await supabase.auth.signOut({ scope: 'others' })
+  const { error: signOutError } = await supabase.auth.signOut({ scope: 'others' })
+  if (signOutError) {
+    console.warn(
+      '[parent-onboarding] signOut(others) failed — other sessions may persist:',
+      signOutError.message
+    )
+  }
   redirect(next)
 }

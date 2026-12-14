@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { sanitizeParentNext } from './access.ts'
 
 /* Parent onboarding: admin-issued invite/recovery links → /auth/confirm →
    set-password at /dasbor/sandi. This module holds the pure policy and the
@@ -16,7 +17,11 @@ export const AUTH_CONFIRM_PATH = '/auth/confirm'
 /* HttpOnly cookie written by /auth/confirm after a token verifies. Value is
    signed and bound to the verified user's id — possession of any OTHER
    session (a normal password login, another parent's session) never yields
-   a valid grant for this user. */
+   a valid grant for this user.
+   Honest scope: the grant is bearer-until-expiry, NOT single-use — a
+   preserved value replays within its TTL alongside the bound session
+   (single-use would need a server-side consumed-jti store, i.e. a table
+   migration — deliberately not done here). */
 export const ONBOARDING_GRANT_COOKIE = 'mx-po'
 
 /* How long after token verification the parent has to set a password.
@@ -44,6 +49,57 @@ export function isPlausibleTokenHash(
 ): raw is string {
   if (!raw) return false
   return /^[A-Za-z0-9._~-]{8,512}$/.test(raw)
+}
+
+/* ---------------------------------------------------------------------------
+   Staged-redemption cookie. Chat link previews (WhatsApp, iMessage), mail
+   scanners and prefetchers fetch URLs with GET — and GoTrue tokens are
+   single-use — so GET must NEVER redeem. GET instead stages the verified
+   shape-checked parameters in a SameSite=Strict, HttpOnly, short-lived
+   cookie and renders a bare confirmation form; only the explicit POST
+   redeems. SameSite=Strict means a cross-site POST carries no cookie → no
+   token → denial, which is the CSRF control (Origin is checked too). The
+   value is deliberately unsigned: the GoTrue token inside IS the
+   credential — tampering only produces a failed verifyOtp. */
+export const ONBOARDING_STAGING_COOKIE = 'mx-ct'
+export const ONBOARDING_STAGING_TTL_SECONDS = 10 * 60
+
+/* Wire format `v1|<type>|<tokenHash>|<uriEncodedNext>` — every character is
+   cookie-octet-legal. The value may arrive percent-encoded (Set-Cookie
+   serializes it) or raw (some parsers decode) — decode tolerantly. */
+export function encodeOnboardingStaging(
+  type: OnboardingLinkType,
+  tokenHash: string,
+  next: string
+): string {
+  return ['v1', type, tokenHash, encodeURIComponent(next)].join('|')
+}
+
+export function decodeOnboardingStaging(
+  raw: string | null | undefined
+): { type: OnboardingLinkType; tokenHash: string; next: string } | null {
+  if (!raw) return null
+  let decoded = raw
+  try {
+    if (decoded.includes('%')) decoded = decodeURIComponent(decoded)
+  } catch {
+    return null
+  }
+  const parts = decoded.split('|')
+  if (parts.length !== 4 || parts[0] !== 'v1') return null
+  const [, type, tokenHash, nextRaw] = parts
+  if (!isOnboardingLinkType(type) || !isPlausibleTokenHash(tokenHash)) {
+    return null
+  }
+  try {
+    return {
+      type,
+      tokenHash,
+      next: sanitizeParentNext(decodeURIComponent(nextRaw)),
+    }
+  } catch {
+    return null
+  }
 }
 
 /* ---------------------------------------------------------------------------
@@ -98,10 +154,11 @@ export function buildOnboardingConfirmUrl(
   return url.toString()
 }
 
-/* Prefilled WhatsApp body the admin can send on the verified channel.
-   The link grants account access, so the message itself warns against
-   forwarding. */
-export function buildOnboardingWaMessage(
+/* Copyable message body the admin pastes into their OWN verified channel
+   (WhatsApp chat, SMS) — deliberately NOT a wa.me prefilled URL: the link
+   inside grants account access, so it must never ride in a third-party
+   URL where the platform fetches it for a preview card. */
+export function buildOnboardingDeliveryMessage(
   siteName: string,
   url: string,
   kind: OnboardingLinkType

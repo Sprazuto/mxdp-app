@@ -71,7 +71,7 @@ test('parent onboarding actions stay fail-closed outside a request context', asy
     OUTSIDE_REQUEST_SCOPE
   )
   await assert.rejects(
-    () => parentOnboardingAction({ ok: false, error: null, grant: null }, linkForm('link')),
+    () => parentOnboardingAction({ ok: false, error: null, pending: null, grant: null }, linkForm('link')),
     OUTSIDE_REQUEST_SCOPE
   )
   // Neither reached the fake server: no session, no token work, no link.

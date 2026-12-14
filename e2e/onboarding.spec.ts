@@ -5,8 +5,8 @@ const widths = [
   { width: 1440, height: 900 },
 ]
 
-/* GET /auth/confirm is a redirect-only route — every failure mode is one
-   generic bounce to the parent login page; it must never render token data
+/* GET /auth/confirm never redeems the token — malformed input bounces
+   generically to the parent login page; it must never render token data
    or forward attacker input into the Location header. */
 for (const query of [
   '',
@@ -31,6 +31,47 @@ for (const query of [
   })
 }
 
+/* A well-formed GET renders the click-through interstitial (configured
+   env) or bounces to the config notice (unconfigured env) — but it must
+   never carry session cookies or render the token. */
+test('a well-formed GET stages, never redeems, and leaks nothing', async ({
+  request,
+}) => {
+  const response = await request.get(
+    '/auth/confirm?token_hash=made-up-token-1&type=invite',
+    { maxRedirects: 0 }
+  )
+  if (response.status() === 307) {
+    // Unconfigured env: generic/config bounce, no staging cookie.
+    expect(response.headers().location ?? '').toContain(
+      '/pendaftaran/masuk?error='
+    )
+    const setCookie = response.headers()['set-cookie'] ?? ''
+    expect(setCookie).not.toContain('mx-ct=')
+    return
+  }
+  expect(response.status()).toBe(200)
+  const body = await response.text()
+  expect(body).toContain('<form')
+  expect(body).toContain('action="/auth/confirm"')
+  expect(body).not.toContain('made-up-token-1')
+  const setCookie = response.headers()['set-cookie'] ?? ''
+  expect(setCookie).toContain('mx-ct=')
+  expect(setCookie.toLowerCase()).toContain('httponly')
+  expect(setCookie.toLowerCase()).toContain('samesite=strict')
+  expect(response.headers()['cache-control'] ?? '').toContain('no-store')
+})
+
+/* A bare POST — no staged cookie — is always denied; it must never mint a
+   session. */
+test('a POST without the staged cookie is denied', async ({ request }) => {
+  const response = await request.post('/auth/confirm', { maxRedirects: 0 })
+  expect(response.status()).toBe(307)
+  expect(response.headers().location ?? '').toContain(
+    '/pendaftaran/masuk?error='
+  )
+})
+
 for (const viewport of widths) {
   test.describe(`parent onboarding surfaces @ ${viewport.width}px`, () => {
     test.use({ viewport })
@@ -50,10 +91,18 @@ for (const viewport of widths) {
       await expect(page.getByText(/tautan atur ulang kata sandi/i)).toBeVisible()
     })
 
-    test('an unknown/expired link lands on login with a notice', async ({
+    test('an unknown/expired link ends on login with a notice', async ({
       page,
     }) => {
       await page.goto('/auth/confirm?token_hash=made-up-token-1&type=invite')
+      if (page.url().includes('/auth/confirm')) {
+        // Configured env: the interstitial renders — explicit click-through
+        // is what redeems; the bad token then bounces to login.
+        await expect(
+          page.getByRole('button', { name: /lanjutkan/i })
+        ).toBeVisible()
+        await page.getByRole('button', { name: /lanjutkan/i }).click()
+      }
       await expect(page).toHaveURL(/\/pendaftaran\/masuk\?error=/)
       // A notice shows — either the generic expired-link copy (configured
       // env) or the unconfigured-service copy (no env), never token details.

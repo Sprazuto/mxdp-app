@@ -6,26 +6,42 @@ import {
   getClientIp,
 } from '@/lib/rate-limit'
 import {
+  AUTH_CONFIRM_PATH,
   ONBOARDING_GRANT_COOKIE,
   ONBOARDING_GRANT_TTL_SECONDS,
+  ONBOARDING_STAGING_COOKIE,
+  ONBOARDING_STAGING_TTL_SECONDS,
   PARENT_SET_PASSWORD_PATH,
+  decodeOnboardingStaging,
+  encodeOnboardingStaging,
   isOnboardingLinkType,
   isPlausibleTokenHash,
   signOnboardingGrant,
 } from '@/lib/parent/onboarding'
 import { PARENT_LOGIN_PATH, sanitizeParentNext } from '@/lib/parent/access'
+import { SITE } from '@/lib/site'
 
-/* Parent invite/recovery landing route. The admin-generated link carries a
-   GoTrue token_hash — NOT a session — and arrives here as a top-level GET.
-   verifyOtp redeems it exactly once (single-use, type-checked, expiry
-   enforced by GoTrue) and the SSR client writes the session cookie onto the
-   redirect response.
+/* Parent invite/recovery landing route — TWO-STEP redemption on purpose.
+   The admin-generated link carries a GoTrue token_hash, which is
+   single-use. Chat link previews (WhatsApp, iMessage), mail scanners and
+   prefetchers all fetch URLs with GET, so GET must never redeem:
+   - GET validates shape/type only, stages the parameters in a
+     SameSite=Strict + HttpOnly + short-lived cookie, and renders a bare
+     "continue" form. A scanner's discarded response burns nothing.
+   - POST reads ONLY that cookie — a cross-site POST carries no
+     SameSite=Strict cookie (and a mismatched Origin is refused) — then
+     verifyOtp redeems the token exactly once, the SSR client writes the
+     session cookie onto the redirect, and the signed user-bound grant is
+     stamped. Only now does the token die.
+   HEAD maps to GET in Next — it gets the same interstitial and still never
+   reaches GoTrue.
 
    Failure semantics are deliberately one generic redirect — a malformed,
    expired, replayed or wrong-type token all land on
-   /pendaftaran/masuk?error=tautan. The route never renders token data, never
-   logs it, and marks responses no-store so neither the URL (which carries
-   the bearer material) nor the redirect is cached by intermediaries. */
+   /pendaftaran/masuk?error=tautan. The route never renders token data into
+   markup or logs, and marks responses no-store + no-referrer so neither
+   the URL (which carries the bearer material) nor the redirect is cached
+   or leaked via Referer. */
 
 const GENERIC_FAILURE = `${PARENT_LOGIN_PATH}?error=tautan`
 
@@ -36,25 +52,94 @@ function redirectResponse(request: NextRequest, path: string): NextResponse {
   return response
 }
 
-export async function GET(request: NextRequest) {
-  const params = request.nextUrl.searchParams
-
-  if (!isSupabaseConfigured()) {
-    return redirectResponse(request, `${PARENT_LOGIN_PATH}?error=config`)
+function stagingCookieOptions() {
+  return {
+    httpOnly: true,
+    // Strict — a cross-site form POST must arrive WITHOUT this cookie.
+    sameSite: 'strict' as const,
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: ONBOARDING_STAGING_TTL_SECONDS,
+    path: AUTH_CONFIRM_PATH,
   }
+}
 
-  // Token-guessing brake: the token itself is high-entropy, but the endpoint
-  // is public — keep verification attempts bounded per source IP. A denied
+function clearStaging(response: NextResponse): NextResponse {
+  response.cookies.set(ONBOARDING_STAGING_COOKIE, '', {
+    ...stagingCookieOptions(),
+    maxAge: 0,
+  })
+  return response
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[
+        c
+      ] as string)
+  )
+}
+
+/* Deliberately minimal, self-contained page — no assets, no scripts, no
+   outbound requests a scanner could follow. */
+function renderInterstitial(siteName: string): string {
+  const name = escapeHtml(siteName)
+  return `<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Atur Kata Sandi — ${name}</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fdf6ef;font-family:ui-sans-serif,system-ui,sans-serif;color:#3f3a34}
+.card{max-width:26rem;margin:1rem;padding:2rem;background:#fff;border:1px solid #f0e2d4;border-radius:1rem;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+h1{font-size:1.25rem;margin:0 0 .75rem}
+p{margin:.5rem 0;line-height:1.55;font-size:.95rem}
+.muted{color:#7d7468;font-size:.85rem}
+button{margin-top:1.25rem;width:100%;padding:.75rem 1rem;border:0;border-radius:.75rem;background:#e8853d;color:#fff;font-size:1rem;font-weight:600;cursor:pointer}
+button:hover{background:#d4752f}
+</style>
+</head>
+<body>
+<main class="card">
+<h1>Atur Kata Sandi</h1>
+<p>Anda membuka tautan resmi ${name} untuk mengatur kata sandi akun Dasbor Orang Tua.</p>
+<p class="muted">Tautan ini hanya dapat dipakai satu kali. Klik tombol di bawah untuk melanjutkan.</p>
+<form method="post" action="${AUTH_CONFIRM_PATH}">
+<button type="submit">Lanjutkan</button>
+</form>
+</main>
+</body>
+</html>`
+}
+
+async function throttle(request: NextRequest): Promise<boolean> {
+  // Token-guessing brake: the token itself is high-entropy, but the
+  // endpoint is public — keep attempts bounded per source IP. A denied
   // request never reaches GoTrue.
-  const throttle = await checkRateLimitDistributed(
+  const result = await checkRateLimitDistributed(
     `auth-confirm:${getClientIp(request)}`,
     20,
     10 * 60 * 1000
   )
-  if (throttle.degraded) {
+  if (result.degraded) {
     console.warn('[auth/confirm] distributed limiter unavailable; decision is instance-local only')
   }
-  if (!throttle.allowed) {
+  return result.allowed
+}
+
+export async function GET(request: NextRequest) {
+  const params = request.nextUrl.searchParams
+
+  // The grant-signing secret is required downstream — fail fast rather
+  // than stage a redemption that cannot complete.
+  if (!isSupabaseConfigured() || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return redirectResponse(request, `${PARENT_LOGIN_PATH}?error=config`)
+  }
+
+  if (!(await throttle(request))) {
     return redirectResponse(request, GENERIC_FAILURE)
   }
 
@@ -64,6 +149,64 @@ export async function GET(request: NextRequest) {
     return redirectResponse(request, GENERIC_FAILURE)
   }
   const next = sanitizeParentNext(params.get('next'))
+
+  // NEVER redeem on GET: stage the parameters and render the confirmation
+  // step. The token stays out of the markup — it lives only in the
+  // SameSite=Strict HttpOnly cookie until the parent clicks through.
+  const response = new NextResponse(renderInterstitial(SITE.fullName), {
+    status: 200,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'referrer-policy': 'no-referrer',
+      'x-robots-tag': 'noindex',
+      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'",
+    },
+  })
+  response.cookies.set(
+    ONBOARDING_STAGING_COOKIE,
+    encodeOnboardingStaging(type, tokenHash, next),
+    stagingCookieOptions()
+  )
+  return response
+}
+
+export async function POST(request: NextRequest) {
+  if (!isSupabaseConfigured()) {
+    return redirectResponse(request, `${PARENT_LOGIN_PATH}?error=config`)
+  }
+
+  // CSRF belt on top of the SameSite=Strict cookie: when Origin is present
+  // it must be this origin (browsers always send it on form POST; an
+  // absent Origin relies on the cookie's Strict scoping).
+  const origin = request.headers.get('origin')
+  if (origin && origin !== new URL(request.url).origin) {
+    return redirectResponse(request, GENERIC_FAILURE)
+  }
+
+  if (!(await throttle(request))) {
+    return redirectResponse(request, GENERIC_FAILURE)
+  }
+
+  const staged = decodeOnboardingStaging(
+    request.cookies.get(ONBOARDING_STAGING_COOKIE)?.value
+  )
+  if (!staged) {
+    return redirectResponse(request, GENERIC_FAILURE)
+  }
+
+  // Check the grant-signing secret BEFORE touching GoTrue — consuming the
+  // single-use token and only then discovering we cannot stamp the grant
+  // would silently burn the parent's link.
+  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!secret) {
+    console.error(
+      '[auth/confirm] SUPABASE_SERVICE_ROLE_KEY missing; cannot stamp onboarding grant'
+    )
+    return clearStaging(
+      redirectResponse(request, `${PARENT_LOGIN_PATH}?error=config`)
+    )
+  }
 
   // Session cookies land on whichever response wins: the SSR client buffers
   // writes into `pendingCookies`, applied to the redirect we finally return.
@@ -88,8 +231,8 @@ export async function GET(request: NextRequest) {
   )
 
   const { data, error } = await supabase.auth.verifyOtp({
-    token_hash: tokenHash,
-    type,
+    token_hash: staged.tokenHash,
+    type: staged.type,
   })
 
   let grant: string | null = null
@@ -99,22 +242,17 @@ export async function GET(request: NextRequest) {
     // id, short-lived). This — not "has a session" — is what authorizes the
     // set-password action, so a stolen/ordinary session alone can't set a
     // password for this account.
-    const secret = process.env.SUPABASE_SERVICE_ROLE_KEY
-    if (secret) {
-      grant = signOnboardingGrant(
-        data.user.id,
-        Math.floor(Date.now() / 1000),
-        secret
-      )
-      destination = `${PARENT_SET_PASSWORD_PATH}?next=${encodeURIComponent(next)}`
-    } else {
-      console.error(
-        '[auth/confirm] SUPABASE_SERVICE_ROLE_KEY missing; cannot stamp onboarding grant'
-      )
-    }
+    grant = signOnboardingGrant(
+      data.user.id,
+      Math.floor(Date.now() / 1000),
+      secret
+    )
+    destination = `${PARENT_SET_PASSWORD_PATH}?next=${encodeURIComponent(staged.next)}`
   }
 
-  const response = redirectResponse(request, destination)
+  // The staged material is spent either way — success consumed the token,
+  // failure must not leave a replayable cookie behind.
+  const response = clearStaging(redirectResponse(request, destination))
   // Honor whatever the SSR client decided cookie-wise — on success that is
   // the fresh session; on failure it may be a deliberate clear.
   pendingCookies.forEach(({ name, value, options }) =>

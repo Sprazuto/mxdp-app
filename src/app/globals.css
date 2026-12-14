@@ -1312,8 +1312,20 @@ section { position: relative; }
 }
 .adm-onboard__granted { margin: 0; font-size: var(--sc-t-sm); font-weight: 700; }
 .adm-onboard__grant .field { margin-bottom: 0; }
-.adm-onboard__grant input[readonly] { font-size: var(--sc-t-xs); }
-.adm-onboard__wa { align-self: flex-start; }
+.adm-onboard__grant input[readonly],
+.adm-onboard__grant textarea[readonly] { font-size: var(--sc-t-xs); }
+.adm-onboard__confirm {
+  display: flex; flex-direction: column; gap: var(--sc-3);
+  padding: var(--sc-4); border-radius: var(--sc-r-md);
+  border: 1.5px solid var(--mx-peach-deep);
+  background: var(--mx-peach-soft);
+}
+.adm-onboard__confirm p { margin: 0; font-size: var(--sc-t-sm); }
+.adm-onboard__verify {
+  display: flex; gap: var(--sc-2); align-items: flex-start;
+  font-size: var(--sc-t-sm); cursor: pointer;
+}
+.adm-onboard__verify input { margin-top: 0.2em; flex: none; }
 .adm-onboard__warn {
   display: flex; gap: var(--sc-2); align-items: flex-start;
   margin: 0; font-size: var(--sc-t-xs); color: var(--sc-ink-soft);

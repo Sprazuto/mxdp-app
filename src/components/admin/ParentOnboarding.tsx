@@ -1,7 +1,7 @@
 'use client'
 
 import { useActionState } from 'react'
-import { CircleAlert, KeyRound, MessageCircle, ShieldAlert } from 'lucide-react'
+import { CircleAlert, KeyRound, ShieldAlert, UserCheck } from 'lucide-react'
 import {
   parentOnboardingAction,
   type ParentOnboardingLinkState,
@@ -10,15 +10,18 @@ import {
 const initialState: ParentOnboardingLinkState = {
   ok: false,
   error: null,
+  pending: null,
   grant: null,
 }
 
 /* Admin-issued parent credentials. There is no email invite (Resend sender
    unverified): the action mints a single-use Supabase invite/recovery link
-   and hands it to the admin for out-of-band delivery — the prefilled
-   WhatsApp message goes to the registration's stored phone number, the
-   channel the school verified at intake. The generated URL is a bearer
-   credential: it is shown once here, never stored, never logged. */
+   and hands it to the admin for MANUAL out-of-band delivery on a channel
+   the school already verified. Two steps: the resolve submit shows exactly
+   which account would be targeted; only the confirm submit (verified-
+   recipient checkbox) mints the link. The generated URL is a bearer
+   credential: shown once here, never stored, never logged — and never
+   embedded in a wa.me link, whose preview fetch would burn the token. */
 export function ParentOnboarding({ registrationId }: { registrationId: string }) {
   const [state, formAction, pending] = useActionState(
     parentOnboardingAction,
@@ -29,10 +32,11 @@ export function ParentOnboarding({ registrationId }: { registrationId: string })
       <h3>Tautan Atur Kata Sandi</h3>
       <p className="adm-onboard__intro">
         Buat tautan satu-kali untuk orang tua mengaktifkan akun atau mengatur
-        ulang kata sandi. Akun baru dibuat otomatis lewat undangan; akun yang
-        sudah ada mendapat tautan pemulihan.
+        ulang kata sandi. Akun baru dibuat lewat undangan; akun yang sudah
+        tertaut ke pendaftaran ini mendapat tautan pemulihan.
       </p>
       <form action={formAction} className="adm-parents__form">
+        <input type="hidden" name="intent" value="resolve" />
         <input type="hidden" name="registrationId" value={registrationId} />
         <div className="field">
           <label htmlFor="onboard-email">Email akun orang tua</label>
@@ -57,15 +61,59 @@ export function ParentOnboarding({ registrationId }: { registrationId: string })
         </div>
         <button type="submit" className="mx-btn mx-btn--primary" disabled={pending}>
           <KeyRound aria-hidden="true" />
-          {pending ? 'Membuat tautan…' : 'Buat tautan'}
+          {pending ? 'Memeriksa…' : 'Periksa akun'}
         </button>
       </form>
 
-      {state.error && (
+      {state.error && !state.pending && (
         <p className="field__err" role="alert">
           <CircleAlert aria-hidden="true" />
           {state.error}
         </p>
+      )}
+
+      {state.pending && (
+        <div className="adm-onboard__confirm">
+          <p>
+            Tautan <strong>{state.pending.kind === 'invite' ? 'undangan' : 'pemulihan'}</strong>{' '}
+            akan dibuat untuk <strong>{state.pending.email}</strong>
+            {state.pending.userId ? (
+              <>
+                {' '}
+                (<span className="adm-mono">{state.pending.userId}</span>)
+              </>
+            ) : (
+              <> — akun baru</>
+            )}{' '}
+            pada pendaftaran <span className="adm-mono">{state.pending.registrationNumber}</span>.
+          </p>
+          <form action={formAction} className="adm-parents__form">
+            <input type="hidden" name="intent" value="confirm" />
+            <input type="hidden" name="registrationId" value={registrationId} />
+            {state.pending.userId ? (
+              <input type="hidden" name="parentUserId" value={state.pending.userId} />
+            ) : (
+              <input type="hidden" name="email" value={state.pending.email} />
+            )}
+            <label className="adm-onboard__verify">
+              <input type="checkbox" name="verified" required />
+              <span>
+                Saya sudah memverifikasi orang tua penerima lewat kanal resmi
+                sekolah.
+              </span>
+            </label>
+            {state.error && (
+              <p className="field__err" role="alert">
+                <CircleAlert aria-hidden="true" />
+                {state.error}
+              </p>
+            )}
+            <button type="submit" className="mx-btn mx-btn--primary" disabled={pending}>
+              <UserCheck aria-hidden="true" />
+              {pending ? 'Membuat tautan…' : 'Buat tautan'}
+            </button>
+          </form>
+        </div>
       )}
 
       {state.grant && (
@@ -84,24 +132,24 @@ export function ParentOnboarding({ registrationId }: { registrationId: string })
               onFocus={(e) => e.target.select()}
             />
           </div>
-          {state.grant.waHref && (
-            <a
-              className="mx-btn mx-btn--light adm-onboard__wa"
-              href={state.grant.waHref}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <MessageCircle aria-hidden="true" />
-              Kirim via WhatsApp ke nomor pendaftar
-            </a>
-          )}
+          <div className="field">
+            <label htmlFor="onboard-msg">Pesan siap salin untuk orang tua</label>
+            <textarea
+              id="onboard-msg"
+              readOnly
+              rows={4}
+              value={state.grant.message}
+              onFocus={(e) => e.target.select()}
+            />
+          </div>
           <p className="adm-onboard__warn">
             <ShieldAlert aria-hidden="true" />
-            Tautan ini setara kata sandi — kirim hanya lewat kanal yang sudah
-            diverifikasi ke orang tua yang bersangkutan. Tautan sekali pakai
-            dan kedaluwarsa; tautan tidak disimpan, buat ulang bila hilang.
-            Jangan lupa <strong>menautkan akun</strong> di atas setelah akun
-            aktif.
+            Tautan ini setara kata sandi — salin dan kirim <strong>manual</strong>{' '}
+            lewat kanal yang sudah diverifikasi ke orang tua yang bersangkutan
+            (mis. chat WhatsApp langsung). Jangan tempel tautan ke formulir atau
+            layanan pihak ketiga. Tautan sekali pakai dan kedaluwarsa; tautan
+            tidak disimpan, buat ulang bila hilang. Jangan lupa{' '}
+            <strong>menautkan akun</strong> di atas setelah akun aktif.
           </p>
         </div>
       )}

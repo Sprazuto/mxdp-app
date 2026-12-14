@@ -1,4 +1,4 @@
-// E2E tests for GET /auth/confirm — run with:
+// E2E tests for GET+POST /auth/confirm — run with:
 //   node --test src/app/auth/confirm/route.test.mjs
 //
 // Mock boundary: ONLY src/testing/fake-supabase.mjs — GoTrue is faked over
@@ -16,15 +16,27 @@ process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'test-anon-key'
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key'
 
 const { NextRequest } = await import('next/server.js')
-const { GET } = await import('./route.ts')
+const { GET, POST } = await import('./route.ts')
 const { resetRateLimitState } = await import('../../../lib/rate-limit.ts')
 const { verifyOnboardingGrant } = await import('../../../lib/parent/onboarding.ts')
 
 const BASE = 'http://localhost:3000'
 
-function confirmRequest(query = '') {
+function confirmRequest(query = '', { method = 'GET', headers = {} } = {}) {
   return new NextRequest(`${BASE}/auth/confirm${query}`, {
-    headers: { 'x-real-ip': '203.0.113.99' },
+    method,
+    headers: { 'x-real-ip': '203.0.113.99', ...headers },
+  })
+}
+
+function postRequest({ headers = {} } = {}) {
+  return new NextRequest(`${BASE}/auth/confirm`, {
+    method: 'POST',
+    headers: {
+      'x-real-ip': '203.0.113.99',
+      origin: BASE,
+      ...headers,
+    },
   })
 }
 
@@ -38,6 +50,16 @@ function setCookies(response) {
     .filter(Boolean)
 }
 
+/* The `name=value` pair a browser would echo back in a Cookie header. */
+function cookiePair(response, name) {
+  const found = setCookies(response).find((c) => c.startsWith(`${name}=`))
+  return found ? found.split(';')[0] : null
+}
+
+function verifyCalls() {
+  return fake.requests.filter((r) => r.path === '/auth/v1/verify')
+}
+
 test.beforeEach(() => {
   resetRateLimitState()
   fake.requests.length = 0
@@ -45,123 +67,64 @@ test.beforeEach(() => {
 
 test.after(() => fake.close())
 
-// --- happy path --------------------------------------------------------------
+// --- GET never redeems ---------------------------------------------------------
 
-test('a valid invite token verifies once, sets session+grant cookies, redirects to set-password', async () => {
-  const user = fake.seedAuthToken({ tokenHash: 'valid-invite-token', type: 'invite' })
+test('a valid GET renders the interstitial, stages a Strict cookie and NEVER calls verifyOtp', async () => {
+  fake.seedAuthToken({ tokenHash: 'valid-invite-token', type: 'invite' })
   const response = await GET(
     confirmRequest('?token_hash=valid-invite-token&type=invite')
   )
 
-  assert.equal(response.status, 307)
-  const location = response.headers.get('location') ?? ''
-  assert.ok(location.startsWith(`${BASE}/dasbor/sandi`), location)
-  assert.equal(location.includes('valid-invite-token'), false)
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get('content-type') ?? '', /text\/html/)
+  assert.equal(verifyCalls().length, 0)
 
-  // verifyOtp hit GoTrue with exactly this token+type — once.
-  const verifyCalls = fake.requests.filter((r) => r.path === '/auth/v1/verify')
-  assert.equal(verifyCalls.length, 1)
-  const body = JSON.parse(verifyCalls[0].body.toString('utf8'))
-  assert.equal(body.token_hash, 'valid-invite-token')
-  assert.equal(body.type, 'invite')
+  const body = await response.text()
+  assert.match(body, /<form[^>]+method="post"[^>]+action="\/auth\/confirm"/)
+  assert.match(body, /Atur Kata Sandi/)
+  assert.equal(body.includes('valid-invite-token'), false, 'token leaked into markup')
 
-  const cookies = setCookies(response)
-  assert.ok(cookies.some((c) => c.startsWith('sb-')), `auth cookie missing: ${cookies}`)
-  const grantCookie = cookies.find((c) => c.startsWith('mx-po='))
-  assert.ok(grantCookie, `grant cookie missing: ${cookies}`)
-  assert.match(grantCookie, /HttpOnly/i)
-  const grantValue = decodeURIComponent(grantCookie.slice('mx-po='.length).split(';')[0])
-  assert.equal(
-    verifyOnboardingGrant(
-      grantValue,
-      user.id,
-      'test-service-role-key',
-      Math.floor(Date.now() / 1000)
-    ),
-    true
-  )
-  // The grant is bound to the verified user — never to someone else's id.
-  assert.equal(
-    verifyOnboardingGrant(grantValue, 'someone-else', 'test-service-role-key', Math.floor(Date.now() / 1000)),
-    false
-  )
+  const staging = setCookies(response).find((c) => c.startsWith('mx-ct='))
+  assert.ok(staging, `staging cookie missing: ${setCookies(response)}`)
+  assert.match(staging, /HttpOnly/i)
+  assert.match(staging, /SameSite=Strict/i)
+  assert.match(staging, /Path=\/auth\/confirm/i)
 
   assert.match(response.headers.get('cache-control') ?? '', /no-store/)
   assert.match(response.headers.get('referrer-policy') ?? '', /no-referrer/)
+  assert.match(response.headers.get('x-robots-tag') ?? '', /noindex/)
 })
 
-test('a ?next outside the parent portal is sanitized out of the redirect', async () => {
-  fake.seedAuthToken({ tokenHash: 'invite-token-next', type: 'invite' })
-  const response = await GET(
-    confirmRequest('?token_hash=invite-token-next&type=invite&next=https%3A%2F%2Fevil.example')
+test('HEAD and scanner/prefetch GETs never reach GoTrue either', async () => {
+  fake.seedAuthToken({ tokenHash: 'scanner-bait-token', type: 'invite' })
+  const head = await GET(
+    confirmRequest('?token_hash=scanner-bait-token&type=invite', { method: 'HEAD' })
   )
-  const location = response.headers.get('location') ?? ''
-  const target = new URL(location)
-  assert.equal(target.pathname, '/dasbor/sandi')
-  assert.equal(target.searchParams.get('next'), '/dasbor')
-})
-
-// --- failure modes: one generic redirect --------------------------------------
-
-test('a replayed token is consumed — the second use fails', async () => {
-  fake.seedAuthToken({ tokenHash: 'replay-me', type: 'recovery' })
-  const first = await GET(confirmRequest('?token_hash=replay-me&type=recovery'))
-  assert.equal(first.headers.get('location') ?? '', `${BASE}/dasbor/sandi?next=%2Fdasbor`)
-
-  const second = await GET(confirmRequest('?token_hash=replay-me&type=recovery'))
-  assert.equal(second.status, 307)
-  assert.equal(
-    second.headers.get('location'),
-    `${BASE}/pendaftaran/masuk?error=tautan`
+  assert.equal(head.status, 200)
+  const prefetch = await GET(
+    confirmRequest('?token_hash=scanner-bait-token&type=invite', {
+      headers: { purpose: 'prefetch', 'sec-purpose': 'prefetch', 'x-moz': 'prefetch' },
+    })
   )
-  assert.equal(setCookies(second).length, 0)
-})
-
-test('an expired token fails with the same generic redirect', async () => {
-  fake.seedAuthToken({
-    tokenHash: 'old-token',
-    type: 'invite',
-    expiresAtMs: Date.now() - 1000,
-  })
-  const response = await GET(confirmRequest('?token_hash=old-token&type=invite'))
-  assert.equal(
-    response.headers.get('location'),
-    `${BASE}/pendaftaran/masuk?error=tautan`
+  assert.equal(prefetch.status, 200)
+  const unfurler = await GET(
+    confirmRequest('?token_hash=scanner-bait-token&type=invite', {
+      headers: { 'user-agent': 'WhatsApp/2.0 link-preview bot' },
+    })
   )
+  assert.equal(unfurler.status, 200)
+  assert.equal(verifyCalls().length, 0)
 })
 
-test('a type that does not match the minted token fails', async () => {
-  fake.seedAuthToken({ tokenHash: 'invite-only', type: 'invite' })
-  const response = await GET(
-    confirmRequest('?token_hash=invite-only&type=recovery')
-  )
-  assert.equal(
-    response.headers.get('location'),
-    `${BASE}/pendaftaran/masuk?error=tautan`
-  )
-})
-
-test('non-onboarding types are refused without reaching GoTrue', async () => {
-  for (const type of ['signup', 'magiclink', 'email_change', 'evil']) {
-    const response = await GET(
-      confirmRequest(`?token_hash=plausible-token-123&type=${type}`)
-    )
-    assert.equal(
-      response.headers.get('location'),
-      `${BASE}/pendaftaran/masuk?error=tautan`,
-      type
-    )
-  }
-  assert.equal(fake.requests.filter((r) => r.path === '/auth/v1/verify').length, 0)
-})
-
-test('malformed and missing params fail generically without reaching GoTrue', async () => {
+test('malformed and missing GET params fail generically without GoTrue or a cookie', async () => {
   for (const query of [
     '',
     '?token_hash=valid-enough-token',
     '?type=invite',
     '?token_hash=has%20space&type=invite',
     '?token_hash=../etc/passwd&type=invite',
+    '?token_hash=plausible-token-123&type=signup',
+    '?token_hash=plausible-token-123&type=magiclink',
   ]) {
     const response = await GET(confirmRequest(query))
     assert.equal(
@@ -169,16 +132,180 @@ test('malformed and missing params fail generically without reaching GoTrue', as
       `${BASE}/pendaftaran/masuk?error=tautan`,
       query
     )
+    assert.equal(
+      setCookies(response).some((c) => c.startsWith('mx-ct=')),
+      false,
+      query
+    )
   }
-  assert.equal(fake.requests.filter((r) => r.path === '/auth/v1/verify').length, 0)
+  assert.equal(verifyCalls().length, 0)
 })
 
-// --- absent config / migration -----------------------------------------------
+// --- POST redeems --------------------------------------------------------------
 
-/* Missing-env coverage lives in route.unconfigured.test.mjs — env is
-   captured at module load, so it needs its own process. */
+test('an explicit POST with the staged cookie redeems once and grants the session', async () => {
+  const user = fake.seedAuthToken({ tokenHash: 'post-me-token', type: 'invite' })
+  const get = await GET(confirmRequest('?token_hash=post-me-token&type=invite'))
+  const staging = cookiePair(get, 'mx-ct')
+  assert.ok(staging)
 
-test('when the distributed limiter denies, the request never reaches GoTrue', async () => {
+  const response = await POST(postRequest({ headers: { cookie: staging } }))
+
+  assert.equal(response.status, 307)
+  const location = response.headers.get('location') ?? ''
+  assert.ok(location.startsWith(`${BASE}/dasbor/sandi`), location)
+  assert.equal(location.includes('post-me-token'), false)
+
+  // Exactly ONE verifyOtp hit GoTrue — with the staged token+type.
+  assert.equal(verifyCalls().length, 1)
+  const body = JSON.parse(verifyCalls()[0].body.toString('utf8'))
+  assert.equal(body.token_hash, 'post-me-token')
+  assert.equal(body.type, 'invite')
+
+  const cookies = setCookies(response)
+  assert.ok(cookies.some((c) => c.startsWith('sb-')), `auth cookie missing: ${cookies}`)
+  const grantCookie = cookies.find((c) => c.startsWith('mx-po='))
+  assert.ok(grantCookie, `grant cookie missing: ${cookies}`)
+  const grantValue = decodeURIComponent(grantCookie.slice('mx-po='.length).split(';')[0])
+  assert.equal(
+    verifyOnboardingGrant(grantValue, user.id, 'test-service-role-key', Math.floor(Date.now() / 1000)),
+    true
+  )
+  // The staging cookie is cleared on the way out.
+  const cleared = cookies.find((c) => c.startsWith('mx-ct='))
+  assert.ok(cleared && /max-age=0|expires=Thu, 01 Jan 1970/i.test(cleared), cleared)
+})
+
+test('a POST without the staged cookie is denied without reaching GoTrue', async () => {
+  fake.seedAuthToken({ tokenHash: 'no-cookie-token', type: 'invite' })
+  const response = await POST(postRequest())
+  assert.equal(
+    response.headers.get('location'),
+    `${BASE}/pendaftaran/masuk?error=tautan`
+  )
+  assert.equal(verifyCalls().length, 0)
+})
+
+test('a POST with a forged staging cookie is denied without reaching GoTrue', async () => {
+  for (const forged of [
+    'mx-ct=garbage',
+    'mx-ct=v1|signup|plausible-token-123|/dasbor',
+    'mx-ct=v1|invite|has%20space|/dasbor',
+    'mx-ct=v2|invite|plausible-token-123|/dasbor',
+  ]) {
+    const response = await POST(postRequest({ headers: { cookie: forged } }))
+    assert.equal(
+      response.headers.get('location'),
+      `${BASE}/pendaftaran/masuk?error=tautan`,
+      forged
+    )
+  }
+  // Shape-invalid cookies never reach GoTrue — decode rejects them first.
+  assert.equal(verifyCalls().length, 0)
+})
+
+test('a shape-valid but unknown staged token fails at GoTrue, generically', async () => {
+  // Decode cannot know the token is unminted — verifyOtp is the real check
+  // and denies it with the same generic redirect.
+  const response = await POST(
+    postRequest({ headers: { cookie: 'mx-ct=v1|invite|not-real-token|/dasbor' } })
+  )
+  assert.equal(
+    response.headers.get('location'),
+    `${BASE}/pendaftaran/masuk?error=tautan`
+  )
+  assert.equal(verifyCalls().length, 1)
+})
+
+test('a cross-site POST is denied even carrying a valid staged cookie', async () => {
+  fake.seedAuthToken({ tokenHash: 'csrf-target-token', type: 'invite' })
+  const get = await GET(confirmRequest('?token_hash=csrf-target-token&type=invite'))
+  const staging = cookiePair(get, 'mx-ct')
+  assert.ok(staging)
+
+  const response = await POST(
+    postRequest({
+      headers: { cookie: staging, origin: 'https://evil.example' },
+    })
+  )
+  assert.equal(
+    response.headers.get('location'),
+    `${BASE}/pendaftaran/masuk?error=tautan`
+  )
+  assert.equal(verifyCalls().length, 0)
+})
+
+test('a replayed staged redemption fails — the token is consumed once', async () => {
+  fake.seedAuthToken({ tokenHash: 'replay-me', type: 'recovery' })
+  const get = await GET(confirmRequest('?token_hash=replay-me&type=recovery'))
+  const staging = cookiePair(get, 'mx-ct')
+  assert.ok(staging)
+
+  const first = await POST(postRequest({ headers: { cookie: staging } }))
+  assert.equal(
+    first.headers.get('location'),
+    `${BASE}/dasbor/sandi?next=%2Fdasbor`
+  )
+
+  const second = await POST(postRequest({ headers: { cookie: staging } }))
+  assert.equal(second.status, 307)
+  assert.equal(
+    second.headers.get('location'),
+    `${BASE}/pendaftaran/masuk?error=tautan`
+  )
+  assert.equal(verifyCalls().length, 2)
+})
+
+test('an expired token fails the POST with the same generic redirect', async () => {
+  fake.seedAuthToken({
+    tokenHash: 'old-token',
+    type: 'invite',
+    expiresAtMs: Date.now() - 1000,
+  })
+  const get = await GET(confirmRequest('?token_hash=old-token&type=invite'))
+  const staging = cookiePair(get, 'mx-ct')
+  const response = await POST(postRequest({ headers: { cookie: staging } }))
+  assert.equal(
+    response.headers.get('location'),
+    `${BASE}/pendaftaran/masuk?error=tautan`
+  )
+})
+
+test('a staged hostile next is sanitized out of the success redirect', async () => {
+  fake.seedAuthToken({ tokenHash: 'invite-token-next', type: 'invite' })
+  const get = await GET(
+    confirmRequest('?token_hash=invite-token-next&type=invite&next=https%3A%2F%2Fevil.example')
+  )
+  const staging = cookiePair(get, 'mx-ct')
+  const response = await POST(postRequest({ headers: { cookie: staging } }))
+  const target = new URL(response.headers.get('location') ?? '')
+  assert.equal(target.pathname, '/dasbor/sandi')
+  assert.equal(target.searchParams.get('next'), '/dasbor')
+})
+
+test('a missing signing secret fails BEFORE the token is consumed', async () => {
+  fake.seedAuthToken({ tokenHash: 'secret-order-token', type: 'invite' })
+  const get = await GET(confirmRequest('?token_hash=secret-order-token&type=invite'))
+  const staging = cookiePair(get, 'mx-ct')
+  assert.ok(staging)
+
+  const saved = process.env.SUPABASE_SERVICE_ROLE_KEY
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY
+  try {
+    const response = await POST(postRequest({ headers: { cookie: staging } }))
+    assert.equal(
+      response.headers.get('location'),
+      `${BASE}/pendaftaran/masuk?error=config`
+    )
+    assert.equal(verifyCalls().length, 0, 'token consumed before secret check')
+  } finally {
+    process.env.SUPABASE_SERVICE_ROLE_KEY = saved
+  }
+})
+
+// --- limiter / config -----------------------------------------------------------
+
+test('when the distributed limiter denies, no request reaches GoTrue', async () => {
   fake.overrides.push(({ path }) =>
     path === '/rest/v1/rpc/check_rate_limit'
       ? { status: 200, body: { allowed: false, retry_after_seconds: 60, remaining: 0, request_count: 99 } }
@@ -186,12 +313,17 @@ test('when the distributed limiter denies, the request never reaches GoTrue', as
   )
   try {
     fake.seedAuthToken({ tokenHash: 'throttled', type: 'invite' })
-    const response = await GET(confirmRequest('?token_hash=throttled&type=invite'))
+    const get = await GET(confirmRequest('?token_hash=throttled&type=invite'))
     assert.equal(
-      response.headers.get('location'),
+      get.headers.get('location'),
       `${BASE}/pendaftaran/masuk?error=tautan`
     )
-    assert.equal(fake.requests.filter((r) => r.path === '/auth/v1/verify').length, 0)
+    const post = await POST(postRequest({ headers: { cookie: 'mx-ct=v1|invite|throttled|%2Fdasbor' } }))
+    assert.equal(
+      post.headers.get('location'),
+      `${BASE}/pendaftaran/masuk?error=tautan`
+    )
+    assert.equal(verifyCalls().length, 0)
   } finally {
     fake.overrides.pop()
   }

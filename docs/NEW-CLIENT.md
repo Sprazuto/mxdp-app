@@ -250,11 +250,16 @@ Pastikan email yang sama ada di `ADMIN_EMAILS` (env var, comma-separated) —
 Akun **orang tua** (untuk `/pendaftaran/masuk` + `/dasbor`) dibuat lewat
 tombol **Buat tautan** di bagian *Akun Orang Tua* pada halaman detail
 pendaftaran admin — atau manual via Auth Admin API/dashboard — tanpa
-`ADMIN_EMAILS`. Tombol itu menerbitkan tautan `/auth/confirm?token_hash=…`
-sekali pakai (undangan untuk akun baru, pemulihan untuk akun yang sudah
-ada) yang diserahkan admin lewat kanal terverifikasi — email tidak dikirim
-karena sender Resend belum terverifikasi. Orang tua membuka tautan, membuat
-kata sandi di `/dasbor/sandi`, lalu masuk. Login tidak menampilkan apa pun
+`ADMIN_EMAILS`. Alurnya dua langkah: **Periksa akun** menampilkan akun yang
+akan dituju (undangan untuk email baru, pemulihan hanya untuk akun yang
+sudah tertaut ke pendaftaran itu), lalu **Buat tautan** — dengan centang
+"penerima sudah diverifikasi" — menerbitkan tautan
+`/auth/confirm?token_hash=…` sekali pakai. Tautan diserahkan admin lewat
+kanal terverifikasi dengan **menyalin manual** (pesan siap-salin tersedia)
+— tautan tidak pernah ditempel ke URL pihak ketiga seperti wa.me karena
+preview-link platform akan membakarnya; email juga tidak dikirim karena
+sender Resend belum terverifikasi. Orang tua membuka tautan, mengklik
+konfirmasi, membuat kata sandi di `/dasbor/sandi`, lalu masuk. Login tidak menampilkan apa pun
 sampai admin menautkan akun ke pendaftaran lewat bagian yang sama; tidak
 ada auto-linking berdasarkan email/telepon.
 

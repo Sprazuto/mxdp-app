@@ -608,3 +608,23 @@
 - ⏳ Live-path verification (real GoTrue generateLink→verifyOtp→updateUser, real RLS isolation between two parent accounts) still needs an authorized disposable project or owner sign-off — the fake proves the shipped code paths, not the live config.
 - ⏳ Invite/recovery token TTL is whatever the live project's mailer OTP expiry is configured to (GoTrue-side setting, not ours).
 - ⏳ No issuance audit trail — link generation is rate-limited but not journaled; a lightweight `parent_onboarding_events` table is a possible follow-up.
+
+## 2026-12-14: Onboarding Security Hardening — Scanner-Safe Redemption + Recipient Binding (PR #18 review #1)
+
+### Completed Tasks
+- ✅ **Scanner-safe two-step redemption (BLOCK 1):** `GET /auth/confirm` no longer calls `verifyOtp` — a chat preview fetch, mail scanner, prefetch or HEAD used to burn the single-use token before the parent tapped the link. GET now only validates shape/type, stages `type|tokenHash|next` in a `SameSite=Strict` + `HttpOnly` + 10-min `mx-ct` cookie (path-scoped to `/auth/confirm`), and renders a minimal no-store/no-referrer/noindex click-through page. Only the explicit same-site `POST` redeems via `verifyOtp` — the Strict cookie absent cross-site is the CSRF control, backed by an Origin-match check; the grant-signing secret is verified BEFORE GoTrue is touched, and the staging cookie is cleared on every outcome.
+- ✅ **Recipient/account binding on link minting (BLOCK 2):** `parentOnboardingAction` is now resolve→confirm: "Periksa akun" shows the resolved kind/email/userId/registration and mints nothing; "Buat tautan" re-resolves server-side and requires the verified-recipient checkbox. Recovery requires an existing `registration_parents` link to THIS registration (stranger-account credentials refused); allowlisted-admin accounts are refused on every path (invite to an admin email would mint a privileged portal identity); a typed email must equal the registration's verified `parent_email` when one exists (typo lookalikes blocked; no-email registrations still gated by the confirm checkbox). Resolution logic lives in `lib/admin/parents.ts` for unit-testing.
+- ✅ **wa.me bearer delivery removed:** the prefilled WhatsApp URL carried the token in a third-party URL whose preview fetch would consume it; the grant display now offers the link + a copyable message template for manual paste into the verified channel, with a do-not-paste-into-third-party warning.
+- ✅ Honest `signOut({scope:'others'})` failure handling (logged, never claimed); grant documented accurately as bearer-until-expiry (true single-use needs a consumed-jti table — migration not done); NUL byte in `onboarding.test.mjs` replaced with an escaped literal (file renders as text in diffs again).
+- ✅ No registration-status gating added — not a decision this change should make.
+
+### Verification
+- ✅ `npx tsc --noEmit` — clean
+- ✅ `npx eslint src` — clean
+- ✅ `npm test` — 194/194 (new coverage: GET/HEAD/prefetch zero-verify, interstitial markup sans token, Strict/HttpOnly staging cookie, POST single redemption, replay, forged/absent/cross-site cookie denial, secret-ordering, staging codec, 9 resolver cases incl. link-required recovery + admin refusal + email-mismatch block, zero generate_link during resolve)
+- ✅ `npm run build` — all routes compile
+- ✅ `npx playwright test` — 41/41 (interstitial staging assertions + bare-POST denial + click-through flow)
+
+### Remaining gaps
+- ⏳ Live-path verification (real GoTrue generateLink→verifyOtp→updateUser, real RLS isolation, real SameSite=Strict cookie behavior over https) still needs an authorized disposable project or owner sign-off.
+- ⏳ The onboarding grant remains bearer-until-expiry within its 1h TTL — a server-side consumed-jti store would close replay within the TTL but requires a table migration (proposed follow-up, not applied).
