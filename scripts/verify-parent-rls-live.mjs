@@ -197,6 +197,7 @@ async function run(jwt) {
 
   // --- column-level grant checks: non-granted columns must error -----------
   const deniedColumns = [
+    ["registration_parents", "linked_by"],
     ["registrations", "parent_name"],
     ["registrations", "parent_phone"],
     ["registrations", "parent_email"],

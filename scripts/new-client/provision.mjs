@@ -25,7 +25,11 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, append
 import { join, resolve } from 'node:path'
 import readline from 'node:readline/promises'
 import { parseEnvFile, validateEnv } from './check-env.mjs'
-import { tableFirstColumn } from './lib.mjs'
+import {
+  tableFirstColumn,
+  EXPECTED_MIGRATION_COUNT,
+  registrationParentsGrantViolations,
+} from './lib.mjs'
 
 const SANITY_PIN = 'sanity@6.20.0'
 const VERCEL_PIN = 'vercel@68.6.0'
@@ -251,13 +255,13 @@ const steps = [
   },
   {
     id: 'supabase-migrations',
-    title: 'Terapkan migrasi supabase/migrations/01..11',
+    title: `Terapkan migrasi supabase/migrations/01..${EXPECTED_MIGRATION_COUNT}`,
     describe: (ref) => [
       `# TANPA \`supabase link\` — link menulis state ke supabase/.temp/ repo ini`,
       `# sehingga perintah supabase berikutnya dari checkout ini salah proyek.`,
       `supabase db push --db-url "postgresql://postgres:$SUPABASE_DB_PASSWORD@db.${ref}.supabase.co:5432/postgres"`,
       `#  (butuh nama file migrasi berversi timestamp; fallback bila gagal:)`,
-      `POST ${MGMT_API}/v1/projects/${ref}/database/query   # tiap file 01..11, Bearer $SUPABASE_ACCESS_TOKEN`,
+      `POST ${MGMT_API}/v1/projects/${ref}/database/query   # tiap file 01..${EXPECTED_MIGRATION_COUNT}, Bearer $SUPABASE_ACCESS_TOKEN`,
       `#  verifikasi: SELECT pada supabase_migrations.schema_migrations atau to_regclass(...)`,
     ],
     async check(ref) {
@@ -265,7 +269,7 @@ const steps = [
       try {
         const rows = await runSql(ref,
           `SELECT count(*) AS n FROM supabase_migrations.schema_migrations`)
-        if (rows?.[0] && Number(rows[0].n) >= 11) return 'done'
+        if (rows?.[0] && Number(rows[0].n) >= EXPECTED_MIGRATION_COUNT) return 'done'
       } catch { /* ledger belum ada (schema tak dibuat) atau token tak ada */ }
       try {
         const rows = await runSql(ref, `SELECT
@@ -284,13 +288,25 @@ const steps = [
           (SELECT count(*) FROM pg_trigger WHERE tgname = 'registration_documents_limit') AS trg,
           (SELECT count(*) FROM pg_trigger WHERE tgname IN ('invoice_lifecycle','invoice_payment_guard')) AS trg2,
           (SELECT count(*) FROM pg_proc WHERE proname = 'enforce_invoice_payment_guard'
-            AND prosrc LIKE '%payment_exceeds_balance%') AS trg3`)
+            AND prosrc LIKE '%payment_exceeds_balance%') AS trg3,
+          (SELECT count(*) FROM information_schema.role_table_grants
+            WHERE grantee='authenticated' AND table_name='registration_parents') AS rp_wide,
+          (SELECT count(*) FROM information_schema.column_privileges
+            WHERE grantee='authenticated' AND table_name='registration_parents'
+            AND privilege_type='SELECT' AND column_name IN
+            ('registration_id','parent_user_id')) AS rp_cols,
+          (SELECT count(*) FROM information_schema.column_privileges
+            WHERE grantee='authenticated' AND table_name='registration_parents'
+            AND column_name IN ('linked_by','linked_at')) AS rp_audit`)
         if (rows?.[0]?.t1 && rows?.[0]?.t2 && rows?.[0]?.t3 && rows?.[0]?.t4 && rows?.[0]?.t5
           && rows?.[0]?.t6 && rows?.[0]?.t7 && rows?.[0]?.t8
           && rows?.[0]?.t9 && rows?.[0]?.t10
           && Number(rows[0].rpc) >= 1 && Number(rows[0].bucket) >= 1
           && Number(rows[0].trg) >= 1 && Number(rows[0].trg2) >= 2
-          && Number(rows[0].trg3) >= 1) {
+          && Number(rows[0].trg3) >= 1
+          && Number(rows[0].rp_wide) === 0
+          && Number(rows[0].rp_cols) === 2
+          && Number(rows[0].rp_audit) === 0) {
           return 'done'
         }
         return 'pending'
@@ -341,6 +357,8 @@ const steps = [
       `  SELECT storage.buckets — ppdb-documents privat, 4 MiB, 4 mime`,
       `  SELECT role_table_grants — authenticated: tanpa UPDATE/DELETE`,
       `  SELECT column_privileges — kolom audit billing/kehadiran/aktivitas tanpa grant`,
+      `  SELECT column_privileges — registration_parents: hanya registration_id`,
+      `    + parent_user_id; linked_by/linked_at tanpa grant (migrasi 12)`,
     ],
     async check() { return 'pending' }, // read-only — selalu jalankan
     async run(ref) {
@@ -391,10 +409,25 @@ const steps = [
            AND ((table_name='invoices' AND column_name IN ('created_by','status_changed_by'))
              OR (table_name='invoice_payments' AND column_name='recorded_by')
              OR (table_name='attendance_entries' AND column_name IN ('created_at','updated_at','recorded_by','updated_by'))
-             OR (table_name='activity_posts' AND column_name IN ('created_by','updated_at')))`)
+             OR (table_name='activity_posts' AND column_name IN ('created_by','updated_at'))
+             OR (table_name='registration_parents' AND column_name IN ('linked_by','linked_at')))`)
       if ((auditGrants ?? []).length) {
         throw new Error(
           `Kolom audit terekspos: ${auditGrants.map((g) => `${g.table_name}.${g.column_name}`).join(', ')}`)
+      }
+      // Migrasi 12: SELECT pada registration_parents hanya per-kolom —
+      // registration_id + parent_user_id yang dibaca portal; tanpa grant
+      // table-wide sehingga linked_by/linked_at tertutup.
+      const rpWide = await runSql(ref,
+        `SELECT privilege_type FROM information_schema.role_table_grants
+         WHERE grantee='authenticated' AND table_name='registration_parents'`)
+      const rpCols = await runSql(ref,
+        `SELECT column_name FROM information_schema.column_privileges
+         WHERE grantee='authenticated' AND privilege_type='SELECT'
+           AND table_name='registration_parents'`)
+      const rpViolations = registrationParentsGrantViolations(rpWide, rpCols)
+      if (rpViolations.length) {
+        throw new Error(`registration_parents: ${rpViolations.join(', ')} — migrasi 12?`)
       }
       const invoiceCols = await runSql(ref,
         `SELECT column_name FROM information_schema.column_privileges
