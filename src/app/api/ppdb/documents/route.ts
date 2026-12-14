@@ -104,6 +104,10 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // Advisory pre-check: skips the storage round-trip when the cap is
+    // already reached. The authoritative boundary is the migration-06
+    // BEFORE INSERT trigger — it serializes on the parent row lock, so the
+    // insert below stays correct even when this count is stale (TOCTOU).
     const { count, error: countError } = await supabase
       .from('registration_documents')
       .select('id', { count: 'exact', head: true })
@@ -150,9 +154,18 @@ export async function POST(request: NextRequest) {
     if (insertError) {
       console.error('[ppdb-docs] metadata insert failed:', insertError)
       await supabase.storage.from(DOCUMENTS_BUCKET).remove([storagePath])
+      // The migration-06 trigger rejects a race this route's pre-check could
+      // not see — report it as the same cap the parent already understands.
+      const overLimit =
+        insertError.code === '23514' &&
+        insertError.message?.includes('document_count_exceeded')
       return NextResponse.json(
-        { message: 'Gagal menyimpan data dokumen. Silakan coba lagi.' },
-        { status: 500 }
+        {
+          message: overLimit
+            ? `Maksimal ${MAX_DOCUMENTS_PER_REGISTRATION} dokumen per pendaftaran`
+            : 'Gagal menyimpan data dokumen. Silakan coba lagi.',
+        },
+        { status: overLimit ? 400 : 500 }
       )
     }
 

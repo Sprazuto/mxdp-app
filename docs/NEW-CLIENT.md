@@ -78,7 +78,7 @@ supabase projects create <slug> --org-id <ORG_ID> --region ap-southeast-1 --db-p
 Catat **project ref** dari output (atau `supabase projects list`). Region:
 pilih yang terdekat dengan pengguna (Indonesia → `ap-southeast-1`).
 
-### 3.2 Terapkan migrasi `supabase/migrations/01..05`
+### 3.2 Terapkan migrasi `supabase/migrations/01..06`
 
 **Jangan jalankan `supabase link`** — link menulis state ke `supabase/.temp/`
 di checkout ini, sehingga perintah `supabase` berikutnya dari repo ini tertuju
@@ -91,7 +91,7 @@ supabase db push --db-url "postgresql://postgres:$SUPABASE_DB_PASSWORD@db.<REF>.
 
 Catatan: `db push` mengharapkan nama file berversi timestamp; jika gagal (atau
 koneksi Postgres langsung tidak tersedia), gunakan Path B — terapkan tiap file
-`01..05` lewat SQL editor dashboard atau Management API:
+`01..06` lewat SQL editor dashboard atau Management API:
 
 ```sh
 curl -X POST "https://api.supabase.com/v1/projects/<REF>/database/query" \
@@ -100,12 +100,14 @@ curl -X POST "https://api.supabase.com/v1/projects/<REF>/database/query" \
   -d "{\"query\": \"<isi file migrasi>\"}"
 ```
 
-Lima migrasi membuat: `inquiries` (01), `registrations` (02),
+Enam migrasi membuat: `inquiries` (01), `registrations` (02),
 `rate_limit_buckets` + RPC `check_rate_limit` (03), penguncian RLS data
-pelamar (04), dan `registration_documents` + bucket Storage privat
-`ppdb-documents` (05). `provision.mjs --apply` mencoba Path A lalu otomatis
-fallback ke Path B per file; Management API juga cara yang dipakai saat
-migrasi 04 dan 05 pertama kali diterapkan (lihat catatan di tiap file).
+pelamar (04), `registration_documents` + bucket Storage privat
+`ppdb-documents` (05), dan trigger batas dokumen atomik
+`registration_documents_limit` (06). `provision.mjs --apply` mencoba Path A
+lalu otomatis fallback ke Path B per file; Management API juga cara yang
+dipakai saat migrasi 04 dan 05 pertama kali diterapkan (lihat catatan di tiap
+file).
 
 ### 3.3 Verifikasi RLS & rate limiter
 

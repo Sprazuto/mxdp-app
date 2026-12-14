@@ -251,13 +251,13 @@ const steps = [
   },
   {
     id: 'supabase-migrations',
-    title: 'Terapkan migrasi supabase/migrations/01..05',
+    title: 'Terapkan migrasi supabase/migrations/01..06',
     describe: (ref) => [
       `# TANPA \`supabase link\` — link menulis state ke supabase/.temp/ repo ini`,
       `# sehingga perintah supabase berikutnya dari checkout ini salah proyek.`,
       `supabase db push --db-url "postgresql://postgres:$SUPABASE_DB_PASSWORD@db.${ref}.supabase.co:5432/postgres"`,
       `#  (butuh nama file migrasi berversi timestamp; fallback bila gagal:)`,
-      `POST ${MGMT_API}/v1/projects/${ref}/database/query   # tiap file 01..05, Bearer $SUPABASE_ACCESS_TOKEN`,
+      `POST ${MGMT_API}/v1/projects/${ref}/database/query   # tiap file 01..06, Bearer $SUPABASE_ACCESS_TOKEN`,
       `#  verifikasi: SELECT pada supabase_migrations.schema_migrations atau to_regclass(...)`,
     ],
     async check(ref) {
@@ -265,7 +265,7 @@ const steps = [
       try {
         const rows = await runSql(ref,
           `SELECT count(*) AS n FROM supabase_migrations.schema_migrations`)
-        if (rows?.[0] && Number(rows[0].n) >= 5) return 'done'
+        if (rows?.[0] && Number(rows[0].n) >= 6) return 'done'
       } catch { /* ledger belum ada (schema tak dibuat) atau token tak ada */ }
       try {
         const rows = await runSql(ref, `SELECT
@@ -274,9 +274,11 @@ const steps = [
           to_regclass('public.rate_limit_buckets') AS t3,
           to_regclass('public.registration_documents') AS t4,
           (SELECT count(*) FROM pg_proc WHERE proname = 'check_rate_limit') AS rpc,
-          (SELECT count(*) FROM storage.buckets WHERE id = 'ppdb-documents') AS bucket`)
+          (SELECT count(*) FROM storage.buckets WHERE id = 'ppdb-documents') AS bucket,
+          (SELECT count(*) FROM pg_trigger WHERE tgname = 'registration_documents_limit') AS trg`)
         if (rows?.[0]?.t1 && rows?.[0]?.t2 && rows?.[0]?.t3 && rows?.[0]?.t4
-          && Number(rows[0].rpc) >= 1 && Number(rows[0].bucket) >= 1) {
+          && Number(rows[0].rpc) >= 1 && Number(rows[0].bucket) >= 1
+          && Number(rows[0].trg) >= 1) {
           return 'done'
         }
         return 'pending'
