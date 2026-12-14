@@ -10,7 +10,10 @@
     "build:scrollcraft": "node scripts/minify-scrollcraft.mjs",
     "test": "node --test 'src/**/*.test.mjs' 'scripts/**/*.test.mjs'",
     "test:e2e": "playwright test",
-    "verify:rls-live": "node scripts/verify-parent-rls-live.mjs"
+    "verify:rls-live": "node scripts/verify-parent-rls-live.mjs",
+    "dummy:seed": "node scripts/dummy-data.mjs seed",
+    "dummy:status": "node scripts/dummy-data.mjs status",
+    "dummy:clean": "node scripts/dummy-data.mjs clean"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
