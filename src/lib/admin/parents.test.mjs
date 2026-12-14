@@ -13,9 +13,12 @@ import {
   linkParentToRegistration,
   listLinkedParents,
   pickAuthUserByEmail,
+  resolveOnboardingTarget,
   unlinkParentFromRegistration,
 } from './parents.ts'
 import { startFakeSupabase } from '../../testing/fake-supabase.mjs'
+
+process.env.ADMIN_EMAILS = 'admin@example.id'
 
 const fake = await startFakeSupabase()
 const client = createClient(fake.url, 'test-service-role-key', {
@@ -173,4 +176,106 @@ test('listLinkedParents resolves auth emails and keeps unresolvable users visibl
   // The list query is scoped to this registration only.
   const list = fake.requests.find((r) => r.path === '/rest/v1/registration_parents')
   assert.equal(list.searchParams.get('registration_id'), `eq.${REG}`)
+})
+
+// --- onboarding target resolution ----------------------------------------------
+//
+// The resolve step must never mint a credential — every test asserts zero
+// generate_link calls. The security contract: recovery requires an existing
+// registration_parents link to THIS registration; admin accounts are refused;
+// a typed email must equal the registration's verified parent_email when one
+// exists; an unknown email resolves to invite but never silently — confirm
+// still gates minting.
+
+const REG_ROW = { id: REG, parent_email: 'ayah@example.id' }
+const REG_NO_EMAIL = { id: REG, parent_email: null }
+
+function linkRow(userId) {
+  return { registration_id: REG, parent_user_id: userId, linked_at: '2026-12-10T08:00:00.000Z', linked_by: ADMIN }
+}
+
+function noGenerateLink() {
+  assert.equal(
+    fake.requests.filter((r) => r.path === '/auth/v1/admin/generate_link').length,
+    0
+  )
+}
+
+test('resolution: unknown email on a matching registration resolves to invite', async () => {
+  const target = await resolveOnboardingTarget(client, REG_ROW, 'ayah@example.id', '')
+  assert.deepEqual(target, { ok: true, kind: 'invite', email: 'ayah@example.id', userId: null })
+  noGenerateLink()
+})
+
+test('resolution: a typed email different from the registration email is blocked', async () => {
+  const target = await resolveOnboardingTarget(client, REG_ROW, 'typo@example.id', '')
+  assert.equal(target.ok, false)
+  assert.match(target.ok === false ? target.error : '', /tidak sama dengan email pada registrasi/)
+  noGenerateLink()
+})
+
+test('resolution: registration without a parent email may invite a typed one', async () => {
+  const target = await resolveOnboardingTarget(client, REG_NO_EMAIL, 'ortu@example.id', '')
+  assert.deepEqual(target, { ok: true, kind: 'invite', email: 'ortu@example.id', userId: null })
+  noGenerateLink()
+})
+
+test('resolution: privileged/admin addresses are refused on every path', async () => {
+  const byEmail = await resolveOnboardingTarget(client, REG_ROW, 'admin@example.id', '')
+  assert.equal(byEmail.ok, false)
+  fake.authUsers.push({ id: ADMIN, email: 'admin@example.id' })
+  fake.tables.registration_parents.push(linkRow(ADMIN))
+  const byUserId = await resolveOnboardingTarget(client, REG_ROW, '', ADMIN)
+  assert.equal(byUserId.ok, false)
+  assert.match(byUserId.ok === false ? byUserId.error : '', /admin/)
+  noGenerateLink()
+})
+
+test('resolution: recovery via userId requires the existing link to THIS registration', async () => {
+  fake.authUsers.push({ id: PARENT_A, email: 'ayah@example.id' })
+  const unlinked = await resolveOnboardingTarget(client, REG_ROW, '', PARENT_A)
+  assert.equal(unlinked.ok, false)
+  assert.match(unlinked.ok === false ? unlinked.error : '', /belum tertaut/)
+
+  // Linked — but to a DIFFERENT registration — still refused.
+  fake.tables.registration_parents.push({
+    registration_id: '99999999-0000-0000-0000-0000000000ff',
+    parent_user_id: PARENT_A,
+    linked_at: '2026-12-10T08:00:00.000Z',
+    linked_by: ADMIN,
+  })
+  const otherReg = await resolveOnboardingTarget(client, REG_ROW, '', PARENT_A)
+  assert.equal(otherReg.ok, false)
+
+  fake.tables.registration_parents.push(linkRow(PARENT_A))
+  const linked = await resolveOnboardingTarget(client, REG_ROW, '', PARENT_A)
+  assert.deepEqual(linked, { ok: true, kind: 'recovery', email: 'ayah@example.id', userId: PARENT_A })
+  noGenerateLink()
+})
+
+test('resolution: a unique email match to an unlinked account is refused', async () => {
+  fake.authUsers.push({ id: PARENT_A, email: 'ayah@example.id' })
+  const target = await resolveOnboardingTarget(client, REG_ROW, 'ayah@example.id', '')
+  assert.equal(target.ok, false)
+  assert.match(target.ok === false ? target.error : '', /belum tertaut/)
+  noGenerateLink()
+})
+
+test('resolution: a unique email match to a linked account resolves to recovery', async () => {
+  fake.authUsers.push({ id: PARENT_A, email: 'Ayah@Example.id' })
+  fake.tables.registration_parents.push(linkRow(PARENT_A))
+  const target = await resolveOnboardingTarget(client, REG_ROW, 'ayah@example.id', '')
+  assert.deepEqual(target, { ok: true, kind: 'recovery', email: 'Ayah@Example.id', userId: PARENT_A })
+  noGenerateLink()
+})
+
+test('resolution: unknown and malformed user ids fail without side effects', async () => {
+  const badUuid = await resolveOnboardingTarget(client, REG_ROW, '', 'not-a-uuid')
+  assert.equal(badUuid.ok, false)
+  const missing = await resolveOnboardingTarget(
+    client, REG_ROW, '', 'cccccccc-0000-0000-0000-0000000000cc'
+  )
+  assert.equal(missing.ok, false)
+  assert.match(missing.ok === false ? missing.error : '', /tidak ditemukan/)
+  noGenerateLink()
 })

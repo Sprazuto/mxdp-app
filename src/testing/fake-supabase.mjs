@@ -52,6 +52,40 @@ export async function startFakeSupabase() {
     tables: { registrations: [], registration_documents: [], registration_parents: [] },
     // Auth user records for /auth/v1/admin/users* — GoTrue's admin surface.
     authUsers: [],
+    // Email-link tokens for POST /auth/v1/verify + /admin/generate_link.
+    // Shape: {tokenHash, type, userId, expiresAtMs, used} — verify enforces
+    // single-use, type match and expiry exactly like GoTrue.
+    authTokens: [],
+    // access_token -> user, for GET/PUT /auth/v1/user and /logout.
+    sessions: new Map(),
+    /**
+     * Mint an email-link token the verify endpoint will honor once.
+     * @param {{tokenHash: string, type: string, userId?: string, email?: string, expiresAtMs?: number}} seed
+     */
+    seedAuthToken({ tokenHash, type, userId, email, expiresAtMs }) {
+      let user = fake.authUsers.find((u) => u.id === userId || (email && u.email === email))
+      if (!user) {
+        user = {
+          id: userId ?? `user-${fake.authUsers.length + 1}`,
+          email: email ?? `user-${fake.authUsers.length + 1}@example.id`,
+          aud: 'authenticated',
+          role: 'authenticated',
+          app_metadata: { provider: 'email', providers: ['email'] },
+          user_metadata: {},
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        }
+        fake.authUsers.push(user)
+      }
+      fake.authTokens.push({
+        tokenHash,
+        type,
+        userId: user.id,
+        expiresAtMs: expiresAtMs ?? Date.now() + 60 * 60 * 1000,
+        used: false,
+      })
+      return user
+    },
     objects: new Map(),
     // Test hooks: first override returning a response wins, before defaults.
     overrides: [],
@@ -232,7 +266,161 @@ export async function startFakeSupabase() {
     respond(res, 404, { error: 'not_found', message: `unhandled storage route ${req.method} ${path}` })
   }
 
-  function handleAuth(req, res, path, searchParams) {
+  function issueSession(user) {
+    const n = fake.sessions.size + 1
+    const accessToken = `at-${n}-${Buffer.from(user.id).toString('base64url')}`
+    const refreshToken = `rt-${n}`
+    fake.sessions.set(accessToken, user)
+    return {
+      access_token: accessToken,
+      token_type: 'bearer',
+      expires_in: 3600,
+      refresh_token: refreshToken,
+      user,
+    }
+  }
+
+  function bearerUser(req) {
+    const auth = req.headers.authorization ?? ''
+    const token = auth.startsWith('Bearer ') ? auth.slice(7) : null
+    return token ? fake.sessions.get(token) ?? null : null
+  }
+
+  function handleAuth(req, res, path, searchParams, body) {
+    // POST /auth/v1/verify — verifyOtp({token_hash, type}). GoTrue answers
+    // 403 otp_expired for unknown/expired/used/type-mismatched tokens; a
+    // valid token is consumed (single-use) and yields a session.
+    if (req.method === 'POST' && path === '/auth/v1/verify') {
+      const payload = JSON.parse(body.toString('utf8') || '{}')
+      const { token_hash, type } = payload
+      const token = fake.authTokens.find((t) => t.tokenHash === token_hash)
+      const invalid =
+        !token ||
+        token.used ||
+        token.type !== type ||
+        token.expiresAtMs <= Date.now()
+      if (invalid) {
+        respond(res, 403, {
+          code: 403,
+          error_code: 'otp_expired',
+          msg: 'Email link is invalid or has expired',
+        })
+        return
+      }
+      token.used = true
+      const user = fake.authUsers.find((u) => u.id === token.userId)
+      respond(res, 200, issueSession(user))
+      return
+    }
+    // POST /auth/v1/token?grant_type=password — signInWithPassword.
+    if (req.method === 'POST' && path === '/auth/v1/token') {
+      const payload = JSON.parse(body.toString('utf8') || '{}')
+      const user = fake.authUsers.find(
+        (u) => u.email === payload.email && u.password === payload.password
+      )
+      if (!user) {
+        respond(res, 400, {
+          error: 'invalid_grant',
+          error_description: 'Invalid login credentials',
+        })
+        return
+      }
+      respond(res, 200, issueSession(user))
+      return
+    }
+    // GET /auth/v1/user — getUser() against the bearer session.
+    if (req.method === 'GET' && path === '/auth/v1/user') {
+      const user = bearerUser(req)
+      if (!user) {
+        respond(res, 403, { code: 403, error_code: 'bad_jwt', msg: 'invalid JWT' })
+        return
+      }
+      respond(res, 200, user)
+      return
+    }
+    // PUT /auth/v1/user — updateUser() (password change etc.).
+    if (req.method === 'PUT' && path === '/auth/v1/user') {
+      const user = bearerUser(req)
+      if (!user) {
+        respond(res, 403, { code: 403, error_code: 'bad_jwt', msg: 'invalid JWT' })
+        return
+      }
+      const payload = JSON.parse(body.toString('utf8') || '{}')
+      Object.assign(user, payload, { updated_at: new Date().toISOString() })
+      respond(res, 200, user)
+      return
+    }
+    // POST /auth/v1/logout — signOut(); ?scope=others leaves this session.
+    if (req.method === 'POST' && path === '/auth/v1/logout') {
+      if (searchParams.get('scope') !== 'others') {
+        const auth = req.headers.authorization ?? ''
+        if (auth.startsWith('Bearer ')) fake.sessions.delete(auth.slice(7))
+      }
+      respond(res, 204)
+      return
+    }
+    // POST /auth/v1/admin/generate_link — admin.generateLink(). Mirrors
+    // GoTrue: invite creates the user when missing and errors when the email
+    // is already registered; recovery requires an existing user.
+    if (req.method === 'POST' && path === '/auth/v1/admin/generate_link') {
+      const payload = JSON.parse(body.toString('utf8') || '{}')
+      const { type, email } = payload
+      const normalized = String(email ?? '').trim().toLowerCase()
+      let user = fake.authUsers.find(
+        (u) => String(u.email ?? '').trim().toLowerCase() === normalized
+      )
+      if (type === 'invite') {
+        if (user) {
+          respond(res, 422, {
+            code: 422,
+            error_code: 'email_exists',
+            msg: 'A user with this email address has already been registered',
+          })
+          return
+        }
+        user = {
+          id: `user-${fake.authUsers.length + 1}`,
+          email: normalized,
+          aud: 'authenticated',
+          role: 'authenticated',
+          app_metadata: { provider: 'email', providers: ['email'] },
+          user_metadata: {},
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        }
+        fake.authUsers.push(user)
+      } else if (!user) {
+        respond(res, 404, {
+          code: 404,
+          error_code: 'user_not_found',
+          msg: 'User not found',
+        })
+        return
+      }
+      const tokenHash = `ht-${fake.authTokens.length + 1}`
+      fake.authTokens.push({
+        tokenHash,
+        type,
+        userId: user.id,
+        expiresAtMs: Date.now() + 60 * 60 * 1000,
+        used: false,
+      })
+      const redirectTo = payload.redirect_to ?? ''
+      const actionLink =
+        `${fake.url}/auth/v1/verify?token=${encodeURIComponent(tokenHash)}` +
+        `&type=${encodeURIComponent(type)}&redirect_to=${encodeURIComponent(redirectTo)}`
+      respond(res, 200, {
+        properties: {
+          action_link: actionLink,
+          email_otp: '999999',
+          hashed_token: tokenHash,
+          redirect_to: redirectTo,
+          verification_type: type,
+        },
+        user,
+      })
+      return
+    }
     // GET /auth/v1/admin/users — list. GoTrue exposes pagination via
     // x-total-count + RFC-5988 link headers (rel="next"/rel="last"), NOT in
     // the JSON body — supabase-js parses those into
@@ -284,7 +472,7 @@ export async function startFakeSupabase() {
           return handleStorage(req, res, url.pathname.slice('/storage/v1'.length), url.searchParams, body)
         }
         if (url.pathname.startsWith('/auth/v1/')) {
-          return handleAuth(req, res, url.pathname, url.searchParams)
+          return handleAuth(req, res, url.pathname, url.searchParams, body)
         }
         respond(res, 404, { message: `unhandled ${req.method} ${url.pathname}` })
       } catch (error) {

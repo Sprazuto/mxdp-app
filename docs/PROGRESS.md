@@ -587,3 +587,58 @@
 ### Remaining gaps
 - ⏳ The trigger's real Postgres serialization (FOR UPDATE blocking) is proven by design + contract-level tests; verifying on live Postgres still needs a disposable project or owner-authorized writes.
 - ⏳ Migration 06 is NOT yet applied to project xfuhblvopseswfownnmf — execution plan, backup and rollback notes are in the migration header and PR body awaiting owner confirmation.
+
+## 2026-12-14: Parent Onboarding — Invite/Recovery Link + Set-Password Flow (Phase 3)
+
+### Completed Tasks
+- ✅ Admin-issued credential links replace the manual "create user in Supabase dashboard" step: `parentOnboardingAction` on the registration detail page resolves the account (unique-email scan, explicit-UUID fallback for ambiguous/incomplete lookups), calls `auth.admin.generateLink` — `invite` creates the auth user, `recovery` refreshes an existing one — and returns an app-side `/auth/confirm?token_hash=…` URL shown ONCE plus a prefilled wa.me message to the registration's stored phone for out-of-band delivery. No email (Resend sender unverified), no token persisted, no auto-linking (link stays a separate explicit admin step).
+- ✅ `GET /auth/confirm` route handler: per-IP distributed throttle, strict type allowlist (`invite`|`recovery`) and token-hash input gate before GoTrue, `verifyOtp` for single-use redemption, then stamps a signed, user-bound, 1-hour onboarding-grant cookie (`mx-po`, HMAC keyed on the service-role key) and 307s to `/dasbor/sandi`. Every failure mode is one generic `?error=tautan` redirect; responses are `no-store` + `no-referrer`; tokens never reach logs or the Location header.
+- ✅ `/dasbor/sandi` set-password page + `completeParentOnboarding` server action: requires BOTH an authenticated session AND the unexpired grant (a stolen/ordinary session alone can never set a password — updateUser would accept any session), server-side password policy (≥10 chars, letter+digit, ≤128) + confirmation, per-account distributed throttle, `updateUser({password})`, grant cookie burned, `signOut({scope:'others'})` revokes other sessions, then lands on a sanitized `next` inside `/dasbor`. The page displays which account's password is being set.
+- ✅ Fake Supabase grew GoTrue coverage (`/verify` token_hash single-use+expiry, `/token` password grant, `/admin/generate_link` invite/recovery semantics, `GET/PUT /user`, `/logout`) — the ONLY mock layer; real supabase-js + real route handler run on real HTTP.
+- ✅ proxy matcher covers `/dasbor/:path*`; login page documents the school-issued reset path (honest — no fake "email sent" flow).
+
+### Verification
+- ✅ `npx tsc --noEmit` — clean
+- ✅ `npx eslint src` — clean
+- ✅ `npm test` — 179/179 (incl. confirm-route E2E vs fake GoTrue: happy path, replay, expiry, wrong-type, malformed, hostile next, limiter deny, unconfigured)
+- ✅ `npm run build` — 24 routes compile (`/auth/confirm`, `/dasbor/sandi` dynamic)
+- ✅ `npx playwright test` — 39/39 (incl. 10 new onboarding specs at 390/1440)
+
+### Remaining gaps
+- ⏳ Live-path verification (real GoTrue generateLink→verifyOtp→updateUser, real RLS isolation between two parent accounts) still needs an authorized disposable project or owner sign-off — the fake proves the shipped code paths, not the live config.
+- ⏳ Invite/recovery token TTL is whatever the live project's mailer OTP expiry is configured to (GoTrue-side setting, not ours).
+- ⏳ No issuance audit trail — link generation is rate-limited but not journaled; a lightweight `parent_onboarding_events` table is a possible follow-up.
+
+## 2026-12-14: Onboarding Security Hardening — Scanner-Safe Redemption + Recipient Binding (PR #18 review #1)
+
+### Completed Tasks
+- ✅ **Scanner-safe two-step redemption (BLOCK 1):** `GET /auth/confirm` no longer calls `verifyOtp` — a chat preview fetch, mail scanner, prefetch or HEAD used to burn the single-use token before the parent tapped the link. GET now only validates shape/type, stages `type|tokenHash|next` in a `SameSite=Strict` + `HttpOnly` + 10-min `mx-ct` cookie (path-scoped to `/auth/confirm`), and renders a minimal no-store/no-referrer/noindex click-through page. Only the explicit same-site `POST` redeems via `verifyOtp` — the Strict cookie absent cross-site is the CSRF control, backed by an Origin-match check; the grant-signing secret is verified BEFORE GoTrue is touched, and the staging cookie is cleared on every outcome.
+- ✅ **Recipient/account binding on link minting (BLOCK 2):** `parentOnboardingAction` is now resolve→confirm: "Periksa akun" shows the resolved kind/email/userId/registration and mints nothing; "Buat tautan" re-resolves server-side and requires the verified-recipient checkbox. Recovery requires an existing `registration_parents` link to THIS registration (stranger-account credentials refused); allowlisted-admin accounts are refused on every path (invite to an admin email would mint a privileged portal identity); a typed email must equal the registration's verified `parent_email` when one exists (typo lookalikes blocked; no-email registrations still gated by the confirm checkbox). Resolution logic lives in `lib/admin/parents.ts` for unit-testing.
+- ✅ **wa.me bearer delivery removed:** the prefilled WhatsApp URL carried the token in a third-party URL whose preview fetch would consume it; the grant display now offers the link + a copyable message template for manual paste into the verified channel, with a do-not-paste-into-third-party warning.
+- ✅ Honest `signOut({scope:'others'})` failure handling (logged, never claimed); grant documented accurately as bearer-until-expiry (true single-use needs a consumed-jti table — migration not done); NUL byte in `onboarding.test.mjs` replaced with an escaped literal (file renders as text in diffs again).
+- ✅ No registration-status gating added — not a decision this change should make.
+
+### Verification
+- ✅ `npx tsc --noEmit` — clean
+- ✅ `npx eslint src` — clean
+- ✅ `npm test` — 194/194 (new coverage: GET/HEAD/prefetch zero-verify, interstitial markup sans token, Strict/HttpOnly staging cookie, POST single redemption, replay, forged/absent/cross-site cookie denial, secret-ordering, staging codec, 9 resolver cases incl. link-required recovery + admin refusal + email-mismatch block, zero generate_link during resolve)
+- ✅ `npm run build` — all routes compile
+- ✅ `npx playwright test` — 41/41 (interstitial staging assertions + bare-POST denial + click-through flow)
+
+### Remaining gaps
+- ⏳ Live-path verification (real GoTrue generateLink→verifyOtp→updateUser, real RLS isolation, real SameSite=Strict cookie behavior over https) still needs an authorized disposable project or owner sign-off.
+- ⏳ The onboarding grant remains bearer-until-expiry within its 1h TTL — a server-side consumed-jti store would close replay within the TTL but requires a table migration (proposed follow-up, not applied).
+
+## 2026-12-14: Final Hardening — Framework-Level /auth/confirm Headers + Signed Staging (PR #18 review #2)
+
+### Completed Tasks
+- ✅ **Route-specific headers fixed at framework level:** `next.config.js` headers() gained a `/auth/confirm` source (after the `/:path*` global so its keys win for this path only): `Cache-Control: no-store`, `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`. The re-review found the global `strict-origin-when-cross-origin` + site CSP were overriding the route-set values on real responses — verified live on `next start` that GET/HEAD/POST now all emit the lockdown set while global hardening (nosniff, XFO, Permissions-Policy, HSTS) still applies.
+- ✅ **Staging cookie is now HMAC-signed** (`v1|<iat>|<type>|<tokenHash>|<encodedNext>|<sig>`, same service-role-key discipline as the grant) with a server-enforced 10-min issued-at expiry — a forged or cookie-tossed staging value is refused before GoTrue; expiry no longer relies on client Max-Age. Decode splits on `|` first and tolerates a single outer percent-decode (parser-dependent), preserving the signed inner encoding. Documented residual: this cannot stop login-CSRF via a legitimate attacker-owned token — inherent to staging designs; /dasbor/sandi still displays the target account.
+- ✅ **Framework-level regression tests** in `e2e/onboarding.spec.ts` assert the effective response headers for GET, HEAD and POST against the real server — no-store, no-referrer, noindex, lockdown CSP, plus global nosniff/XFO intact.
+
+### Verification
+- ✅ `npx tsc --noEmit` — clean; `npx eslint src` — clean; `npm test` — 195/195; `npm run build` — clean; `npx playwright test` — 44/44
+- ✅ Live `next start` probe: GET/HEAD/POST `/auth/confirm` → `CSP: default-src 'none'; style-src 'unsafe-inline'`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`
+
+### Remaining gaps
+- ⏳ Same live-scope residuals as before: real GoTrue/RLS/https-cookie behavior unproven without an authorized disposable project; grant still bearer-until-expiry (consumed-jti store = migration follow-up, not applied).

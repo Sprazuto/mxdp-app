@@ -8,7 +8,11 @@ import { isSupabaseConfigured } from '@/lib/supabase/client'
 import { createSupabaseAuthClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getSite } from '@/lib/site-server'
-import { checkLoginRateLimit, getClientIpFromHeaders } from '@/lib/rate-limit'
+import {
+  checkLoginRateLimit,
+  checkRateLimitDistributed,
+  getClientIpFromHeaders,
+} from '@/lib/rate-limit'
 import { requireAdmin } from './auth'
 import { isAdminEmail, isUuid } from './access'
 import {
@@ -27,8 +31,15 @@ import { INQUIRY_STATUS_LABELS, REGISTRATION_STATUS_LABELS } from './format'
 import {
   findAuthUserByEmail,
   linkParentToRegistration,
+  resolveOnboardingTarget,
   unlinkParentFromRegistration,
 } from './parents'
+import {
+  buildOnboardingConfirmUrl,
+  buildOnboardingDeliveryMessage,
+  type OnboardingLinkType,
+} from '@/lib/parent/onboarding'
+import { resolveSiteUrl } from '@/lib/site'
 import {
   buildStatusEmailHtml,
   buildStatusEmailSubject,
@@ -371,6 +382,165 @@ export async function parentLinkAction(
   }
 
   return { ok: false, error: 'Aksi tidak dikenal.', message: null }
+}
+
+export interface ParentOnboardingLinkState {
+  ok: boolean
+  error: string | null
+  /* The resolved target, shown to the admin for explicit confirmation
+     BEFORE any credential is minted. Display state only — the confirm
+     submit re-resolves from the posted identifiers, never trusts this. */
+  pending: {
+    kind: OnboardingLinkType
+    email: string
+    userId: string | null
+    registrationNumber: string
+  } | null
+  /* The one-time credential handoff shown ONCE to the admin. The raw token
+     lives only in this URL inside the action response — never written to a
+     table, never logged. */
+  grant: {
+    url: string
+    message: string
+    userId: string
+    email: string | null
+    kind: OnboardingLinkType
+  } | null
+}
+
+/* Admin-issued invite/recovery link — the ONLY way a parent gets portal
+   credentials. Two explicit steps: "resolve" shows the exact account the
+   request would act on; "confirm" (verified-recipient checkbox required)
+   re-resolves server-side and only then mints the single-use link.
+   Delivery is out-of-band by hand: the URL is a bearer credential and is
+   NEVER embedded in a third-party URL (no wa.me prefill — WhatsApp would
+   fetch the link for its preview card and burn the one-time token before
+   the parent opens it).
+   - New account  → generateLink('invite') creates the auth user; when the
+     registration carries a verified parent email only that address may be
+     targeted.
+   - Existing one → generateLink('recovery') — requires the account to be
+     already linked to THIS registration; admin accounts are refused.
+   Linking the account to THIS registration remains a separate, explicit
+   admin decision — nothing here auto-links by email/phone. */
+export async function parentOnboardingAction(
+  _prev: ParentOnboardingLinkState,
+  formData: FormData
+): Promise<ParentOnboardingLinkState> {
+  const fail = (
+    error: string,
+    pending: ParentOnboardingLinkState['pending'] = null
+  ): ParentOnboardingLinkState => ({ ok: false, error, pending, grant: null })
+
+  const admin = await requireAdmin()
+  const intent = String(formData.get('intent') ?? 'resolve')
+  const registrationId = String(formData.get('registrationId') ?? '').trim()
+  if (!isUuid(registrationId)) {
+    return fail('Registrasi tidak valid.')
+  }
+  const email = String(formData.get('email') ?? '').trim()
+  const parentUserId = String(formData.get('parentUserId') ?? '').trim()
+  if (!email && !parentUserId) {
+    return fail('Isi email akun atau User ID orang tua.')
+  }
+
+  const client = createServiceRoleClient()
+  let registration
+  try {
+    registration = await getRegistration(client, registrationId)
+  } catch (e) {
+    return fail(
+      e instanceof AdminDataError ? e.message : 'Gagal memuat registrasi.'
+    )
+  }
+  if (!registration) {
+    return fail('Registrasi tidak ditemukan.')
+  }
+
+  // Bounded per admin — a compromised/admin-misuse loop cannot mint links
+  // unboundedly without tripping the distributed limiter.
+  const throttle = await checkRateLimitDistributed(
+    `admin-onboard:${admin.id}`,
+    20,
+    10 * 60 * 1000
+  )
+  if (throttle.degraded) {
+    console.warn('[admin-onboarding] distributed limiter unavailable; decision is instance-local only')
+  }
+  if (!throttle.allowed) {
+    return fail('Terlalu banyak tautan dibuat. Coba lagi dalam beberapa menit.')
+  }
+
+  let target
+  try {
+    target = await resolveOnboardingTarget(
+      client,
+      registration,
+      email,
+      parentUserId
+    )
+  } catch (e) {
+    return fail(
+      e instanceof AdminDataError ? e.message : 'Gagal memeriksa akun.'
+    )
+  }
+  if (!target.ok) {
+    return fail(target.error)
+  }
+
+  const pending = {
+    kind: target.kind,
+    email: target.email,
+    userId: target.userId,
+    registrationNumber: registration.registration_number,
+  }
+
+  // Step 1 — resolve only: show the target, mint nothing.
+  if (intent !== 'confirm') {
+    return { ok: true, error: null, pending, grant: null }
+  }
+  // Step 2 — explicit verified-recipient confirmation is mandatory; the
+  // admin must affirm the channel out loud before a bearer credential
+  // exists.
+  if (String(formData.get('verified')) !== 'on') {
+    return fail(
+      'Centang dulu konfirmasi bahwa penerima sudah diverifikasi lewat kanal resmi.',
+      pending
+    )
+  }
+
+  // generateLink performs the GoTrue-side work: 'invite' creates the auth
+  // user, 'recovery' requires it to exist. The returned hashed_token is
+  // single-use and expires server-side — we only embed it in OUR
+  // /auth/confirm URL, which keeps the token off the Supabase redirect
+  // allowlist entirely.
+  const { data, error } = await client.auth.admin.generateLink(
+    target.kind === 'invite'
+      ? { type: 'invite', email: target.email }
+      : { type: 'recovery', email: target.email }
+  )
+  if (error || !data?.properties?.hashed_token || !data.user) {
+    console.error('[admin-onboarding] generateLink failed:', error?.message ?? 'no token returned')
+    return fail('Gagal membuat tautan. Coba lagi.', pending)
+  }
+  const url = buildOnboardingConfirmUrl(resolveSiteUrl(), {
+    tokenHash: data.properties.hashed_token,
+    type: target.kind,
+  })
+  const site = await getSite()
+
+  return {
+    ok: true,
+    error: null,
+    pending: null,
+    grant: {
+      url,
+      message: buildOnboardingDeliveryMessage(site.fullName, url, target.kind),
+      userId: data.user.id,
+      email: data.user.email ?? target.email,
+      kind: target.kind,
+    },
+  }
 }
 
 export interface DocumentActionState {

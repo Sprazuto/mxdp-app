@@ -21,6 +21,10 @@ export async function generateMetadata(): Promise<Metadata> {
 const NOTICES: Record<string, string> = {
   auth: 'Silakan masuk untuk membuka dasbor orang tua.',
   config: 'Layanan belum dikonfigurasi. Hubungi pemilik situs.',
+  /* /auth/confirm sends every token failure here — one generic message for
+     malformed, expired, replayed and wrong-type links alike. */
+  tautan:
+    'Tautan atur kata sandi tidak valid atau sudah kedaluwarsa. Minta tautan baru ke sekolah.',
 }
 
 export default async function ParentLoginPage({
@@ -55,11 +59,12 @@ export default async function ParentLoginPage({
           )}
           <ParentLoginForm next={nextPath} />
           <p className="form-note parent-auth__note">
-            Belum punya akun? Tidak ada pendaftaran akun mandiri — akun dibuat
-            oleh sekolah setelah pendaftaran Anda diverifikasi. Tanpa akun, Anda
-            tetap bisa{' '}
-            <Link href="/pendaftaran/status">cek status pendaftaran</Link> dengan
-            nomor registrasi dan nomor WhatsApp.
+            Belum punya akun atau lupa kata sandi? Tidak ada pendaftaran akun
+            mandiri — akun dan tautan atur ulang kata sandi diterbitkan oleh
+            sekolah setelah identitas Anda diverifikasi. Hubungi sekolah
+            lewat kanal resmi. Tanpa akun, Anda tetap bisa{' '}
+            <Link href="/pendaftaran/status">cek status pendaftaran</Link>{' '}
+            dengan nomor registrasi dan nomor WhatsApp.
           </p>
         </div>
       </div>

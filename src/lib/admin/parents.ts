@@ -1,5 +1,7 @@
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 import type { LinkedParentView } from '../../types/parent.ts'
+import type { OnboardingLinkType } from '../parent/onboarding.ts'
+import { isAdminEmail, isUuid } from './access.ts'
 import { AdminDataError } from './data.ts'
 
 /* Admin-controlled parent↔registration linking helpers. Links are the only
@@ -113,6 +115,132 @@ export async function unlinkParentFromRegistration(
     .eq('registration_id', registrationId)
     .eq('parent_user_id', parentUserId)
   if (error) throw new AdminDataError(error.message)
+}
+
+export type OnboardingTarget =
+  | { ok: true; kind: OnboardingLinkType; email: string; userId: string | null }
+  | { ok: false; error: string }
+
+/* Recovery is only ever minted for an account the admin ALREADY linked to
+   this registration — otherwise a typo'd UUID/email would hand a working
+   set-password credential for a stranger's account, delivered over the
+   verified channel to this registrant's phone (cross-account takeover).
+   Privileged (allowlisted admin) accounts are refused outright: a
+   parent-portal reset must never touch them. */
+async function resolveRecoveryTarget(
+  client: SupabaseClient,
+  registrationId: string,
+  userId: string,
+  email: string
+): Promise<OnboardingTarget> {
+  if (isAdminEmail(email)) {
+    return {
+      ok: false,
+      error:
+        'Akun ini terdaftar sebagai admin — tautan pemulihan hanya untuk akun orang tua.',
+    }
+  }
+  const { data, error } = await client
+    .from('registration_parents')
+    .select('parent_user_id')
+    .eq('registration_id', registrationId)
+    .eq('parent_user_id', userId)
+    .limit(1)
+  if (error) throw new AdminDataError(error.message)
+  if (!data || data.length === 0) {
+    return {
+      ok: false,
+      error:
+        'Akun ini belum tertaut ke pendaftaran ini — tautkan akun terlebih ' +
+        'dahulu, baru buat tautan pemulihan.',
+    }
+  }
+  return { ok: true, kind: 'recovery', email, userId }
+}
+
+/* Resolves the form's email/userId into a concrete onboarding target
+   WITHOUT minting anything. The same function runs on the resolve step and
+   again on confirm — the admin confirms what the server computed, never
+   what the browser posted. */
+export async function resolveOnboardingTarget(
+  client: SupabaseClient,
+  registration: { id: string; parent_email: string | null },
+  email: string,
+  parentUserId: string
+): Promise<OnboardingTarget> {
+  if (parentUserId) {
+    if (!isUuid(parentUserId)) {
+      return { ok: false, error: 'User ID harus berupa UUID.' }
+    }
+    const { data, error } = await client.auth.admin.getUserById(parentUserId)
+    if (error || !data?.user) {
+      return { ok: false, error: 'User ID tidak ditemukan di Supabase Auth.' }
+    }
+    if (!data.user.email) {
+      return {
+        ok: false,
+        error: 'Akun ini tidak memiliki email — tautan butuh alamat email.',
+      }
+    }
+    return resolveRecoveryTarget(
+      client,
+      registration.id,
+      data.user.id,
+      data.user.email
+    )
+  }
+
+  // A privileged address must never flow through the parent flow — inviting
+  // it would mint a portal credential for an allowlisted admin identity.
+  if (isAdminEmail(email)) {
+    return {
+      ok: false,
+      error: 'Alamat ini milik admin — gunakan email orang tua.',
+    }
+  }
+  // When the registration carries a verified parent email, only that exact
+  // address may be targeted — a typo'd lookalike address is refused rather
+  // than silently minted for a stranger. When the registration has none,
+  // the confirm step's verified-recipient checkbox is the gate.
+  const registered = registration.parent_email?.trim().toLowerCase() ?? ''
+  if (registered && registered !== email.trim().toLowerCase()) {
+    return {
+      ok: false,
+      error:
+        `Email tidak sama dengan email pada registrasi (${registration.parent_email}). ` +
+        'Perbarui data registrasi bila email orang tua memang berubah.',
+    }
+  }
+  const lookup = await findAuthUserByEmail(client, email)
+  if (lookup.kind === 'ambiguous') {
+    return {
+      ok: false,
+      error:
+        `${lookup.count} akun memakai email ini — gunakan User ID ` +
+        '(Authentication → Users → salin UUID) supaya akun yang benar terpilih.',
+    }
+  }
+  if (lookup.kind === 'incomplete') {
+    return {
+      ok: false,
+      error:
+        'Pencarian akun tidak mencakup semua pengguna (>500 akun). ' +
+        'Gunakan User ID (Authentication → Users → salin UUID).',
+    }
+  }
+  if (lookup.kind === 'unique') {
+    const user = lookup.user
+    if (!user.email) {
+      return {
+        ok: false,
+        error: 'Akun ini tidak memiliki email — tautan butuh alamat email.',
+      }
+    }
+    return resolveRecoveryTarget(client, registration.id, user.id, user.email)
+  }
+  // No account → invite path. Creating it still requires the confirm step
+  // (verified-recipient checkbox) — never silent on a typo'd address.
+  return { ok: true, kind: 'invite', email, userId: null }
 }
 
 /* Links with each auth user's email resolved for display. The email lookup
