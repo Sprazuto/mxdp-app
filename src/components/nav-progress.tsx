@@ -1,15 +1,81 @@
 'use client'
 
 import { usePathname, useSearchParams } from 'next/navigation'
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { Suspense, useLayoutEffect, useEffect, useSyncExternalStore } from 'react'
 
-/* The App Router exposes no global "navigating" signal, so a capture-phase
-   click listener starts the bar for unmodified left clicks on internal
-   page-changing anchors. It clears when the route actually commits
-   (pathname/searchParams), on popstate (back/forward), and via a failsafe
-   timeout so a failed navigation can never wedge it. Hash-only anchors,
-   external links, downloads, new-tab and modified clicks are skipped. */
+/* The one navigation/pending signal for the whole app. A tiny module store
+   holds the bar phase so ANY source can drive it — Link clicks, the history
+   patch below (which sits inside Next's own patch and therefore sees every
+   router commit: router.push/replace, server-action redirects, external
+   pushState), back/forward popstate, and SubmitButton wiring for server
+   actions/fetches. The bar clears when the route actually commits
+   (pathname/searchParams) or via a failsafe so it can never wedge. */
 const FAILSAFE_MS = 8000
+const DONE_MS = 600
+
+type Phase = 'idle' | 'pending' | 'done'
+let phase: Phase = 'idle'
+const listeners = new Set<() => void>()
+let failsafe: ReturnType<typeof setTimeout> | undefined
+let doneTimer: ReturnType<typeof setTimeout> | undefined
+
+function emit() {
+  listeners.forEach((l) => l())
+}
+function setPhase(next: Phase) {
+  if (phase !== next) {
+    phase = next
+    emit()
+  }
+}
+
+export function startNavPending() {
+  clearTimeout(doneTimer)
+  setPhase('pending')
+  clearTimeout(failsafe)
+  failsafe = setTimeout(() => stopNavPending(), FAILSAFE_MS)
+}
+
+export function stopNavPending() {
+  clearTimeout(failsafe)
+  if (phase === 'pending') {
+    setPhase('done')
+    doneTimer = setTimeout(() => setPhase('idle'), DONE_MS)
+  }
+}
+
+function subscribeNavPending(fn: () => void) {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
+export function getNavPendingPhase() {
+  return phase
+}
+
+/* Route key of the last committed navigation — pushState targets and
+   popstate destinations are compared against it so same-page anchors and
+   same-URL history writes never trigger the bar. */
+let committedRouteKey = ''
+
+function keyFor(url: string | URL | null | undefined) {
+  try {
+    const u = new URL(url ?? location.href, location.href)
+    return `${u.pathname}?${u.search}`
+  } catch {
+    return null
+  }
+}
+
+/* Wraps a pending flag (useTransition/useFormStatus) so non-link work —
+   server actions, fetches, filter navigations — drives the same bar. */
+export function useNavPendingBridge(pending: boolean) {
+  useEffect(() => {
+    if (pending) startNavPending()
+    return () => {
+      if (pending) stopNavPending()
+    }
+  }, [pending])
+}
 
 /* useSearchParams must sit under a Suspense boundary or statically rendered
    pages deopt to client rendering at build time. */
@@ -24,19 +90,16 @@ export function NavProgress() {
 function NavProgressInner() {
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const [pending, setPending] = useState(false)
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-
-  /* Route committed → clear. Render-phase adjustment (not an effect) so the
-     bar drops in the same paint as the new page. */
+  const barPhase = useSyncExternalStore(subscribeNavPending, getNavPendingPhase, getNavPendingPhase)
   const routeKey = `${pathname}?${searchParams.toString()}`
-  const [seenKey, setSeenKey] = useState(routeKey)
-  if (seenKey !== routeKey) {
-    setSeenKey(routeKey)
-    setPending(false)
-    /* The failsafe timer may still fire after this — it only re-clears an
-       already-false flag, which is a no-op. */
-  }
+
+  /* Route committed → clear. useLayoutEffect runs before paint, so the bar
+     drops in the same frame as the new page and committedRouteKey is only
+     ever updated on a real commit. */
+  useLayoutEffect(() => {
+    committedRouteKey = routeKey
+    if (phase === 'pending') stopNavPending()
+  }, [routeKey])
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -46,20 +109,49 @@ function NavProgressInner() {
       const url = new URL(anchor.href, location.href)
       if (url.origin !== location.origin) return
       if (url.protocol !== 'http:' && url.protocol !== 'https:') return
-      if (url.pathname === location.pathname && url.search === location.search) return
-      setPending(true)
-      clearTimeout(timer.current)
-      timer.current = setTimeout(() => setPending(false), FAILSAFE_MS)
+      if (`${url.pathname}?${url.search}` === committedRouteKey) return
+      startNavPending()
     }
-    const onPop = () => setPending(false)
+    const onPop = () => {
+      /* popstate fires after the URL already moved: a different route key
+         means back/forward is streaming new content → show the bar; the
+         same key means a hash-only traversal or a cancelled nav → clear. */
+      if (keyFor(undefined) === committedRouteKey) stopNavPending()
+      else startNavPending()
+    }
+    /* Patching pushState/replaceState makes the bar router-driven: Next.js
+       calls these on every internal navigation commit (router.push/replace,
+       Link resolves, server-action redirects) and its own patch delegates to
+       the previously installed function — ours — so we observe every commit.
+       Same-destination pushes while pending are deduped by the key check. */
+    const origPush = window.history.pushState
+    const origReplace = window.history.replaceState
+    window.history.pushState = function (data, unused, url) {
+      const key = keyFor(url)
+      if (key && key !== committedRouteKey) startNavPending()
+      return origPush.call(this, data, unused, url)
+    }
+    window.history.replaceState = function (data, unused, url) {
+      const key = keyFor(url)
+      if (key && key !== committedRouteKey) startNavPending()
+      return origReplace.call(this, data, unused, url)
+    }
     document.addEventListener('click', onClick, true)
     window.addEventListener('popstate', onPop)
     return () => {
+      window.history.pushState = origPush
+      window.history.replaceState = origReplace
       document.removeEventListener('click', onClick, true)
       window.removeEventListener('popstate', onPop)
-      clearTimeout(timer.current)
     }
   }, [])
 
-  return <span className="nav-progress" aria-hidden="true" data-pending={pending || undefined} />
+  return (
+    <span
+      className="nav-progress"
+      aria-hidden="true"
+      data-pending={barPhase === 'pending' || undefined}
+      data-completing={barPhase === 'done' || undefined}
+    />
+  )
 }

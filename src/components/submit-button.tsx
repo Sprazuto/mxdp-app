@@ -3,6 +3,7 @@
 import { useFormStatus } from 'react-dom'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
+import { useNavPendingBridge } from '@/components/nav-progress'
 
 export type SubmitButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   /* For submissions that bypass form status — useTransition callers and
@@ -30,6 +31,9 @@ export function SubmitButton({
 }: SubmitButtonProps) {
   const { pending: formPending } = useFormStatus()
   const busy = Boolean(pending) || formPending
+  /* One visual language: while this action is in flight the top pastel
+     progress bar runs too — same signal as route navigation. */
+  useNavPendingBridge(busy)
   return (
     <button
       type={type}
