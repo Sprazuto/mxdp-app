@@ -4,17 +4,22 @@
  * ditandai eksplisit) pada proyek Supabase pengembangan MXDP.
  *
  * Subperintah:
- *   seed    Idempoten — membuat ulang set dummy saat ini (REG-DUMMY-001 +
- *           tautan orang tua, 3 baris kehadiran, 2 activity post PUBLISHED +
- *           target, INV-DUMMY-001 SENT 350.000 + pembayaran 150.000, dan
- *           konten Sanity "Contoh" hanya bila belum ada).
+ *   seed    Idempoten — membuat ulang set dummy lengkap (REG-DUMMY-001 +
+ *           tautan orang tua + REG-DUMMY-002 tanpa tautan; kehadiran; post
+ *           PUBLISHED + DRAFT beserta target; INV-DUMMY-001/-002 SENT +
+ *           pembayaran; INV-DUMMY-003 DRAFT; konten Sanity "Contoh" hanya
+ *           bila belum ada). Semua id dipin ke id yang dirujuk
+ *           scripts/verify-parent-rls-live.mjs.
  *   status  Read-only — jumlah baris DUMMY per tabel.
  *   clean   Menghapus HANYA baris bermarker dummy (lihat isDummy* di bawah).
  *           Wajib --yes; menulis snapshot backup terverifikasi dulu;
  *           berjalan dalam SATU transaksi SQL lewat Management API.
  *           --dry-run mencetak apa yang akan dihapus (id + hitungan) tanpa
  *           menulis apa pun. Dokumen Sanity hanya ikut dihapus bila
- *           --with-sanity diberikan (default: disimpan).
+ *           --with-sanity diberikan (default: disimpan; --keep-sanity adalah
+ *           bentuk eksplisit dari default itu). Auth user dummy juga
+ *           DIPERTAHANKAN secara default supaya login orang tua dummy tetap
+ *           jalan — hapus dengan --include-auth.
  *
  * Kredensial (tidak pernah dicetak):
  *   SUPABASE_ACCESS_TOKEN — Management API; fallback: item Keychain
@@ -230,7 +235,7 @@ export function selectDummyRows(s) {
  * id) supaya guard di dalam transaksi tetap otoritatif walau data berubah
  * antara dry-run dan eksekusi.
  */
-export function buildCleanSql() {
+export function buildCleanSql({ includeAuth = false } = {}) {
   const REG = `registration_number LIKE 'REG-DUMMY-%'`
   const INV = `invoice_number LIKE 'INV-DUMMY-%'`
   const EMAIL = `email LIKE 'orangtua.dummy%@example.com'`
@@ -281,9 +286,9 @@ CREATE TEMP TABLE _dummy_posts ON COMMIT DROP AS
          AND t.registration_id NOT IN (SELECT id FROM _dummy_regs));
 CREATE TEMP TABLE _dummy_users ON COMMIT DROP AS
   SELECT id FROM auth.users WHERE ${EMAIL};
-CREATE TEMP TABLE _dummy_docpaths ON COMMIT DROP AS
-  SELECT storage_path FROM public.registration_documents
-   WHERE registration_id IN (SELECT id FROM _dummy_regs);
+-- storage.objects sengaja TIDAK disentuh di sini: trigger
+-- storage.protect_delete menolak DELETE langsung pada tabel storage — object
+-- dummy dihapus lewat Storage API oleh cmdClean sebelum transaksi ini jalan.
 
 -- Penonaktifan trigger DISKOP pada transaksi ini: perubahan katalog
 -- transaction-scoped, tidak terlihat sesi lain, ikut rollback bila gagal.
@@ -307,18 +312,16 @@ DELETE FROM public.activity_post_targets
 DELETE FROM public.activity_posts WHERE id IN (SELECT id FROM _dummy_posts);
 DELETE FROM public.attendance_entries WHERE registration_id IN (SELECT id FROM _dummy_regs);
 DELETE FROM public.registration_documents WHERE registration_id IN (SELECT id FROM _dummy_regs);
-DELETE FROM storage.objects
- WHERE bucket_id = 'ppdb-documents'
-   AND name IN (SELECT storage_path FROM _dummy_docpaths);
 DELETE FROM public.registration_parents
  WHERE registration_id IN (SELECT id FROM _dummy_regs)
     OR parent_user_id IN (SELECT id FROM _dummy_users);
 DELETE FROM public.registrations WHERE id IN (SELECT id FROM _dummy_regs);
-DELETE FROM auth.users WHERE id IN (SELECT id FROM _dummy_users);
+${includeAuth ? 'DELETE FROM auth.users WHERE id IN (SELECT id FROM _dummy_users);' : '-- auth.users dummy DIPERTAHANKAN (login orang tua dummy; hapus dengan --include-auth)'}
 
 COMMIT;
 
--- Verifikasi pasca-commit: semua hitungan dummy harus nol.
+-- Verifikasi pasca-commit: hitungan dummy tersisa (auth_users tetap 1 bila
+-- login dummy dipertahankan — itu disengaja).
 SELECT
   (SELECT count(*) FROM public.registrations WHERE ${REG}) AS registrations,
   (SELECT count(*) FROM public.invoices WHERE ${INV}) AS invoices,
@@ -473,49 +476,131 @@ function writeVerifiedBackup(dir, namePrefix, payload) {
 // Subperintah
 // ---------------------------------------------------------------------------
 
+// Set dummy lengkap, termasuk fixture pembuktian RLS. Semua id DIPIN:
+// scripts/verify-parent-rls-live.mjs merujuk id ini secara literal, jadi
+// clean+seed harus mengembalikan id yang sama. Jangan mengubah id tanpa
+// memperbarui skrip verifikasi itu.
+//   REG-DUMMY-001 — tertaut ke orangtua.dummy@example.com; punya fixture
+//     "terlihat" (kehadiran, post PUBLISHED, INV-DUMMY-001 SENT + pembayaran)
+//     dan fixture "tersembunyi" (post DRAFT + INV-DUMMY-003 DRAFT).
+//   REG-DUMMY-002 — SENGAJA tanpa registration_parents: anak lain yang tidak
+//     boleh terlihat oleh orang tua dummy (bukti isolasi RLS).
 const DUMMY_SEED = {
-  registrationNumber: 'REG-DUMMY-001',
   parentEmail: DUMMY_PARENT_EMAIL,
-  registration: {
-    parent_name: 'Orang Tua Dummy (CONTOH)',
-    parent_phone: '+62 800-0000-0000',
-    parent_email: 'dummy@example.com',
-    child_full_name: 'Anak Contoh Dummy',
-    child_nickname: 'Dummy',
-    child_dob: '2021-06-15',
-    gender: 'L',
-    program_applied: 'Kelompok Bermain (Contoh)',
-    status: 'ACCEPTED',
-    notes: 'DUMMY — data sintetis untuk pratinjau dasbor orang tua. Hapus saat data asli masuk.',
-  },
-  attendance: [
-    { attendance_date: '2026-12-10', session: 'PAGI', status: 'HADIR', notes: 'DUMMY — contoh catatan kehadiran' },
-    { attendance_date: '2026-12-11', session: 'PAGI', status: 'HADIR', notes: 'DUMMY' },
-    { attendance_date: '2026-12-12', session: 'PAGI', status: 'SAKIT', notes: 'DUMMY — contoh status sakit' },
-  ],
-  posts: [
+  registrations: [
     {
-      activity_date: '2026-12-11',
-      title: 'DUMMY — Contoh Kegiatan: Bermain Balok & Cerita Pagi',
-      body: 'Contoh unggahan kegiatan harian. Anak-anak menyusun balok warna, berlatih berbagi giliran, lalu ditutup dengan bercerita bersama. Ganti dengan kegiatan asli.',
-      published_at: '2026-12-11 10:00:00+00',
+      id: '8ef7e7fa-e64f-4891-b28f-2bcc63f75d33',
+      registration_number: 'REG-DUMMY-001',
+      linkedParent: true,
+      parent_name: 'Orang Tua Dummy (CONTOH)',
+      parent_phone: '+62 800-0000-0000',
+      parent_email: 'dummy@example.com',
+      child_full_name: 'Anak Contoh Dummy',
+      child_nickname: 'Dummy',
+      child_dob: '2021-06-15',
+      gender: 'L',
+      program_applied: 'Kelompok Bermain (Contoh)',
+      status: 'ACCEPTED',
+      notes: 'DUMMY — data sintetis untuk pratinjau dasbor orang tua. Hapus saat data asli masuk.',
+      attendance: [
+        { id: '0b5e2c7a-a6a2-4e51-a3f2-c55c25cd2b48', attendance_date: '2026-12-10', session: 'PAGI', status: 'HADIR', notes: 'DUMMY — contoh catatan kehadiran' },
+        { id: '4fced2f4-a5dc-4143-8ddc-b356017157e0', attendance_date: '2026-12-11', session: 'PAGI', status: 'HADIR', notes: 'DUMMY' },
+        { id: '31250ba0-f5c5-4e95-ad55-b9dd26303a3b', attendance_date: '2026-12-12', session: 'PAGI', status: 'SAKIT', notes: 'DUMMY — contoh status sakit' },
+      ],
+      posts: [
+        {
+          id: '7e47a6c5-a277-4e34-a1db-771345a22f55',
+          activity_date: '2026-12-11',
+          title: 'DUMMY — Contoh Kegiatan: Bermain Balok & Cerita Pagi',
+          body: 'Contoh unggahan kegiatan harian. Anak-anak menyusun balok warna, berlatih berbagi giliran, lalu ditutup dengan bercerita bersama. Ganti dengan kegiatan asli.',
+          status: 'PUBLISHED',
+          published_at: '2026-12-11 10:00:00+00',
+        },
+        {
+          id: '813b3b2b-6928-4202-8f1a-c7f377e25756',
+          activity_date: '2026-12-12',
+          title: 'DUMMY — Contoh Kegiatan: Seni Jari & Musik',
+          body: 'Contoh unggahan kegiatan harian. Anak-anak mencoba melukis dengan jari dan bernyanyi lagu tema minggu ini.',
+          status: 'PUBLISHED',
+          published_at: '2026-12-12 10:00:00+00',
+        },
+        {
+          id: '527ca8a4-a91d-4875-9a79-505539e8fece',
+          activity_date: '2026-12-13',
+          title: 'DUMMY — Draft Kegiatan (tidak boleh terlihat)',
+          body: 'Draf sintetis untuk membuktikan DRAFT tidak terlihat oleh orang tua tertaut.',
+          status: 'DRAFT',
+          published_at: null,
+        },
+      ],
+      invoices: [
+        {
+          id: 'cea4d4d9-370d-4a53-9128-14387e303141',
+          invoice_number: 'INV-DUMMY-001',
+          title: 'DUMMY — Contoh Tagihan SPP Desember 2026',
+          description: 'Tagihan contoh untuk pratinjau dasbor. Bukan tagihan asli — jangan dibayar.',
+          amount_idr: 350000,
+          due_date: '2026-12-20',
+          status: 'SENT',
+          payments: [
+            { id: 'c419347c-dc6a-4ec3-8e0f-f9d3bac55a01', amount_idr: 150000, paid_on: '2026-12-12', method: 'TRANSFER', note: 'DUMMY — contoh pembayaran sebagian' },
+          ],
+        },
+        {
+          id: '1883843d-ce6a-4e4b-8117-0c5b041ce533',
+          invoice_number: 'INV-DUMMY-003',
+          title: 'DUMMY — Draft Tagihan (tidak boleh terlihat)',
+          description: 'Draf sintetis untuk membuktikan DRAFT tidak terlihat oleh orang tua tertaut.',
+          amount_idr: 500000,
+          due_date: '2026-12-31',
+          status: 'DRAFT',
+          payments: [],
+        },
+      ],
     },
     {
-      activity_date: '2026-12-12',
-      title: 'DUMMY — Contoh Kegiatan: Seni Jari & Musik',
-      body: 'Contoh unggahan kegiatan harian. Anak-anak mencoba melukis dengan jari dan bernyanyi lagu tema minggu ini.',
-      published_at: '2026-12-12 10:00:00+00',
+      id: 'fd013195-d23c-4b70-b44e-6f41b5b2beb3',
+      registration_number: 'REG-DUMMY-002',
+      linkedParent: false,
+      parent_name: 'Orang Tua Dummy Lain (CONTOH)',
+      parent_phone: '+62 800-0000-0002',
+      parent_email: 'dummy.lain@example.com',
+      child_full_name: 'Anak Lain Dummy',
+      child_nickname: 'Lain',
+      child_dob: '2021-06-15',
+      gender: 'P',
+      program_applied: 'Kelompok Bermain (Contoh)',
+      status: 'ACCEPTED',
+      notes: 'DUMMY — data sintetis untuk pembuktian isolasi RLS. Hapus saat data asli masuk.',
+      attendance: [
+        { id: 'bf4e65ed-ed68-4bc9-bab1-b811c661fbbe', attendance_date: '2026-12-12', session: 'PAGI', status: 'HADIR', notes: 'DUMMY' },
+      ],
+      posts: [
+        {
+          id: '33f88d49-8e78-4f3b-b5f6-c241c22dc5cb',
+          activity_date: '2026-12-12',
+          title: 'DUMMY — Kegiatan Anak Lain: Puzzle & Balok',
+          body: 'Unggahan kegiatan sintetis yang hanya ditargetkan ke REG-DUMMY-002 untuk pembuktian isolasi RLS.',
+          status: 'PUBLISHED',
+          published_at: '2026-12-12 10:00:00+00',
+        },
+      ],
+      invoices: [
+        {
+          id: '704ca2df-5bbb-4ede-b879-a5bc6a83e526',
+          invoice_number: 'INV-DUMMY-002',
+          title: 'DUMMY — SPP Desember (Anak Lain)',
+          description: 'Tagihan sintetis untuk pembuktian isolasi RLS.',
+          amount_idr: 400000,
+          due_date: '2026-12-20',
+          status: 'SENT',
+          payments: [
+            { id: '2ac10d38-60b9-4771-a04d-7ae809e40eb5', amount_idr: 200000, paid_on: '2026-12-13', method: 'CASH', note: 'DUMMY — pembayaran sebagian' },
+          ],
+        },
+      ],
     },
   ],
-  invoice: {
-    invoice_number: 'INV-DUMMY-001',
-    title: 'DUMMY — Contoh Tagihan SPP Desember 2026',
-    description: 'Tagihan contoh untuk pratinjau dasbor. Bukan tagihan asli — jangan dibayar.',
-    amount_idr: 350000,
-    due_date: '2026-12-20',
-    status: 'SENT',
-  },
-  payment: { amount_idr: 150000, paid_on: '2026-12-12', method: 'TRANSFER', note: 'DUMMY — contoh pembayaran sebagian' },
 }
 
 // Konten Sanity "Contoh" persis seperti set dummy saat ini (id stabil →
@@ -831,53 +916,55 @@ export function buildSeedSql(adminEmail) {
     (SELECT id FROM auth.users WHERE email = ${admin} LIMIT 1),
     (SELECT id FROM auth.users WHERE email NOT LIKE 'orangtua.dummy%@example.com' ORDER BY created_at LIMIT 1)
   )`
-  const reg = DUMMY_SEED.registration
   const lines = ['BEGIN;', '']
-  lines.push(`-- Registrasi induk dummy`)
-  lines.push(`INSERT INTO public.registrations (registration_number, parent_name, parent_phone, parent_email, child_full_name, child_nickname, child_dob, gender, program_applied, status, notes)
-SELECT ${sqlString(DUMMY_SEED.registrationNumber)}, ${sqlString(reg.parent_name)}, ${sqlString(reg.parent_phone)}, ${sqlString(reg.parent_email)}, ${sqlString(reg.child_full_name)}, ${sqlString(reg.child_nickname)}, ${sqlString(reg.child_dob)}, ${sqlString(reg.gender)}, ${sqlString(reg.program_applied)}, ${sqlString(reg.status)}, ${sqlString(reg.notes)}
-WHERE NOT EXISTS (SELECT 1 FROM public.registrations WHERE registration_number = ${sqlString(DUMMY_SEED.registrationNumber)});`)
-  lines.push(`-- Tautan orang tua`)
-  lines.push(`INSERT INTO public.registration_parents (registration_id, parent_user_id, linked_by)
+  for (const reg of DUMMY_SEED.registrations) {
+    const regNum = sqlString(reg.registration_number)
+    lines.push(`-- ${reg.registration_number}`)
+    lines.push(`INSERT INTO public.registrations (id, registration_number, parent_name, parent_phone, parent_email, child_full_name, child_nickname, child_dob, gender, program_applied, status, notes)
+SELECT ${sqlString(reg.id)}, ${regNum}, ${sqlString(reg.parent_name)}, ${sqlString(reg.parent_phone)}, ${sqlString(reg.parent_email)}, ${sqlString(reg.child_full_name)}, ${sqlString(reg.child_nickname)}, ${sqlString(reg.child_dob)}, ${sqlString(reg.gender)}, ${sqlString(reg.program_applied)}, ${sqlString(reg.status)}, ${sqlString(reg.notes)}
+WHERE NOT EXISTS (SELECT 1 FROM public.registrations WHERE registration_number = ${regNum});`)
+    if (reg.linkedParent) {
+      lines.push(`INSERT INTO public.registration_parents (registration_id, parent_user_id, linked_by)
 SELECT r.id, u.id, ${adminUser}
 FROM public.registrations r, auth.users u
-WHERE r.registration_number = ${sqlString(DUMMY_SEED.registrationNumber)} AND u.email = ${sqlString(DUMMY_SEED.parentEmail)}
+WHERE r.registration_number = ${regNum} AND u.email = ${sqlString(DUMMY_SEED.parentEmail)}
 ON CONFLICT DO NOTHING;`)
-  lines.push(`-- Kehadiran`)
-  for (const a of DUMMY_SEED.attendance) {
-    lines.push(`INSERT INTO public.attendance_entries (registration_id, attendance_date, session, status, notes)
-SELECT r.id, ${sqlString(a.attendance_date)}, ${sqlString(a.session)}, ${sqlString(a.status)}, ${sqlString(a.notes)}
+    }
+    for (const a of reg.attendance) {
+      lines.push(`INSERT INTO public.attendance_entries (id, registration_id, attendance_date, session, status, notes, recorded_by)
+SELECT ${sqlString(a.id)}, r.id, ${sqlString(a.attendance_date)}, ${sqlString(a.session)}, ${sqlString(a.status)}, ${sqlString(a.notes)}, ${adminUser}
 FROM public.registrations r
-WHERE r.registration_number = ${sqlString(DUMMY_SEED.registrationNumber)}
+WHERE r.registration_number = ${regNum}
   AND NOT EXISTS (
     SELECT 1 FROM public.attendance_entries e
-    WHERE e.registration_id = r.id AND e.attendance_date = ${sqlString(a.attendance_date)} AND e.session = ${sqlString(a.session)});
-  `)
-  }
-  lines.push(`-- Activity posts + targets`)
-  for (const p of DUMMY_SEED.posts) {
-    lines.push(`INSERT INTO public.activity_posts (activity_date, title, body, status, published_at, created_by)
-SELECT ${sqlString(p.activity_date)}, ${sqlString(p.title)}, ${sqlString(p.body)}, 'PUBLISHED', ${sqlString(p.published_at)}, ${adminUser}
+    WHERE e.registration_id = r.id AND e.attendance_date = ${sqlString(a.attendance_date)} AND e.session = ${sqlString(a.session)});`)
+    }
+    for (const p of reg.posts) {
+      lines.push(`INSERT INTO public.activity_posts (id, activity_date, title, body, status, published_at, created_by)
+SELECT ${sqlString(p.id)}, ${sqlString(p.activity_date)}, ${sqlString(p.title)}, ${sqlString(p.body)}, ${sqlString(p.status)}, ${p.published_at === null ? 'NULL' : sqlString(p.published_at)}, ${adminUser}
 WHERE NOT EXISTS (SELECT 1 FROM public.activity_posts WHERE title = ${sqlString(p.title)});`)
-    lines.push(`INSERT INTO public.activity_post_targets (post_id, registration_id)
+      lines.push(`INSERT INTO public.activity_post_targets (post_id, registration_id)
 SELECT p.id, r.id FROM public.activity_posts p, public.registrations r
-WHERE p.title = ${sqlString(p.title)} AND r.registration_number = ${sqlString(DUMMY_SEED.registrationNumber)}
+WHERE p.title = ${sqlString(p.title)} AND r.registration_number = ${regNum}
 ON CONFLICT DO NOTHING;`)
-  }
-  const inv = DUMMY_SEED.invoice
-  lines.push(`-- Invoice SENT + pembayaran sebagian`)
-  lines.push(`INSERT INTO public.invoices (invoice_number, registration_id, title, description, amount_idr, due_date, status, created_by, status_changed_by)
-SELECT ${sqlString(inv.invoice_number)}, r.id, ${sqlString(inv.title)}, ${sqlString(inv.description)}, ${inv.amount_idr}, ${sqlString(inv.due_date)}, ${sqlString(inv.status)}, ${adminUser}, ${adminUser}
+    }
+    for (const inv of reg.invoices) {
+      lines.push(`INSERT INTO public.invoices (id, invoice_number, registration_id, title, description, amount_idr, due_date, status, created_by, status_changed_by)
+SELECT ${sqlString(inv.id)}, ${sqlString(inv.invoice_number)}, r.id, ${sqlString(inv.title)}, ${sqlString(inv.description)}, ${inv.amount_idr}, ${sqlString(inv.due_date)}, ${sqlString(inv.status)}, ${adminUser}, ${inv.status === 'DRAFT' ? 'NULL' : adminUser}
 FROM public.registrations r
-WHERE r.registration_number = ${sqlString(DUMMY_SEED.registrationNumber)}
+WHERE r.registration_number = ${regNum}
   AND NOT EXISTS (SELECT 1 FROM public.invoices WHERE invoice_number = ${sqlString(inv.invoice_number)});`)
-  const pay = DUMMY_SEED.payment
-  lines.push(`INSERT INTO public.invoice_payments (invoice_id, amount_idr, paid_on, method, note, recorded_by)
-SELECT i.id, ${pay.amount_idr}, ${sqlString(pay.paid_on)}, ${sqlString(pay.method)}, ${sqlString(pay.note)}, ${adminUser}
+      for (const pay of inv.payments) {
+        lines.push(`INSERT INTO public.invoice_payments (id, invoice_id, amount_idr, paid_on, method, note, recorded_by)
+SELECT ${sqlString(pay.id)}, i.id, ${pay.amount_idr}, ${sqlString(pay.paid_on)}, ${sqlString(pay.method)}, ${sqlString(pay.note)}, ${adminUser}
 FROM public.invoices i
 WHERE i.invoice_number = ${sqlString(inv.invoice_number)} AND i.status = 'SENT'
-  AND NOT EXISTS (SELECT 1 FROM public.invoice_payments p WHERE p.invoice_id = i.id);`)
-  lines.push('', 'COMMIT;', '', `SELECT 'seed-ok' AS result`)
+  AND NOT EXISTS (SELECT 1 FROM public.invoice_payments p WHERE p.id = ${sqlString(pay.id)});`)
+      }
+    }
+    lines.push('')
+  }
+  lines.push('COMMIT;', '', `SELECT 'seed-ok' AS result`)
   return lines.join('\n')
 }
 
@@ -979,20 +1066,50 @@ async function cmdStatus(env, flags) {
   const sel = selectDummyRows(snapshot)
   console.log('== dummy:status (read-only) ==')
   reportSelection(sel)
+  if (sel.authUserIds.size > 0) {
+    console.log('  (auth.users dummy = login orang tua dummy; clean default mempertahankannya, hapus dengan --include-auth)')
+  }
   if (sel.violations.length) {
     console.log('PERINGATAN — baris tidak konsisten marker (clean akan menolak):')
     for (const v of sel.violations) console.log(`  ${v.table} ${v.id}: ${v.reason}`)
   }
 }
 
+// storage.protect_delete menolak DELETE langsung pada storage.objects, jadi
+// object dummy (path dari registration_documents.storage_path) dihapus lewat
+// Storage API dengan service role — satu per satu, path folder dibiarkan apa
+// adanya (wildcard path endpoint).
+async function deleteDummyStorageObjects(env, names) {
+  const url = env('NEXT_PUBLIC_SUPABASE_URL')
+  const serviceKey = env('SUPABASE_SERVICE_ROLE_KEY')
+  if (!url || !serviceKey) {
+    throw new Error('NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY dibutuhkan untuk menghapus storage object dummy')
+  }
+  const base = url.replace(/\/$/, '')
+  const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` }
+  for (const name of names) {
+    const res = await fetch(`${base}/storage/v1/object/ppdb-documents/${name}`, { method: 'DELETE', headers })
+    if (!res.ok) throw new Error(`hapus storage object ${name} → ${res.status}`)
+  }
+}
+
 async function cmdClean(env, flags) {
   const dryRun = Boolean(flags['dry-run'])
+  if (flags['with-sanity'] && flags['keep-sanity']) {
+    console.error('DIBATALKAN — --with-sanity dan --keep-sanity bertentangan')
+    process.exitCode = 2
+    return
+  }
   const withSanity = Boolean(flags['with-sanity'])
+  const includeAuth = Boolean(flags['include-auth'])
   const snapshot = await fetchSnapshot(env, { includeSanity: withSanity })
   const sel = selectDummyRows(snapshot)
 
   console.log(`== dummy:clean ${dryRun ? '(DRY-RUN)' : ''} ==`)
   reportSelection(sel)
+  if (!includeAuth && sel.authUserIds.size > 0) {
+    console.log('  (auth.users dipertahankan — login orang tua dummy; hapus dengan --include-auth)')
+  }
   const idDump = {
     registrations: [...sel.registrationIds],
     invoices: [...sel.invoiceIds],
@@ -1003,7 +1120,7 @@ async function cmdClean(env, flags) {
     registration_documents: [...sel.documentIds],
     storage_objects: [...sel.storageObjectNames],
     registration_parents: [...sel.registrationParentKeys],
-    auth_users: [...sel.authUserIds],
+    ...(includeAuth ? { auth_users: [...sel.authUserIds] } : {}),
     ...(withSanity ? { sanity_docs: [...sel.sanityDocIds] } : {}),
   }
   console.log(JSON.stringify(idDump, null, 2))
@@ -1037,7 +1154,15 @@ async function cmdClean(env, flags) {
   })
   console.log(`backup: ${backup.path} (sha256 ${backup.sha256})`)
 
-  const verify = await runSql(env, buildCleanSql())
+  // Object storage dummy dihapus sebelum transaksi SQL: storage.protect_delete
+  // menolak DELETE langsung pada storage.objects. Gagal di sini menggugurkan
+  // clean sebelum ada baris yang berubah.
+  if (sel.storageObjectNames.size > 0) {
+    await deleteDummyStorageObjects(env, [...sel.storageObjectNames])
+    console.log(`storage: ${sel.storageObjectNames.size} object dummy dihapus`)
+  }
+
+  const verify = await runSql(env, buildCleanSql({ includeAuth }))
   console.log('transaksi clean selesai — hitungan dummy tersisa:')
   console.log(JSON.stringify(verify))
 
@@ -1078,8 +1203,12 @@ async function main() {
   console.error(`Pemakaian:
   node scripts/dummy-data.mjs status
   node scripts/dummy-data.mjs seed [--dry-run]
-  node scripts/dummy-data.mjs clean --dry-run [--with-sanity]
-  node scripts/dummy-data.mjs clean --yes [--with-sanity] [--backup-dir <path>]`)
+  node scripts/dummy-data.mjs clean --dry-run [--with-sanity | --keep-sanity] [--include-auth]
+  node scripts/dummy-data.mjs clean --yes [--with-sanity | --keep-sanity] [--include-auth] [--backup-dir <path>]
+
+  Default clean MENYIMPAN auth user dummy (login orang tua) dan dokumen
+  Sanity. --include-auth ikut menghapus auth user; --with-sanity ikut
+  menghapus dokumen contoh (--keep-sanity = default eksplisit).`)
   process.exit(2)
 }
 
