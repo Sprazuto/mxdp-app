@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { CircleAlert, Download, Trash2 } from 'lucide-react'
+import { SubmitButton } from '@/components/submit-button'
 import { createDocumentDownloadUrlAction, deleteDocumentAction } from '@/lib/admin/actions'
 
 export interface DocumentView {
@@ -60,14 +61,14 @@ export function DocumentList({ documents }: { documents: DocumentView[] }) {
               {doc.sizeLabel} · {doc.dateLabel}
             </span>
             <span className="adm-docs__actions">
-              <button
+              <SubmitButton
                 type="button"
+                pending={pending}
                 className="mx-btn mx-btn--ghost"
-                disabled={pending}
                 onClick={() => download(doc)}
               >
                 <Download aria-hidden="true" /> Unduh
-              </button>
+              </SubmitButton>
               <button
                 type="button"
                 className="mx-btn mx-btn--ghost adm-docs__delete"
@@ -105,17 +106,18 @@ export function DocumentList({ documents }: { documents: DocumentView[] }) {
                 : ''}
             </AlertDialog.Description>
             <div className="adm-dialog__actions">
-              <AlertDialog.Close className="mx-btn mx-btn--ghost">
+              <AlertDialog.Close className="mx-btn mx-btn--ghost" disabled={pending}>
                 Batal
               </AlertDialog.Close>
-              <button
+              <SubmitButton
                 type="button"
+                pending={pending}
+                pendingLabel="Menghapus…"
                 className="mx-btn mx-btn--primary"
-                disabled={pending}
                 onClick={remove}
               >
-                {pending ? 'Menghapus…' : 'Hapus'}
-              </button>
+                Hapus
+              </SubmitButton>
             </div>
           </AlertDialog.Popup>
         </AlertDialog.Portal>

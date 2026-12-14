@@ -13,6 +13,7 @@ import {
   todayIso,
 } from '@/lib/billing/core'
 import { DatePicker, FormSelect, type SelectOption } from '@/components/form-controls'
+import { SubmitButton } from '@/components/submit-button'
 
 const initialState: InvoiceFormState = { ok: false, error: null }
 
@@ -138,9 +139,13 @@ export function InvoiceForm({
         </p>
       )}
 
-      <button type="submit" className="mx-btn mx-btn--primary" disabled={pending}>
-        {pending ? 'Menyimpan…' : mode === 'create' ? 'Buat Invoice (Draf)' : 'Simpan Draf'}
-      </button>
+      <SubmitButton
+        pending={pending}
+        pendingLabel="Menyimpan…"
+        className="mx-btn mx-btn--primary"
+      >
+        {mode === 'create' ? 'Buat Invoice (Draf)' : 'Simpan Draf'}
+      </SubmitButton>
     </form>
   )
 }

@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import { Checkbox } from '@base-ui/react/checkbox'
 import { Check, CircleAlert, MessageCircle } from 'lucide-react'
 import { FormSelect, type SelectOption } from '@/components/form-controls'
+import { SubmitButton } from '@/components/submit-button'
 import type { EmailOutcome, UpdateStatusState } from '@/lib/admin/actions'
 
 type Action = (
@@ -83,14 +84,16 @@ export function StatusForm({
           <span>Kirim email ke orang tua</span>
         </label>
       )}
-      <button
+      <SubmitButton
         type="button"
+        pending={pending}
+        pendingLabel="Menyimpan…"
         className="mx-btn mx-btn--primary"
-        disabled={pending || !dirty}
+        disabled={!dirty}
         onClick={submit}
       >
-        {pending ? 'Menyimpan…' : 'Simpan Status'}
-      </button>
+        Simpan Status
+      </SubmitButton>
       {saved && (
         <p className="adm-flash adm-flash--ok" role="status">
           {saved}

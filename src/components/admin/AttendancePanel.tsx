@@ -9,6 +9,7 @@ import {
   formatDate,
 } from '@/lib/admin/format'
 import { DatePicker, FormSelect, todayIso } from '@/components/form-controls'
+import { SubmitButton } from '@/components/submit-button'
 import { StatusChip } from '@/components/admin/ui'
 import type { AttendanceEntry, AttendanceSession, AttendanceStatus } from '@/types/admin'
 
@@ -102,13 +103,12 @@ export function AttendancePanel({
                   <input type="hidden" name="intent" value="delete" />
                   <input type="hidden" name="registrationId" value={registrationId} />
                   <input type="hidden" name="entryId" value={entry.id} />
-                  <button
-                    type="submit"
+                  <SubmitButton
+                    pending={pending}
                     className="mx-btn mx-btn--ghost adm-att__delete"
-                    disabled={pending}
                   >
                     <Trash2 aria-hidden="true" /> Hapus
-                  </button>
+                  </SubmitButton>
                 </form>
               </span>
             </li>
@@ -169,10 +169,14 @@ export function AttendancePanel({
           />
         </div>
         <div className="adm-att__submit">
-          <button type="submit" className="mx-btn mx-btn--primary" disabled={pending}>
+          <SubmitButton
+            pending={pending}
+            pendingLabel="Menyimpan…"
+            className="mx-btn mx-btn--primary"
+          >
             <Plus aria-hidden="true" />
-            {pending ? 'Menyimpan…' : editingKey ? 'Simpan perubahan' : 'Simpan kehadiran'}
-          </button>
+            {editingKey ? 'Simpan perubahan' : 'Simpan kehadiran'}
+          </SubmitButton>
           {editingKey && (
             <button
               type="button"

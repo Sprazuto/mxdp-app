@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { requireAdmin } from '@/lib/admin/auth'
 import { signOut } from '@/lib/admin/actions'
+import { SubmitButton } from '@/components/submit-button'
 
 /* The requireAdmin gate reads cookies — without force-dynamic, next build
    prerenders every admin page and bakes the anonymous redirect into the
@@ -30,9 +31,9 @@ export default async function ProtectedAdminLayout({
               {user.email}
             </span>
             <form action={signOut}>
-              <button type="submit" className="mx-btn mx-btn--ghost">
+              <SubmitButton pendingLabel="Keluar…" className="mx-btn mx-btn--ghost">
                 Keluar
-              </button>
+              </SubmitButton>
             </form>
           </div>
         </div>
