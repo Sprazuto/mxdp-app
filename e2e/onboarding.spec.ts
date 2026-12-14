@@ -73,9 +73,11 @@ test('a POST without the staged cookie is denied', async ({ request }) => {
 })
 
 /* Framework-level header regression: the /auth/confirm headers() entry in
-   next.config must give EVERY method the lockdown posture — the global
-   CSP/Referrer-Policy must not win. (Verified live against `next start`,
-   not just the route handler.) */
+   next.config must give EVERY method the lockdown posture — the global CSP
+   must not win. Referrer-Policy must NOT be pinned to no-referrer: Chromium
+   turns it into Origin: null on the interstitial's continue-form POST, which
+   breaks the redemption click in every real browser. (Verified live against
+   `next start`, not just the route handler.) */
 for (const method of ['get', 'head', 'post'] as const) {
   test(`${method.toUpperCase()} /auth/confirm carries the lockdown headers`, async ({
     request,
@@ -85,7 +87,7 @@ for (const method of ['get', 'head', 'post'] as const) {
       { maxRedirects: 0 }
     )
     const headers = response.headers()
-    expect(headers['referrer-policy']).toBe('no-referrer')
+    expect(headers['referrer-policy']).not.toBe('no-referrer')
     expect(headers['content-security-policy'] ?? '').toContain(
       "default-src 'none'"
     )
@@ -97,6 +99,34 @@ for (const method of ['get', 'head', 'post'] as const) {
   })
 }
 
+/* The generated link lands on /pendaftaran/atur-sandi — its token params
+   are forwarded wholesale to /auth/confirm, which alone decides staging vs
+   generic failure. The page must never redeem or render the token. */
+for (const query of [
+  '?token_hash=made-up-token-1&type=invite',
+  '?token_hash=made-up-token-1&type=recovery&next=%2Fdasbor%2Ftagihan',
+  '?type=invite', // missing token — still forwarded; confirm decides
+  '?token_hash=has%20space&type=invite',
+]) {
+  test(`atur-sandi ${query} forwards to /auth/confirm`, async ({ request }) => {
+    const response = await request.get(`/pendaftaran/atur-sandi${query}`, {
+      maxRedirects: 0,
+    })
+    expect(response.status()).toBe(307)
+    const location = response.headers().location ?? ''
+    expect(location).toContain('/auth/confirm?')
+    const params = new URL(location, 'http://x').searchParams
+    expect(params.get('token_hash')).toBe(
+      new URL(`http://x${query}`).searchParams.get('token_hash')
+    )
+    expect(params.get('type')).toBe(
+      new URL(`http://x${query}`).searchParams.get('type')
+    )
+    expect(response.headers()['cache-control'] ?? '').toContain('no-store')
+    expect(response.headers()['referrer-policy'] ?? '').toBe('no-referrer')
+  })
+}
+
 for (const viewport of widths) {
   test.describe(`parent onboarding surfaces @ ${viewport.width}px`, () => {
     test.use({ viewport })
@@ -105,6 +135,16 @@ for (const viewport of widths) {
       request,
     }) => {
       const response = await request.get('/dasbor/sandi', { maxRedirects: 0 })
+      expect(response.status()).toBe(307)
+      expect(response.headers().location ?? '').toContain('/pendaftaran/masuk')
+    })
+
+    test('signed-out /pendaftaran/atur-sandi redirects to the parent login page', async ({
+      request,
+    }) => {
+      const response = await request.get('/pendaftaran/atur-sandi', {
+        maxRedirects: 0,
+      })
       expect(response.status()).toBe(307)
       expect(response.headers().location ?? '').toContain('/pendaftaran/masuk')
     })

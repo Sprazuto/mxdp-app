@@ -91,7 +91,9 @@ test('a valid GET renders the interstitial, stages a Strict cookie and NEVER cal
   assert.match(staging, /Path=\/auth\/confirm/i)
 
   assert.match(response.headers.get('cache-control') ?? '', /no-store/)
-  assert.match(response.headers.get('referrer-policy') ?? '', /no-referrer/)
+  // Referrer-Policy must NOT be pinned to no-referrer here: Chromium turns
+  // it into Origin: null on the continue-form POST and the CSRF check dies.
+  assert.notEqual(response.headers.get('referrer-policy'), 'no-referrer')
   assert.match(response.headers.get('x-robots-tag') ?? '', /noindex/)
 })
 
@@ -153,7 +155,7 @@ test('an explicit POST with the staged cookie redeems once and grants the sessio
 
   assert.equal(response.status, 307)
   const location = response.headers.get('location') ?? ''
-  assert.ok(location.startsWith(`${BASE}/dasbor/sandi`), location)
+  assert.ok(location.startsWith(`${BASE}/pendaftaran/atur-sandi`), location)
   assert.equal(location.includes('post-me-token'), false)
 
   // Exactly ONE verifyOtp hit GoTrue — with the staged token+type.
@@ -248,7 +250,7 @@ test('a replayed staged redemption fails — the token is consumed once', async 
   const first = await POST(postRequest({ headers: { cookie: staging } }))
   assert.equal(
     first.headers.get('location'),
-    `${BASE}/dasbor/sandi?next=%2Fdasbor`
+    `${BASE}/pendaftaran/atur-sandi?next=%2Fdasbor`
   )
 
   const second = await POST(postRequest({ headers: { cookie: staging } }))
@@ -283,7 +285,7 @@ test('a staged hostile next is sanitized out of the success redirect', async () 
   const staging = cookiePair(get, 'mx-ct')
   const response = await POST(postRequest({ headers: { cookie: staging } }))
   const target = new URL(response.headers.get('location') ?? '')
-  assert.equal(target.pathname, '/dasbor/sandi')
+  assert.equal(target.pathname, '/pendaftaran/atur-sandi')
   assert.equal(target.searchParams.get('next'), '/dasbor')
 })
 

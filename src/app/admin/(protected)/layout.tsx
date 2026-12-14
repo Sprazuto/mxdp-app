@@ -2,6 +2,11 @@ import Link from 'next/link'
 import { requireAdmin } from '@/lib/admin/auth'
 import { signOut } from '@/lib/admin/actions'
 
+/* The requireAdmin gate reads cookies — without force-dynamic, next build
+   prerenders every admin page and bakes the anonymous redirect into the
+   static output (signed-in admins then loop with the proxy). */
+export const dynamic = 'force-dynamic'
+
 export default async function ProtectedAdminLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {

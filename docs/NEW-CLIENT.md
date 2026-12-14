@@ -199,6 +199,11 @@ curl -X PATCH "https://api.supabase.com/v1/projects/<REF>/config/auth" \
 
 `disable_signup: true` memastikan hanya akun yang dibuat owner yang ada;
 `uri_allow_list` membatasi redirect auth ke domain klien + localhost dev.
+Wildcard `/**` sudah mencakup `/pendaftaran/atur-sandi` — rute itu dipakai
+sebagai `redirectTo` saat admin membuat tautan atur kata sandi orang tua
+(lihat 3.15). Bila daftar dibuat per-path (tanpa wildcard), tambahkan
+`https://<slug>.vercel.app/pendaftaran/atur-sandi` secara eksplisit —
+`generateLink` menolak redirect_to yang tidak ada di allowlist.
 
 ### 3.5 Buat dataset Sanity (+ origin CORS)
 
@@ -287,20 +292,19 @@ Pastikan email yang sama ada di `ADMIN_EMAILS` (env var, comma-separated) —
 `isAdminEmail()` di `src/lib/admin/access.ts` adalah gerbang `/admin`.
 
 Akun **orang tua** (untuk `/pendaftaran/masuk` + `/dasbor`) dibuat lewat
-tombol **Buat tautan** di bagian *Akun Orang Tua* pada halaman detail
-pendaftaran admin — atau manual via Auth Admin API/dashboard — tanpa
-`ADMIN_EMAILS`. Alurnya dua langkah: **Periksa akun** menampilkan akun yang
-akan dituju (undangan untuk email baru, pemulihan hanya untuk akun yang
-sudah tertaut ke pendaftaran itu), lalu **Buat tautan** — dengan centang
+bagian *Akun Orang Tua* pada halaman detail pendaftaran admin — atau
+manual via Auth Admin API/dashboard — tanpa `ADMIN_EMAILS`. Alurnya dua
+langkah: **Periksa akun** menampilkan akun yang akan dituju (undangan
+untuk email baru, pemulihan hanya untuk akun yang sudah tertaut ke
+pendaftaran itu), lalu **Buat tautan atur kata sandi** — dengan centang
 "penerima sudah diverifikasi" — menerbitkan tautan
-`/auth/confirm?token_hash=…` sekali pakai. Tautan diserahkan admin lewat
-kanal terverifikasi dengan **menyalin manual** (pesan siap-salin tersedia)
-— tautan tidak pernah ditempel ke URL pihak ketiga seperti wa.me karena
-preview-link platform akan membakarnya; email juga tidak dikirim karena
-sender Resend belum terverifikasi. Orang tua membuka tautan, mengklik
-konfirmasi, membuat kata sandi di `/dasbor/sandi`, lalu masuk. Login tidak menampilkan apa pun
-sampai admin menautkan akun ke pendaftaran lewat bagian yang sama; tidak
-ada auto-linking berdasarkan email/telepon.
+`/pendaftaran/atur-sandi?token_hash=…&type=…` sekali pakai yang tampil
+sekali di dialog. Admin mengirimnya lewat tombol **Kirim via WhatsApp**
+(wa.me ke nomor WhatsApp pada registrasi, nomor `0…` dinormalkan ke `62…`)
+atau menyalin pesan siap-kirim; tidak ada email yang dikirim karena sender
+Resend belum terverifikasi. Detail alurnya ada di bagian **3.15**. Login
+tidak menampilkan apa pun sampai admin menautkan akun ke pendaftaran lewat
+bagian yang sama; tidak ada auto-linking berdasarkan email/telepon.
 
 ### 3.10 Isi konten Sanity
 
@@ -364,6 +368,51 @@ hitungan detik, bukan menunggu hingga 1 jam:
    perubahan harus terlihat dalam ±1 menit (route menunggu ~3 detik untuk
    eventual consistency Content Lake sebelum menjawab). Respons 401 berarti
    secret webhook ≠ env; 500 berarti env belum terisi/deploy.
+
+### 3.15 Onboarding orang tua via tautan WhatsApp (tanpa email)
+
+Sender email belum terverifikasi, jadi kredensial orang tua **tidak pernah
+dikirim lewat email** — admin membuat tautan atur kata sandi satu-kali dan
+mengirimnya manual lewat WhatsApp.
+
+- **Pembuatan (admin):** di halaman detail registrasi → bagian *Akun Orang
+  Tua* → *Tautan Atur Kata Sandi*. **Periksa akun** menampilkan target
+  (undangan = akun baru dibuat `generateLink('invite')`; pemulihan =
+  `generateLink('recovery')`, hanya untuk akun yang sudah tertaut ke
+  registrasi itu; tombol *Atur kata sandi* di tiap baris akun tertaut
+  mempersingkat alur yang sama). **Buat tautan atur kata sandi** (dengan
+  centang verifikasi penerima) menerbitkan
+  `https://<slug>.vercel.app/pendaftaran/atur-sandi?token_hash=…&type=…`
+  yang tampil **sekali** di dialog kaca: tombol *Salin*, *Salin pesan*, dan
+  *Kirim via WhatsApp* (`wa.me/<nomor WA pada registrasi>?text=<pesan>`,
+  `0…` → `62…`). Rate limit berlaku per admin; tautan tidak pernah
+  dicatat/dilog.
+- **Penebusan (orang tua):** GET `/pendaftaran/atur-sandi` meneruskan token
+  ke `/auth/confirm`, yang **tidak pernah menebus pada GET** (preview link
+  WhatsApp/scanner aman) — token diparkir di cookie `SameSite=Strict`
+  HttpOnly bertanda tangan dan hanya POST "Lanjutkan" yang memanggil
+  `verifyOtp`. Sukses → session + grant `mx-po` → formulir atur kata sandi
+  (minimal 10 karakter, huruf+angka) → `updateUser({password})` → redirect
+  `/dasbor`. Tautan kedaluwarsa/invalid → pesan ramah di
+  `/pendaftaran/masuk?error=tautan`. Jalur lama `/dasbor/sandi`
+  dialihkan permanen.
+- **Prasyarat konfigurasi:** `disable_signup: true` tetap aktif (akun hanya
+  dibuat admin/invite flow ini); `uri_allow_list` harus memuat
+  `https://<slug>.vercel.app/**` (sudah mencakup
+  `/pendaftaran/atur-sandi` — lihat 3.4) karena `generateLink` menerima
+  `redirectTo` ke rute itu; `SUPABASE_SERVICE_ROLE_KEY` wajib ada (kunci
+  HMAC untuk cookie staging + grant).
+
+Dua jebakan platform yang sempat memutus alur ini (sekarang teratasi —
+jangan diubah balik): (1) halaman terproteksi `/admin` wajib
+`export const dynamic = 'force-dynamic'` — tanpa itu `next build`
+me-prerender halaman dengan cookie kosong dan membekukan redirect
+"belum login" ke output statis, sehingga admin yang sudah login loop
+dengan proxy; (2) `Referrer-Policy: no-referrer` pada `/auth/confirm`
+membuat Chromium mengirim `Origin: null` pada POST formulir lanjutan,
+sehingga CSRF check menolak klik sah — POST sekarang menerima
+`Origin: null` karena boundary sesungguhnya adalah cookie staging
+`SameSite=Strict`, bukan header Origin.
 
 ---
 

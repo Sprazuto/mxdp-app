@@ -3,8 +3,10 @@ import type { NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { isAdminEmail } from '@/lib/admin/access'
 import {
+  AUTH_CONFIRM_PATH,
   PARENT_DASHBOARD_PATH,
   PARENT_LOGIN_PATH,
+  PARENT_SET_PASSWORD_PATH,
   sanitizeParentNext,
 } from '@/lib/parent/access'
 
@@ -20,6 +22,23 @@ export async function proxy(request: NextRequest) {
   const isParentLogin = pathname === PARENT_LOGIN_PATH
   const isDashboard =
     pathname === PARENT_DASHBOARD_PATH || pathname.startsWith(`${PARENT_DASHBOARD_PATH}/`)
+  const isSetPassword = pathname === PARENT_SET_PASSWORD_PATH
+
+  /* The admin-issued set-password link lands on /pendaftaran/atur-sandi
+     carrying token_hash+type — hand the whole query to /auth/confirm with
+     a real 307 (a page-level redirect() would only stream a meta-refresh).
+     This runs before everything: anonymous parents NEED the forward to
+     reach the session-minting redemption, scanners get a cheap bounce, and
+     no Supabase call is spent on it. */
+  if (
+    isSetPassword &&
+    (request.nextUrl.searchParams.has('token_hash') ||
+      request.nextUrl.searchParams.has('type'))
+  ) {
+    const target = new URL(AUTH_CONFIRM_PATH, request.url)
+    target.search = request.nextUrl.search
+    return NextResponse.redirect(target, 307)
+  }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -75,7 +94,10 @@ export async function proxy(request: NextRequest) {
     }
     return response
   }
-  if (isDashboard && !user) {
+  /* Token-free /pendaftaran/atur-sandi is the set-password FORM — same
+     optimistic anonymous bounce as /dasbor (the page's own requireParent +
+     grant check remains the real boundary). */
+  if ((isDashboard || isSetPassword) && !user) {
     return NextResponse.redirect(
       new URL(`${PARENT_LOGIN_PATH}?next=${PARENT_DASHBOARD_PATH}`, request.url)
     )
@@ -84,5 +106,10 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/admin/:path*', '/dasbor/:path*', '/pendaftaran/masuk'],
+  matcher: [
+    '/admin/:path*',
+    '/dasbor/:path*',
+    '/pendaftaran/masuk',
+    '/pendaftaran/atur-sandi',
+  ],
 }

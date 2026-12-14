@@ -147,15 +147,15 @@ test('confirm URL carries the token on our own origin only', () => {
   })
   const parsed = new URL(url)
   assert.equal(parsed.origin, 'https://sekolah.example.id')
-  assert.equal(parsed.pathname, '/auth/confirm')
+  assert.equal(parsed.pathname, '/pendaftaran/atur-sandi')
   assert.equal(parsed.searchParams.get('token_hash'), 'tok-123_ABC.xyz')
   assert.equal(parsed.searchParams.get('type'), 'invite')
 })
 
 test('delivery message embeds the link and a do-not-forward warning', () => {
-  const msg = buildOnboardingDeliveryMessage('Sekolah Ceria', 'https://x.id/auth/confirm?token_hash=t&type=recovery', 'recovery')
+  const msg = buildOnboardingDeliveryMessage('Sekolah Ceria', 'https://x.id/pendaftaran/atur-sandi?token_hash=t&type=recovery', 'recovery')
   assert.match(msg, /Sekolah Ceria/)
   assert.match(msg, /jangan diteruskan/i)
   assert.match(msg, /mengatur ulang kata sandi/)
-  assert.ok(msg.includes('https://x.id/auth/confirm?token_hash=t&type=recovery'))
+  assert.ok(msg.includes('https://x.id/pendaftaran/atur-sandi?token_hash=t&type=recovery'))
 })

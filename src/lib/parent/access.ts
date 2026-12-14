@@ -6,6 +6,14 @@
 export const PARENT_LOGIN_PATH = '/pendaftaran/masuk'
 export const PARENT_DASHBOARD_PATH = '/dasbor'
 
+/* Public set-password route: the admin-issued link lands here with its
+   token; proxy.ts forwards that to /auth/confirm for the two-step
+   redemption, then the post-verify redirect returns here to render the
+   form. (Predecessor: /dasbor/sandi, kept as a redirect.) Lives in this
+   pure module — proxy.ts is edge code and cannot reach node:crypto. */
+export const PARENT_SET_PASSWORD_PATH = '/pendaftaran/atur-sandi'
+export const AUTH_CONFIRM_PATH = '/auth/confirm'
+
 /* ---------------------------------------------------------------------------
    Password policy for the invite/recovery set-password flow — enforced
    server-side in completeParentOnboarding and mirrored as input hints in

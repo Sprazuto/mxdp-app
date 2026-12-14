@@ -22,16 +22,32 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 }
 
+const first = (raw: string | string[] | undefined): string =>
+  (Array.isArray(raw) ? raw[0] : raw) ?? ''
+
+/* Public landing for the admin-issued set-password link.
+
+   A URL carrying ?token_hash&type (the credential the admin generated and
+   delivered by hand) never reaches this page — proxy.ts 307-forwards it
+   to /auth/confirm first, keeping redemption in that route handler alone
+   (the two-step staging keeps a link-preview GET from burning the
+   single-use token). proxy.ts also bounces anonymous visitors to the
+   login page before this renders.
+
+   What renders here is the actual set-password form, gated on an
+   authenticated session AND the signed onboarding grant that only
+   /auth/confirm can stamp. */
 export default async function SetPasswordPage({
   searchParams,
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>
 }) {
+  const params = await searchParams
+
   // Signed-in required first (same boundary as /dasbor) — then the
   // invite/recovery grant decides whether this account may set a password.
   await requireParent()
-  const { next } = await searchParams
-  const nextPath = sanitizeParentNext(Array.isArray(next) ? next[0] : next)
+  const nextPath = sanitizeParentNext(first(params.next))
   const state = await getParentOnboardingState()
 
   return (
