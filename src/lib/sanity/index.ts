@@ -1,4 +1,6 @@
 export { sanityClient, previewClient, getClient } from './client'
 export { projectId, dataset, apiVersion, sanityConfig } from './config'
+export { SANITY_TAGS, isSanityTagType, tagsForType } from './tags'
+export type { SanityTagType } from './tags'
 export * from './queries'
 export type { SanityImage } from './client'
