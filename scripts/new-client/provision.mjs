@@ -251,13 +251,13 @@ const steps = [
   },
   {
     id: 'supabase-migrations',
-    title: 'Terapkan migrasi supabase/migrations/01..06',
+    title: 'Terapkan migrasi supabase/migrations/01..07',
     describe: (ref) => [
       `# TANPA \`supabase link\` — link menulis state ke supabase/.temp/ repo ini`,
       `# sehingga perintah supabase berikutnya dari checkout ini salah proyek.`,
       `supabase db push --db-url "postgresql://postgres:$SUPABASE_DB_PASSWORD@db.${ref}.supabase.co:5432/postgres"`,
       `#  (butuh nama file migrasi berversi timestamp; fallback bila gagal:)`,
-      `POST ${MGMT_API}/v1/projects/${ref}/database/query   # tiap file 01..06, Bearer $SUPABASE_ACCESS_TOKEN`,
+      `POST ${MGMT_API}/v1/projects/${ref}/database/query   # tiap file 01..07, Bearer $SUPABASE_ACCESS_TOKEN`,
       `#  verifikasi: SELECT pada supabase_migrations.schema_migrations atau to_regclass(...)`,
     ],
     async check(ref) {
@@ -265,7 +265,7 @@ const steps = [
       try {
         const rows = await runSql(ref,
           `SELECT count(*) AS n FROM supabase_migrations.schema_migrations`)
-        if (rows?.[0] && Number(rows[0].n) >= 6) return 'done'
+        if (rows?.[0] && Number(rows[0].n) >= 7) return 'done'
       } catch { /* ledger belum ada (schema tak dibuat) atau token tak ada */ }
       try {
         const rows = await runSql(ref, `SELECT
@@ -273,10 +273,11 @@ const steps = [
           to_regclass('public.registrations') AS t2,
           to_regclass('public.rate_limit_buckets') AS t3,
           to_regclass('public.registration_documents') AS t4,
+          to_regclass('public.registration_parents') AS t5,
           (SELECT count(*) FROM pg_proc WHERE proname = 'check_rate_limit') AS rpc,
           (SELECT count(*) FROM storage.buckets WHERE id = 'ppdb-documents') AS bucket,
           (SELECT count(*) FROM pg_trigger WHERE tgname = 'registration_documents_limit') AS trg`)
-        if (rows?.[0]?.t1 && rows?.[0]?.t2 && rows?.[0]?.t3 && rows?.[0]?.t4
+        if (rows?.[0]?.t1 && rows?.[0]?.t2 && rows?.[0]?.t3 && rows?.[0]?.t4 && rows?.[0]?.t5
           && Number(rows[0].rpc) >= 1 && Number(rows[0].bucket) >= 1
           && Number(rows[0].trg) >= 1) {
           return 'done'
@@ -323,26 +324,47 @@ const steps = [
     title: 'Verifikasi RLS, rate limiter & bucket dokumen (read-only)',
     describe: (ref) => [
       `POST ${MGMT_API}/v1/projects/${ref}/database/query  (Bearer $SUPABASE_ACCESS_TOKEN)`,
-      `  SELECT policies pg_policies — hanya "Allow public insert …"`,
+      `  SELECT policies pg_policies — INSERT publik + 2 SELECT orang-tua`,
       `  SELECT pg_proc — check_rate_limit ada`,
-      `  SELECT pg_class — relrowsecurity = true untuk 4 tabel`,
+      `  SELECT pg_class — relrowsecurity = true untuk 5 tabel`,
       `  SELECT storage.buckets — ppdb-documents privat, 4 MiB, 4 mime`,
+      `  SELECT role_table_grants — authenticated: tanpa UPDATE/DELETE`,
     ],
     async check() { return 'pending' }, // read-only — selalu jalankan
     async run(ref) {
       const policies = await runSql(ref,
         `SELECT tablename, policyname, cmd FROM pg_policies WHERE schemaname='public' ORDER BY 1,2`)
-      const nonInsert = policies.filter((p) => p.cmd !== 'INSERT')
-      if (nonInsert.length) {
-        throw new Error(`Policy non-INSERT masih ada: ${nonInsert.map((p) => p.policyname).join(', ')}`)
+      // Sejak migrasi 07, dua policy SELECT sah ada untuk portal orang tua;
+      // selain itu hanya INSERT publik yang boleh ada.
+      const parentSelects = new Set([
+        'Parents read own registration links',
+        'Linked parents read own registrations',
+      ])
+      const unexpected = policies.filter(
+        (p) => p.cmd !== 'INSERT' && !(p.cmd === 'SELECT' && parentSelects.has(p.policyname))
+      )
+      if (unexpected.length) {
+        throw new Error(`Policy tak dikenal masih ada: ${unexpected.map((p) => p.policyname).join(', ')}`)
+      }
+      for (const name of parentSelects) {
+        if (!policies.some((p) => p.policyname === name && p.cmd === 'SELECT')) {
+          throw new Error(`Policy SELECT orang tua hilang: ${name} — migrasi 07?`)
+        }
       }
       const rpc = await runSql(ref,
         `SELECT proname FROM pg_proc WHERE proname='check_rate_limit'`)
       if (!rpc.length) throw new Error('RPC check_rate_limit tidak ditemukan — migrasi 03?')
       const rls = await runSql(ref,
-        `SELECT relname, relrowsecurity FROM pg_class WHERE relname IN ('inquiries','registrations','rate_limit_buckets','registration_documents')`)
+        `SELECT relname, relrowsecurity FROM pg_class WHERE relname IN ('inquiries','registrations','rate_limit_buckets','registration_documents','registration_parents')`)
       const off = rls.filter((r) => !r.relrowsecurity)
       if (off.length) throw new Error(`RLS mati pada: ${off.map((r) => r.relname).join(', ')}`)
+      const grants = await runSql(ref,
+        `SELECT privilege_type FROM information_schema.role_table_grants
+         WHERE grantee='authenticated' AND table_name='registrations'`)
+      const forbidden = (grants ?? []).filter((g) => g.privilege_type !== 'SELECT' && g.privilege_type !== 'INSERT')
+      if (forbidden.length) {
+        throw new Error(`Grant berlebih pada registrations: ${forbidden.map((g) => g.privilege_type).join(', ')}`)
+      }
       const bucket = await runSql(ref,
         `SELECT id, public, file_size_limit, allowed_mime_types FROM storage.buckets WHERE id='ppdb-documents'`)
       if (!bucket.length) throw new Error('Bucket ppdb-documents tidak ditemukan — migrasi 05?')

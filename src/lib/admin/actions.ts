@@ -23,6 +23,11 @@ import {
 } from './documents'
 import { INQUIRY_STATUS_LABELS, REGISTRATION_STATUS_LABELS } from './format'
 import {
+  findAuthUserByEmail,
+  linkParentToRegistration,
+  unlinkParentFromRegistration,
+} from './parents'
+import {
   buildStatusEmailHtml,
   buildStatusEmailSubject,
   buildStatusMessage,
@@ -215,6 +220,88 @@ export async function updateRegistrationStatusAction(
     console.error('[admin] notification build failed:', e)
   }
   return { ok: true, error: null, ...notify }
+}
+
+export interface ParentLinkState {
+  ok: boolean
+  error: string | null
+  message: string | null
+}
+
+/* Admin-controlled parent linking — the ONLY path that connects an
+   auth.users account to a registration for portal access (migration 07).
+   No parent-facing claim flow exists: there is no signup, no invitation
+   email, and nothing here matches on the registration's stored email or
+   phone. The admin types the auth account's email; it is matched exactly
+   (case-insensitive) against auth.users and the link row records which
+   admin created it. */
+export async function parentLinkAction(
+  _prev: ParentLinkState,
+  formData: FormData
+): Promise<ParentLinkState> {
+  const admin = await requireAdmin()
+  const intent = String(formData.get('intent') ?? '')
+  const registrationId = String(formData.get('registrationId') ?? '').trim()
+  if (!registrationId) return { ok: false, error: 'Registrasi tidak valid.', message: null }
+
+  const client = createServiceRoleClient()
+  const registration = await getRegistration(client, registrationId)
+  if (!registration) {
+    return { ok: false, error: 'Registrasi tidak ditemukan.', message: null }
+  }
+
+  if (intent === 'link') {
+    const email = String(formData.get('email') ?? '').trim()
+    if (!email) {
+      return { ok: false, error: 'Email akun orang tua wajib diisi.', message: null }
+    }
+    try {
+      const user = await findAuthUserByEmail(client, email)
+      if (!user) {
+        return {
+          ok: false,
+          error:
+            'Akun orang tua tidak ditemukan. Buat akun di Supabase Auth ' +
+            '(Authentication → Users → Add user), lalu tautkan ulang.',
+          message: null,
+        }
+      }
+      // Idempotent: re-linking the same pair is a no-op (PK conflict ignored).
+      await linkParentToRegistration(client, registrationId, user.id, admin.id)
+    } catch (e) {
+      return {
+        ok: false,
+        error: e instanceof AdminDataError ? e.message : 'Gagal menautkan akun.',
+        message: null,
+      }
+    }
+    revalidatePath(`/admin/registrations/${registrationId}`)
+    return {
+      ok: true,
+      error: null,
+      message: `Akun ${email} tertaut ke ${registration.registration_number}.`,
+    }
+  }
+
+  if (intent === 'unlink') {
+    const parentUserId = String(formData.get('parentUserId') ?? '').trim()
+    if (!parentUserId) {
+      return { ok: false, error: 'Data tautan tidak valid.', message: null }
+    }
+    try {
+      await unlinkParentFromRegistration(client, registrationId, parentUserId)
+    } catch (e) {
+      return {
+        ok: false,
+        error: e instanceof AdminDataError ? e.message : 'Gagal melepas tautan.',
+        message: null,
+      }
+    }
+    revalidatePath(`/admin/registrations/${registrationId}`)
+    return { ok: true, error: null, message: 'Tautan akun dilepas.' }
+  }
+
+  return { ok: false, error: 'Aksi tidak dikenal.', message: null }
 }
 
 export interface DocumentActionState {

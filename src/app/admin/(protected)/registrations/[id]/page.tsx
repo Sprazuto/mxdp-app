@@ -4,6 +4,7 @@ import { requireAdmin } from '@/lib/admin/auth'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getRegistration } from '@/lib/admin/data'
 import { listRegistrationDocuments } from '@/lib/admin/documents'
+import { listLinkedParents } from '@/lib/admin/parents'
 import { updateRegistrationStatusAction } from '@/lib/admin/actions'
 import {
   formatBytes,
@@ -15,6 +16,7 @@ import {
 import { canEmailParent } from '@/lib/admin/notify'
 import { BackLink, StatusChip, WaLink } from '@/components/admin/ui'
 import { DocumentList } from '@/components/admin/DocumentList'
+import { ParentLinks } from '@/components/admin/ParentLinks'
 import { StatusForm } from '@/components/admin/StatusForm'
 import { REGISTRATION_STATUSES } from '@/types/admin'
 
@@ -31,6 +33,14 @@ export default async function RegistrationDetailPage({
   const registration = await getRegistration(client, id)
   if (!registration) notFound()
   const documents = await listRegistrationDocuments(client, registration.id)
+  // Degrades honestly pre-migration-07: the section shows an unavailable
+  // note instead of taking the whole detail page down.
+  const linkedParents = await listLinkedParents(client, registration.id).catch(
+    (e) => {
+      console.warn('[admin] linked parents unavailable (migration 07?):', e)
+      return null
+    }
+  )
   const docViews = documents.map((d) => ({
     id: d.id,
     kindLabel: REGISTRATION_DOCUMENT_KIND_LABELS[d.kind] ?? d.kind,
@@ -92,6 +102,8 @@ export default async function RegistrationDetailPage({
           />
         </div>
       </div>
+
+      <ParentLinks registrationId={registration.id} links={linkedParents} />
 
       <section className="mx-card adm-docs" aria-labelledby="adm-docs-title">
         <h2 id="adm-docs-title">Dokumen</h2>

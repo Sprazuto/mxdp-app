@@ -78,7 +78,7 @@ supabase projects create <slug> --org-id <ORG_ID> --region ap-southeast-1 --db-p
 Catat **project ref** dari output (atau `supabase projects list`). Region:
 pilih yang terdekat dengan pengguna (Indonesia → `ap-southeast-1`).
 
-### 3.2 Terapkan migrasi `supabase/migrations/01..06`
+### 3.2 Terapkan migrasi `supabase/migrations/01..07`
 
 **Jangan jalankan `supabase link`** — link menulis state ke `supabase/.temp/`
 di checkout ini, sehingga perintah `supabase` berikutnya dari repo ini tertuju
@@ -91,7 +91,7 @@ supabase db push --db-url "postgresql://postgres:$SUPABASE_DB_PASSWORD@db.<REF>.
 
 Catatan: `db push` mengharapkan nama file berversi timestamp; jika gagal (atau
 koneksi Postgres langsung tidak tersedia), gunakan Path B — terapkan tiap file
-`01..06` lewat SQL editor dashboard atau Management API:
+`01..07` lewat SQL editor dashboard atau Management API:
 
 ```sh
 curl -X POST "https://api.supabase.com/v1/projects/<REF>/database/query" \
@@ -100,14 +100,15 @@ curl -X POST "https://api.supabase.com/v1/projects/<REF>/database/query" \
   -d "{\"query\": \"<isi file migrasi>\"}"
 ```
 
-Enam migrasi membuat: `inquiries` (01), `registrations` (02),
+Tujuh migrasi membuat: `inquiries` (01), `registrations` (02),
 `rate_limit_buckets` + RPC `check_rate_limit` (03), penguncian RLS data
 pelamar (04), `registration_documents` + bucket Storage privat
-`ppdb-documents` (05), dan trigger batas dokumen atomik
-`registration_documents_limit` (06). `provision.mjs --apply` mencoba Path A
-lalu otomatis fallback ke Path B per file; Management API juga cara yang
-dipakai saat migrasi 04 dan 05 pertama kali diterapkan (lihat catatan di tiap
-file).
+`ppdb-documents` (05), trigger batas dokumen atomik
+`registration_documents_limit` (06), dan `registration_parents` — tabel
+kepemilikan akun orang tua ↔ pendaftaran untuk dasbor `/dasbor` (07).
+`provision.mjs --apply` mencoba Path A lalu otomatis fallback ke Path B per
+file; Management API juga cara yang dipakai saat migrasi 04 dan 05 pertama
+kali diterapkan (lihat catatan di tiap file).
 
 ### 3.3 Verifikasi RLS & rate limiter
 
@@ -118,7 +119,7 @@ SELECT tablename, policyname, cmd FROM pg_policies
   WHERE schemaname = 'public' ORDER BY 1, 2;
 SELECT proname FROM pg_proc WHERE proname = 'check_rate_limit';
 SELECT relname, relrowsecurity FROM pg_class
-  WHERE relname IN ('inquiries', 'registrations', 'rate_limit_buckets', 'registration_documents');
+  WHERE relname IN ('inquiries', 'registrations', 'rate_limit_buckets', 'registration_documents', 'registration_parents');
 SELECT id, public, file_size_limit, allowed_mime_types
   FROM storage.buckets WHERE id = 'ppdb-documents';
 ```
@@ -126,9 +127,12 @@ SELECT id, public, file_size_limit, allowed_mime_types
 Yang diharapkan:
 
 - `pg_policies` hanya berisi policy **INSERT** publik (`Allow public insert …`)
-  untuk `inquiries` dan `registrations`. Tidak ada policy SELECT/UPDATE.
+  untuk `inquiries` dan `registrations`, plus dua policy **SELECT** portal
+  orang tua dari migrasi 07: `Parents read own registration links`
+  (`registration_parents`) dan `Linked parents read own registrations`
+  (`registrations`). Tidak ada policy UPDATE/DELETE.
 - `check_rate_limit` ada (dipakai `src/lib/rate-limit.ts` via service role).
-- `relrowsecurity = true` untuk keempat tabel; `rate_limit_buckets` dan
+- `relrowsecurity = true` untuk kelima tabel; `rate_limit_buckets` dan
   `registration_documents` tanpa policy sama sekali (hanya service_role yang
   menembus).
 - Bucket `ppdb-documents` ada dengan `public = false` (privat — dokumen PPDB
@@ -242,6 +246,12 @@ curl -X POST "<NEXT_PUBLIC_SUPABASE_URL>/auth/v1/admin/users" \
 
 Pastikan email yang sama ada di `ADMIN_EMAILS` (env var, comma-separated) —
 `isAdminEmail()` di `src/lib/admin/access.ts` adalah gerbang `/admin`.
+
+Akun **orang tua** (untuk `/pendaftaran/masuk` + `/dasbor`) dibuat dengan cara
+yang sama — Auth Admin API atau dashboard — tanpa `ADMIN_EMAILS`. Login tidak
+menampilkan apa pun sampai admin menautkan akun ke pendaftaran lewat bagian
+*Orang Tua* di halaman detail pendaftaran admin; tidak ada auto-linking
+berdasarkan email/telepon.
 
 ### 3.10 Isi konten Sanity
 

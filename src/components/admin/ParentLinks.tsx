@@ -1,0 +1,111 @@
+'use client'
+
+import { useActionState } from 'react'
+import { CircleAlert, Link2, Unlink } from 'lucide-react'
+import { parentLinkAction, type ParentLinkState } from '@/lib/admin/actions'
+import type { LinkedParentView } from '@/types/parent'
+
+const initialState: ParentLinkState = { ok: false, error: null, message: null }
+
+const fmtDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
+
+/* Admin-controlled linking surface: a parent account gains portal access to
+   this registration ONLY when an admin links it here. There is deliberately
+   no parent-facing claim, invite or signup path. */
+export function ParentLinks({
+  registrationId,
+  links,
+}: {
+  registrationId: string
+  links: LinkedParentView[] | null
+}) {
+  const [state, formAction, pending] = useActionState(parentLinkAction, initialState)
+  if (links === null) {
+    return (
+      <section className="mx-card adm-docs adm-parents" aria-labelledby="adm-parents-title">
+        <h2 id="adm-parents-title">Akun Orang Tua</h2>
+        <p className="adm-docs__empty">
+          Tautan akun orang tua belum tersedia — migrasi
+          07_parent_portal_ownership.sql belum diterapkan.
+        </p>
+      </section>
+    )
+  }
+  return (
+    <section className="mx-card adm-docs adm-parents" aria-labelledby="adm-parents-title">
+      <h2 id="adm-parents-title">Akun Orang Tua</h2>
+      {links.length === 0 ? (
+        <p className="adm-docs__empty">
+          Belum ada akun orang tua tertaut ke pendaftaran ini.
+        </p>
+      ) : (
+        <ul className="adm-parents__list">
+          {links.map((link) => (
+            <li key={link.parentUserId}>
+              <span className="adm-parents__email">
+                {link.email ?? link.parentUserId}
+              </span>
+              <span className="adm-parents__date">
+                tertaut {fmtDate(link.linkedAt)}
+              </span>
+              <form action={formAction}>
+                <input type="hidden" name="intent" value="unlink" />
+                <input type="hidden" name="registrationId" value={registrationId} />
+                <input type="hidden" name="parentUserId" value={link.parentUserId} />
+                <button
+                  type="submit"
+                  className="mx-btn mx-btn--ghost adm-parents__unlink"
+                  disabled={pending}
+                >
+                  <Unlink aria-hidden="true" /> Lepas
+                </button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <form action={formAction} className="adm-parents__form">
+        <input type="hidden" name="intent" value="link" />
+        <input type="hidden" name="registrationId" value={registrationId} />
+        <div className="field">
+          <label htmlFor="parent-link-email">Email akun orang tua</label>
+          <input
+            id="parent-link-email"
+            name="email"
+            type="email"
+            required
+            autoComplete="off"
+            placeholder="email akun di Supabase Auth"
+          />
+        </div>
+        <button type="submit" className="mx-btn mx-btn--primary" disabled={pending}>
+          <Link2 aria-hidden="true" />
+          {pending ? 'Menautkan…' : 'Tautkan akun'}
+        </button>
+      </form>
+
+      {state.error && (
+        <p className="field__err" role="alert">
+          <CircleAlert aria-hidden="true" />
+          {state.error}
+        </p>
+      )}
+      {state.message && (
+        <p className="adm-parents__ok" role="status">
+          {state.message}
+        </p>
+      )}
+      <p className="form-note adm-parents__note">
+        Akun orang tua dibuat manual di Supabase Auth (Authentication → Users →
+        Add user) — pendaftaran akun publik nonaktif dan tidak ada email
+        undangan yang dikirim dari sini.
+      </p>
+    </section>
+  )
+}

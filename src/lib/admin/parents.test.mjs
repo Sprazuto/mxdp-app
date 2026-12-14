@@ -1,0 +1,104 @@
+// Unit tests for src/lib/admin/parents.ts — run with:
+//   node --test src/lib/admin/parents.test.mjs
+//
+// pickAuthUserByEmail is pure; the client helpers run a REAL
+// @supabase/supabase-js client over HTTP against the fake's GoTrue/PostgREST
+// surface — including the auth admin endpoints — with zero live Supabase.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createClient } from '@supabase/supabase-js'
+
+import {
+  findAuthUserByEmail,
+  linkParentToRegistration,
+  listLinkedParents,
+  pickAuthUserByEmail,
+  unlinkParentFromRegistration,
+} from './parents.ts'
+import { startFakeSupabase } from '../../testing/fake-supabase.mjs'
+
+const fake = await startFakeSupabase()
+const client = createClient(fake.url, 'test-service-role-key', {
+  auth: { persistSession: false, autoRefreshToken: false },
+})
+
+const REG = '11111111-0000-0000-0000-0000000000a1'
+const ADMIN = 'dddddddd-0000-0000-0000-0000000000ad'
+const PARENT_A = 'aaaaaaaa-0000-0000-0000-0000000000aa'
+
+test.beforeEach(() => {
+  fake.requests.length = 0
+  fake.authUsers.length = 0
+  fake.tables.registration_parents.length = 0
+})
+
+test.after(() => fake.close())
+
+test('pickAuthUserByEmail matches exactly and case-insensitively only', () => {
+  const users = [
+    { id: 'u1', email: 'Ayah@Example.id' },
+    { id: 'u2', email: 'ayah+other@example.id' },
+    { id: 'u3', email: null },
+  ]
+  assert.equal(pickAuthUserByEmail(users, 'ayah@example.id')?.id, 'u1')
+  assert.equal(pickAuthUserByEmail(users, 'AYAH@EXAMPLE.ID')?.id, 'u1')
+  assert.equal(pickAuthUserByEmail(users, 'ayah@example'), null)
+  assert.equal(pickAuthUserByEmail(users, 'ayah@example.id.extra'), null)
+  assert.equal(pickAuthUserByEmail(users, 'ayah'), null)
+  assert.equal(pickAuthUserByEmail(users, ''), null)
+})
+
+test('findAuthUserByEmail scans paginated admin users until the exact match', async () => {
+  fake.authUsers.push(
+    ...Array.from({ length: 120 }, (_, i) => ({
+      id: `u-${i}`,
+      email: `user${i}@example.id`,
+    })),
+    { id: PARENT_A, email: 'Ayah@Example.id' }
+  )
+  const found = await findAuthUserByEmail(client, 'ayah@example.id')
+  assert.equal(found?.id, PARENT_A)
+  const listCalls = fake.requests.filter((r) => r.path === '/auth/v1/admin/users')
+  assert.ok(listCalls.length >= 2) // page 1 (100 users) then page 2
+
+  fake.requests.length = 0
+  const missing = await findAuthUserByEmail(client, 'nobody@example.id')
+  assert.equal(missing, null)
+})
+
+test('link/unlink write only to registration_parents with both keys', async () => {
+  await linkParentToRegistration(client, REG, PARENT_A, ADMIN)
+  const insert = fake.requests.find(
+    (r) => r.method === 'POST' && r.path === '/rest/v1/registration_parents'
+  )
+  const written = JSON.parse(insert.body.toString('utf8'))
+  assert.equal(written.registration_id, REG)
+  assert.equal(written.parent_user_id, PARENT_A)
+  assert.equal(written.linked_by, ADMIN)
+  assert.match(insert.headers.prefer ?? '', /resolution=ignore-duplicates/)
+
+  await unlinkParentFromRegistration(client, REG, PARENT_A)
+  const del = fake.requests.find(
+    (r) => r.method === 'DELETE' && r.path === '/rest/v1/registration_parents'
+  )
+  assert.equal(del.searchParams.get('registration_id'), `eq.${REG}`)
+  assert.equal(del.searchParams.get('parent_user_id'), `eq.${PARENT_A}`)
+  assert.equal(fake.tables.registration_parents.length, 0)
+})
+
+test('listLinkedParents resolves auth emails and keeps unresolvable users visible', async () => {
+  fake.authUsers.push({ id: PARENT_A, email: 'ayah@example.id' })
+  fake.tables.registration_parents.push(
+    { registration_id: REG, parent_user_id: PARENT_A, linked_at: '2026-12-10T08:00:00.000Z', linked_by: ADMIN },
+    { registration_id: REG, parent_user_id: 'eeeeeeee-0000-0000-0000-0000000000ee', linked_at: '2026-12-11T08:00:00.000Z', linked_by: ADMIN },
+    { registration_id: '99999999-0000-0000-0000-0000000000ff', parent_user_id: PARENT_A, linked_at: '2026-12-12T08:00:00.000Z', linked_by: ADMIN }
+  )
+  const links = await listLinkedParents(client, REG)
+  assert.equal(links.length, 2)
+  assert.equal(links[0].email, 'ayah@example.id')
+  // A deleted auth user is still shown (id, null email) — never silently dropped.
+  assert.equal(links[1].email, null)
+  // The list query is scoped to this registration only.
+  const list = fake.requests.find((r) => r.path === '/rest/v1/registration_parents')
+  assert.equal(list.searchParams.get('registration_id'), `eq.${REG}`)
+})
