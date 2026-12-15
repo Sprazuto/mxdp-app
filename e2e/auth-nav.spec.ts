@@ -22,14 +22,20 @@ for (const viewport of widths) {
     test('anonymous visitor sees a Masuk link', async ({ page }) => {
       await page.goto('/')
       if (viewport.width > 1060) {
-        await expect(
-          page.locator('.site-nav').getByRole('link', { name: 'Masuk' }),
-        ).toBeVisible()
+        const link = page.locator('.site-header__ctas').getByRole('link', {
+          name: 'Masuk',
+        })
+        await expect(link).toBeVisible()
+        /* The CTA must be a comfortable tap target — the ghost button
+           carries min-height 2.75rem (44px). */
+        const box = await link.boundingBox()
+        expect(box?.height).toBeGreaterThanOrEqual(40)
       } else {
         await page.getByRole('button', { name: 'Buka menu' }).click()
-        await expect(
-          page.locator('.mnav').getByRole('link', { name: 'Masuk' }),
-        ).toBeVisible()
+        const link = page.locator('.mnav').getByRole('link', { name: 'Masuk' })
+        await expect(link).toBeVisible()
+        const box = await link.boundingBox()
+        expect(box?.height).toBeGreaterThanOrEqual(40)
       }
       await expect(
         page.locator('.site-footer').getByRole('link', {
@@ -46,13 +52,13 @@ for (const viewport of widths) {
       await context.addCookies([SESSION_COOKIE])
       await page.goto('/')
       if (viewport.width > 1060) {
-        const link = page.locator('.site-nav').getByRole('link', {
+        const link = page.locator('.site-header__ctas').getByRole('link', {
           name: 'Dasbor',
         })
         await expect(link).toBeVisible()
         await expect(link).toHaveAttribute('href', '/dasbor')
         await expect(
-          page.locator('.site-nav').getByRole('link', { name: 'Masuk' }),
+          page.locator('.site-header__ctas').getByRole('link', { name: 'Masuk' }),
         ).toHaveCount(0)
       } else {
         await page.getByRole('button', { name: 'Buka menu' }).click()

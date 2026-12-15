@@ -34,12 +34,14 @@ export function SiteHeader({ site }: { site: SiteInfo }) {
               {link.label}
             </a>
           ))}
-          <ParentAuthLink />
         </nav>
-        <a href="#kunjung" className="mx-btn mx-btn--primary">
-          <CalendarDays aria-hidden="true" />
-          Jadwalkan Kunjungan
-        </a>
+        <div className="site-header__ctas">
+          <ParentAuthLink className="mx-btn mx-btn--ghost" />
+          <a href="#kunjung" className="mx-btn mx-btn--primary">
+            <CalendarDays aria-hidden="true" />
+            Jadwalkan Kunjungan
+          </a>
+        </div>
         <MobileNav site={site} />
       </div>
     </header>

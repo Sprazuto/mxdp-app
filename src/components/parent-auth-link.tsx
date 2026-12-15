@@ -2,6 +2,7 @@
 
 import { NavLink as Link } from '@/components/nav-link'
 import { useSyncExternalStore } from 'react'
+import { LayoutDashboard, LogIn } from 'lucide-react'
 import { PARENT_DASHBOARD_PATH, PARENT_LOGIN_PATH } from '@/lib/parent/access'
 
 /* Supabase keeps the session in a browser-readable cookie (httpOnly: false
@@ -40,6 +41,11 @@ export function ParentAuthLink({
       className={className}
       onClick={onNavigate}
     >
+      {signedIn ? (
+        <LayoutDashboard aria-hidden="true" />
+      ) : (
+        <LogIn aria-hidden="true" />
+      )}
       {signedIn ? 'Dasbor' : 'Masuk'}
     </Link>
   )

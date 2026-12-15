@@ -95,7 +95,7 @@ export function MobileNav({ site }: { site: SiteInfo }) {
           ))}
         </nav>
         <div className="mnav__foot">
-          <ParentAuthLink className="mnav__auth" onNavigate={close} />
+          <ParentAuthLink className="mx-btn mx-btn--ghost mnav__auth" onNavigate={close} />
           <a href="#kunjung" className="mx-btn mx-btn--primary" onClick={close}>
             <CalendarDays aria-hidden="true" />
             Jadwalkan Kunjungan
