@@ -75,6 +75,7 @@ interface PendingSnapshot {
   ariaBusy: string | null
   pointerEvents: string
   barPending: boolean
+  miniBar: boolean
 }
 
 async function snapshot(link: Locator): Promise<PendingSnapshot> {
@@ -83,6 +84,9 @@ async function snapshot(link: Locator): Promise<PendingSnapshot> {
     ariaBusy: el.getAttribute('aria-busy'),
     pointerEvents: getComputedStyle(el).pointerEvents,
     barPending: Boolean(document.querySelector('.nav-progress[data-pending]')),
+    /* The mini progress strip under the anchor — the ::after only exists
+       while data-pending is set. */
+    miniBar: getComputedStyle(el, '::after').backgroundImage.includes('gradient'),
   }))
 }
 
@@ -109,6 +113,7 @@ for (const viewport of widths) {
         expect(snap.ariaBusy).toBe('true')
         expect(snap.pointerEvents).toBe('none')
         expect(snap.barPending).toBe(true)
+        expect(snap.miniBar).toBe(true)
       }).toPass({ timeout: HOLD_MS })
 
       await page.waitForURL(/pendaftaran\/status/)
