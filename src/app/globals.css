@@ -819,6 +819,41 @@ section { position: relative; }
 .pull-quote cite { display: block; margin-top: var(--sc-4); font-style: normal; font-family: var(--sc-font-text); font-size: var(--sc-t-xs); font-weight: 800; letter-spacing: var(--sc-track-wide); text-transform: uppercase; color: var(--sc-ink-soft); }
 
 /* ============================================================================
+   ACT 2.5 — SCHOOL PROFILE (optional, real-asset section)
+   ========================================================================== */
+.act-profile { background: var(--mx-peach-soft); --act-deep: var(--mx-peach-deep); }
+.profile-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--sc-8);
+  align-items: center;
+}
+.profile-photo {
+  margin: 0; border-radius: var(--sc-r-lg); overflow: hidden;
+  border: 1.5px solid var(--sc-hairline); box-shadow: var(--sc-e2);
+  rotate: -0.6deg;
+}
+.profile-photo img { display: block; width: 100%; height: auto; }
+.profile-facts {
+  list-style: none; margin: var(--sc-3) 0 0; padding: 0;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sc-3);
+}
+.profile-facts li {
+  padding: var(--sc-4); border-radius: var(--sc-r-md);
+  background: var(--sc-surface); border: 1.5px solid var(--sc-hairline);
+  box-shadow: var(--sc-e1);
+  display: flex; flex-direction: column; gap: var(--sc-1);
+}
+.profile-facts strong {
+  font-family: var(--sc-font-display); font-weight: 700;
+  font-size: var(--sc-t-xl); letter-spacing: var(--sc-track-snug);
+  color: var(--sc-ink);
+}
+.profile-facts span {
+  font-size: var(--sc-t-xs); font-weight: 800;
+  letter-spacing: var(--sc-track-wide); text-transform: uppercase;
+  color: var(--sc-ink-soft);
+}
+
+/* ============================================================================
    ACT 3 — PROGRAM RAIL (pan)
    ========================================================================== */
 .act-programs { background: color-mix(in oklab, var(--mx-sky) 20%, var(--sc-canvas)); --act-deep: var(--mx-peach-deep); }
@@ -1526,6 +1561,7 @@ section { position: relative; }
   .nav-toggle { display: inline-flex; }
   .philosophy-lead { grid-template-columns: 1fr; gap: var(--sc-5); }
   .pillar-grid, .env-grid, .edu-grid { grid-template-columns: repeat(2, 1fr); }
+  .profile-grid { grid-template-columns: 1fr; gap: var(--sc-6); }
   .admissions-grid { grid-template-columns: 1fr; }
   .status-result { grid-template-columns: 1fr; }
   .safety-grid { grid-template-columns: 1fr; gap: var(--sc-6); align-content: center; }
@@ -1618,6 +1654,7 @@ section { position: relative; }
 
 /* Phone-scale type ramp — the fluid desktop caps read oversized below ~560px. */
 @media (max-width: 560px) {
+  .profile-facts { grid-template-columns: repeat(2, 1fr); }
   :root {
     --sc-t-4xl: clamp(2.4rem, 11.5vw, 3.4rem);
     --sc-t-3xl: clamp(2rem, 8.5vw, 2.9rem);

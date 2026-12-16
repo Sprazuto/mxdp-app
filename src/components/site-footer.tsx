@@ -37,6 +37,14 @@ export function SiteFooter({ site }: { site: SiteInfo }) {
                 {site.hours}
               </p>
             ) : null}
+            {site.mapsUrl ? (
+              <p>
+                <a href={site.mapsUrl} target="_blank" rel="noopener noreferrer">
+                  <ArrowUpRight aria-hidden="true" />
+                  Lihat di Google Maps
+                </a>
+              </p>
+            ) : null}
             {socialEntries.length ? (
               <ul className="site-footer__social">
                 {socialEntries.map((entry) => (

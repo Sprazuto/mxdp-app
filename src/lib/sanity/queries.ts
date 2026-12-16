@@ -16,6 +16,7 @@ export async function getHomePage(): Promise<HomePage | null> {
     _id,
     hero,
     philosophy,
+    profile,
     programs,
     environment,
     educators,
@@ -40,6 +41,7 @@ export async function getSiteSettings() {
     contactPhone,
     whatsappNumber,
     address,
+    mapsUrl,
     operatingHours,
     socialMedia,
     seo

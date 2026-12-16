@@ -264,6 +264,69 @@ export default async function Home() {
           </div>
         </section>
 
+        {/* ===================================================== PROFILE ===== */}
+        {home.profile ? (
+          <section
+            id="profil"
+            className="sc-section act-profile"
+            data-sc-act="flow"
+            aria-labelledby="profil-title"
+            style={{ scrollMarginTop: 'var(--mx-header-h)' }}
+          >
+            <PaperEdge style={{ color: 'var(--mx-peach-soft)' }} />
+            <div className="sc-wrap">
+              <div className="profile-grid">
+                {(() => {
+                  const img = home.profile.image
+                    ? urlFor(home.profile.image)
+                        ?.width(1200)
+                        .height(900)
+                        .fit('crop')
+                        .crop('entropy')
+                        .auto('format')
+                        .url()
+                    : null
+                  return img ? (
+                    <figure className="profile-photo" data-sc-in>
+                      <img
+                        src={img}
+                        alt={home.profile.image?.alt || fill(home.profile.title)}
+                        width={1200}
+                        height={900}
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    </figure>
+                  ) : null
+                })()}
+                <div className="sc-stack" data-sc-in>
+                  {home.profile.label ? (
+                    <span className="sc-label">{fill(home.profile.label)}</span>
+                  ) : null}
+                  {home.profile.title ? (
+                    <h2 id="profil-title" className="sc-display sc-display--lg" style={{ marginTop: 'var(--sc-4)' }}>
+                      {em(home.profile.title)}
+                    </h2>
+                  ) : null}
+                  {home.profile.body ? (
+                    <p className="sc-body">{em(home.profile.body)}</p>
+                  ) : null}
+                  {home.profile.facts.length ? (
+                    <ul className="profile-facts" data-sc-stagger="70">
+                      {home.profile.facts.map((f) => (
+                        <li key={`${f.value}-${f.label}`}>
+                          <strong>{fill(f.value)}</strong>
+                          <span>{fill(f.label)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          </section>
+        ) : null}
+
         {/* ==================================================== PROGRAMS ===== */}
         <section
           id="program"
@@ -590,6 +653,18 @@ export default async function Home() {
                     >
                       <MessageCircle aria-hidden="true" />
                       {fill(home.admission.whatsappLabel)}
+                    </a>
+                  ) : null}
+                  {site.mapsUrl ? (
+                    <a
+                      href={site.mapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mx-btn mx-btn--ghost"
+                      style={{ marginTop: 'var(--sc-2)' }}
+                    >
+                      <MapPin aria-hidden="true" />
+                      {fill(home.admission.mapsLabel)}
                     </a>
                   ) : null}
                   {!hasDirectContact ? (

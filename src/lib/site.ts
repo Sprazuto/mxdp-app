@@ -55,6 +55,7 @@ export const SITE = {
   phone: null as string | null,
   whatsappNumber: null as string | null,
   address: null as string | null,
+  mapsUrl: null as string | null,
   hours: null as string | null,
   demoForms: resolveDemoForms(process.env.NEXT_PUBLIC_DEMO_FORMS),
 } as const
@@ -76,6 +77,7 @@ export interface SiteInfo {
   phone: string | null
   whatsappNumber: string | null
   address: string | null
+  mapsUrl: string | null
   hours: string | null
   demoForms: boolean
   logoUrl: string | null
@@ -109,6 +111,7 @@ export function resolveSite(cms: SiteSettings | null | undefined): SiteInfo {
     phone: nonEmpty(cms?.contactPhone) ?? SITE.phone,
     whatsappNumber: nonEmpty(cms?.whatsappNumber) ?? SITE.whatsappNumber,
     address: nonEmpty(cms?.address) ?? SITE.address,
+    mapsUrl: nonEmpty(cms?.mapsUrl) ?? SITE.mapsUrl,
     hours: nonEmpty(cms?.operatingHours) ?? SITE.hours,
     demoForms: SITE.demoForms,
     logoUrl: null,

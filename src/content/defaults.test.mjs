@@ -124,6 +124,7 @@ test('resolveHomePage uses a full CMS document for every section', () => {
       emailLabel: 'Surel',
       addressLabel: 'Alamat',
       whatsappLabel: 'Chat WA',
+      mapsLabel: 'Lihat Maps',
       emptyNote: 'Belum ada kontak',
     },
     closing: {
@@ -146,6 +147,7 @@ test('resolveHomePage uses a full CMS document for every section', () => {
     items: cms.environment.items,
   })
   assert.deepEqual(home.educators, cms.educators)
+  assert.equal(home.profile, null)
   assert.deepEqual(home.safety, cms.safety)
   assert.deepEqual(home.admission, cms.admission)
   assert.deepEqual(home.closing, cms.closing)
@@ -190,6 +192,36 @@ test('resolveHomePage validates icon keys and drops empty items', () => {
   assert.equal(
     home.environment.items[0].description,
     HOME_PAGE_DEFAULTS.environment.items[0].description
+  )
+})
+
+test('resolveHomePage resolves a partial profile section or drops an empty one', () => {
+  const home = resolveHomePage({
+    _id: 'homePage',
+    profile: {
+      label: 'Profil Sekolah',
+      title: 'Sekolah *asli*',
+      facts: [
+        { value: '70010575', label: 'NPSN' },
+        { value: '', label: '   ' },
+        { value: 'B', label: 'Akreditasi' },
+      ],
+    },
+  })
+  assert.deepEqual(home.profile, {
+    label: 'Profil Sekolah',
+    title: 'Sekolah *asli*',
+    body: '',
+    image: null,
+    facts: [
+      { value: '70010575', label: 'NPSN' },
+      { value: 'B', label: 'Akreditasi' },
+    ],
+  })
+  assert.equal(
+    resolveHomePage({ _id: 'homePage', profile: { label: '  ', facts: [] } })
+      .profile,
+    null
   )
 })
 

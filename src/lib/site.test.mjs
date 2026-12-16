@@ -84,6 +84,7 @@ test('resolveSite uses full CMS data for every mapped field', () => {
     contactPhone: '+62 21 555 123',
     whatsappNumber: '6281234567890',
     address: 'Jl. Kenanga No. 7, Bandung',
+    mapsUrl: 'https://maps.google.com/?cid=123',
     operatingHours: 'Senin–Jumat, 07.30–15.00',
     socialMedia: {
       instagram: 'https://instagram.com/pelangi',
@@ -103,6 +104,7 @@ test('resolveSite uses full CMS data for every mapped field', () => {
   assert.equal(site.phone, '+62 21 555 123')
   assert.equal(site.whatsappNumber, '6281234567890')
   assert.equal(site.address, 'Jl. Kenanga No. 7, Bandung')
+  assert.equal(site.mapsUrl, 'https://maps.google.com/?cid=123')
   assert.equal(site.hours, 'Senin–Jumat, 07.30–15.00')
   assert.deepEqual(site.social, {
     instagram: 'https://instagram.com/pelangi',
