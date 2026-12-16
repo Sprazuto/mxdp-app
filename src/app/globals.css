@@ -414,6 +414,7 @@ video[data-sc-scrub].sc-has-clip { opacity: 1; }
   min-height: 3.25rem; padding: 0.8rem 1.75rem;
   border-radius: var(--sc-r-pill);
   font-weight: 800; font-size: var(--sc-t-base); line-height: 1;
+  white-space: nowrap;
   text-decoration: none; cursor: pointer;
   border: 2px solid transparent;
   transition: transform var(--sc-d-fast) var(--sc-ease-spring),
