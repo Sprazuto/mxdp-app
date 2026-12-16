@@ -12,6 +12,12 @@ export const siteSettings = defineType({
       validation: (rule) => rule.required(),
     }),
     defineField({
+      name: 'tagline',
+      title: 'Tagline',
+      description: 'Baris kecil di bawah nama sekolah, contoh: Kelompok Bermain',
+      type: 'string',
+    }),
+    defineField({
       name: 'siteDescription',
       title: 'Site Description',
       type: 'text',
