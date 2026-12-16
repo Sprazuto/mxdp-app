@@ -15,7 +15,7 @@ export default async function NotFound() {
   return (
     <div className="status-page">
       <header className="status-page__head">
-        <Link href="/" className="wordmark" aria-label={`${site.name} Kelompok Bermain & TK — beranda`}>
+        <Link href="/" className="wordmark" aria-label={`${site.name} ${site.tagline} — beranda`}>
           {site.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- arbitrary CMS-hosted mark; sized by .wordmark__mark
             <img src={site.logoUrl} alt="" className="wordmark__mark" />
@@ -24,7 +24,7 @@ export default async function NotFound() {
           )}
           <span className="wordmark__text">
             <span className="wordmark__name">{site.name}</span>{' '}
-            <span className="wordmark__sub">Kelompok Bermain & TK</span>
+            <span className="wordmark__sub">{site.tagline}</span>
           </span>
         </Link>
       </header>

@@ -6,12 +6,6 @@ import { Resend } from 'resend'
 import { SITE } from '@/lib/site'
 import { getSite } from '@/lib/site-server'
 
-// No guessed defaults: ADMIN_EMAIL is the recipient for applicant PII and
-// FROM_EMAIL must be a Resend-verified sender — emailing a placeholder
-// address would leak data to a mailbox we do not control.
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL
-const FROM_EMAIL = process.env.RESEND_FROM_EMAIL
-
 // Max 5 PPDB submissions per IP per minute. Enforced atomically in
 // Postgres across instances once migration 03_rate_limiting.sql is applied;
 // degrades to an instance-local limiter otherwise. See src/lib/rate-limit.ts.
@@ -150,6 +144,13 @@ export async function POST(request: NextRequest) {
         { status: 500 }
       )
     }
+
+    // No guessed defaults: ADMIN_EMAIL is the recipient for applicant PII and
+    // FROM_EMAIL must be a Resend-verified sender — emailing a placeholder
+    // address would leak data to a mailbox we do not control. Read per request:
+    // Workers binds env inside the fetch context, not at module load.
+    const ADMIN_EMAIL = process.env.ADMIN_EMAIL
+    const FROM_EMAIL = process.env.RESEND_FROM_EMAIL
 
     const resend = getResendClient()
 
