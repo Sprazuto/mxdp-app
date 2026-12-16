@@ -5,7 +5,7 @@ import { join } from 'node:path'
 /* Specs assert on the configured brand (NEXT_PUBLIC_SITE_NAME), which lives
    in .env.local — load it here so the Playwright process sees the same value
    Next.js picks up during `next build`. Existing env vars win. */
-const envFile = join(__dirname, '.env.local')
+const envFile = join(import.meta.dirname, '.env.local')
 if (existsSync(envFile)) {
   for (const line of readFileSync(envFile, 'utf8').split('\n')) {
     const match = /^([A-Z_][A-Z0-9_]*)=(.*)$/.exec(line.trim())
