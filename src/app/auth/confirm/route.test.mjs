@@ -241,6 +241,32 @@ test('a cross-site POST is denied even carrying a valid staged cookie', async ()
   assert.equal(verifyCalls().length, 0)
 })
 
+test('a POST carrying the configured canonical Origin is accepted', async () => {
+  process.env.NEXT_PUBLIC_SITE_URL = 'https://zakiyatul-athfal.pages.dev'
+  try {
+    fake.seedAuthToken({ tokenHash: 'canonical-origin-token', type: 'invite' })
+    const get = await GET(
+      confirmRequest('?token_hash=canonical-origin-token&type=invite')
+    )
+    const staging = cookiePair(get, 'mx-ct')
+    assert.ok(staging)
+
+    const response = await POST(
+      postRequest({
+        headers: { cookie: staging, origin: 'https://zakiyatul-athfal.pages.dev' },
+      })
+    )
+    assert.equal(verifyCalls().length, 1)
+    assert.ok(
+      (response.headers.get('location') ?? '').startsWith(
+        `${BASE}/pendaftaran/atur-sandi`
+      )
+    )
+  } finally {
+    delete process.env.NEXT_PUBLIC_SITE_URL
+  }
+})
+
 test('a replayed staged redemption fails — the token is consumed once', async () => {
   fake.seedAuthToken({ tokenHash: 'replay-me', type: 'recovery' })
   const get = await GET(confirmRequest('?token_hash=replay-me&type=recovery'))

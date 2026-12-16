@@ -22,7 +22,7 @@ import {
   PARENT_SET_PASSWORD_PATH,
   sanitizeParentNext,
 } from '@/lib/parent/access'
-import { SITE } from '@/lib/site'
+import { SITE, resolveSiteUrl } from '@/lib/site'
 
 /* Parent invite/recovery redemption route — TWO-STEP on purpose.
    The admin-generated link (which lands on /pendaftaran/atur-sandi and is
@@ -197,7 +197,12 @@ export async function POST(request: NextRequest) {
   if (
     origin &&
     origin !== 'null' &&
-    origin !== new URL(request.url).origin
+    origin !== new URL(request.url).origin &&
+    /* The configured canonical origin counts as same-site too: the Pages
+       front door proxies this deployment on a different public host, so a
+       genuine in-app POST can carry that Origin. SameSite=Strict remains
+       the real gate — a foreign client still cannot mint the staged cookie. */
+    origin !== new URL(resolveSiteUrl()).origin
   ) {
     return redirectResponse(request, GENERIC_FAILURE)
   }
