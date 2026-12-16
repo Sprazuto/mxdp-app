@@ -99,8 +99,8 @@ test('resolveHomePage uses a full CMS document for every section', () => {
       body: 'Isi lingkungan',
       note: 'Catatan fasilitas',
       items: [
-        { icon: 'tree', name: 'Taman', description: 'Taman bermain' },
-        { icon: 'book', name: 'Pojok baca', description: 'Buku cerita' },
+        { icon: 'tree', name: 'Taman', description: 'Taman bermain', image: null },
+        { icon: 'book', name: 'Pojok baca', description: 'Buku cerita', image: null },
       ],
     },
     educators: { label: 'Guru', title: 'Judul guru', body: 'Isi guru' },

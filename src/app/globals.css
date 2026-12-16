@@ -897,6 +897,13 @@ section { position: relative; }
 .env-card__icon svg { width: 1.45rem; height: 1.45rem; }
 .env-card h3 { margin: 0; font-family: var(--sc-font-display); font-weight: 600; font-size: var(--sc-t-lg); }
 .env-card p { margin: 0; font-size: var(--sc-t-sm); color: var(--sc-ink-soft); }
+/* photo variant: image bleeds to the card edges, body keeps the usual padding;
+   the icon chip straddles the photo's bottom edge like a sticker. */
+.env-card--photo { padding: 0; }
+.env-card__img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: calc(var(--sc-r-lg) - 2px) calc(var(--sc-r-lg) - 2px) 0 0; }
+.env-card__body { display: flex; flex-direction: column; gap: var(--sc-3); }
+.env-card--photo .env-card__body { padding: 0 var(--sc-5) var(--sc-5); }
+.env-card--photo .env-card__icon { position: relative; z-index: 1; margin-top: -1.5rem; box-shadow: 0 0 0 3px var(--sc-surface), var(--sc-e1); }
 .env-note {
   margin-top: var(--sc-6); display: flex; align-items: center; gap: var(--sc-3);
   padding: var(--sc-4) var(--sc-5);
@@ -923,6 +930,11 @@ section { position: relative; }
   transition: transform var(--sc-d-base) var(--sc-ease-out), box-shadow var(--sc-d-base) var(--sc-ease-out);
 }
 .edu-card:hover { transform: translateY(-5px); box-shadow: var(--sc-e2); }
+.edu-card__photo {
+  width: 5.6rem; height: 5.6rem; object-fit: cover; display: block;
+  border-radius: 42% 58% 55% 45% / 55% 45% 58% 42%;
+  box-shadow: var(--sc-e1), var(--sc-edge);
+}
 .edu-mono {
   width: 4.4rem; height: 4.4rem; border-radius: 42% 58% 55% 45% / 55% 45% 58% 42%;
   display: flex; align-items: center; justify-content: center;
