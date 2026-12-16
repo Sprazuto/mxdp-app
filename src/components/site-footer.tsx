@@ -29,11 +29,7 @@ export function SiteFooter({ site }: { site: SiteInfo }) {
               <img src={site.logoUrl} alt="" className="wordmark__mark" />
             ) : null}
             <span className="wordmark__name" style={{ color: 'inherit' }}>{site.name}</span>
-            <p>
-              Kelompok bermain dan taman kanak-kanak yang hangat — tempat anak
-              usia 1–6 tahun bertumbuh melalui bermain, rasa ingin tahu, dan
-              kasih sayang.
-            </p>
+            <p>{site.description}</p>
             {site.address || site.hours ? (
               <p>
                 {site.address}

@@ -34,7 +34,7 @@ export async function generateMetadata(): Promise<Metadata> {
       template: `%s | ${site.name}`,
     },
     description,
-    keywords: ['pendidikan', 'sekolah', 'program belajar', 'guru', 'fasilitas sekolah', 'anak Indonesia', 'TK', 'PAUD', 'playgroup', 'toddler'],
+    keywords: ['pendidikan anak usia dini', 'PAUD', 'kelompok bermain', 'KB', 'sekolah', 'program belajar', 'anak Indonesia'],
     authors: [{ name: site.name }],
     creator: site.name,
     publisher: site.name,

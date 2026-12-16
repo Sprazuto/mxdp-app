@@ -79,7 +79,7 @@ export function MobileNav({ site }: { site: SiteInfo }) {
             ) : null}
             <span className="wordmark__text">
               <span className="wordmark__name">{site.name}</span>
-              <span className="wordmark__sub">Kelompok Bermain & TK</span>
+              <span className="wordmark__sub">{site.tagline}</span>
             </span>
           </span>
           <button type="button" className="nav-toggle" aria-label="Tutup menu" onClick={close}>
