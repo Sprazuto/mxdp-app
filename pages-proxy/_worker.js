@@ -18,6 +18,13 @@ export default {
     proxied.headers.set('x-forwarded-host', url.host)
     proxied.headers.set('x-forwarded-proto', url.protocol.replace(':', ''))
     proxied.headers.set('cf-pages-proxy', '1')
+    /* Canonicalize OUR public origin onto the upstream one so upstream CSRF
+       and server-action Origin checks (which compare against request.url's
+       origin) see a same-site request. Only this exact host is rewritten —
+       any foreign Origin passes through unchanged and is still rejected. */
+    if (request.headers.get('origin') === url.origin) {
+      proxied.headers.set('origin', UPSTREAM_ORIGIN)
+    }
 
     const response = await fetch(proxied)
     const location = response.headers.get('location')
