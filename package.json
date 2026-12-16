@@ -13,7 +13,11 @@
     "verify:rls-live": "node scripts/verify-parent-rls-live.mjs",
     "dummy:seed": "node scripts/dummy-data.mjs seed",
     "dummy:status": "node scripts/dummy-data.mjs status",
-    "dummy:clean": "node scripts/dummy-data.mjs clean"
+    "dummy:clean": "node scripts/dummy-data.mjs clean",
+    "dev:vinext": "vite dev --port 3001",
+    "build:vinext": "vite build",
+    "start:vinext": "vite preview",
+    "deploy:vinext": "vinext-cloudflare deploy"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -23,6 +27,7 @@
     "@sanity/image-url": "^2.1.1",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.118.0",
+    "@vinext/cloudflare": "^1.5.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cn": "^0.5.0",
@@ -31,10 +36,11 @@
     "motion": "^14.6.0",
     "next": "16.4.6",
     "next-sanity": "^13.3.4",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "react-hook-form": "^7.90.0",
     "react-leaflet": "^5.0.0",
+    "react-server-dom-webpack": "^19.3.1",
     "resend": "^6.34.1",
     "sanity": "^6.20.0",
     "shadcn": "^4.22.1",
@@ -44,15 +50,23 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.1.0",
     "@playwright/test": "1.65.2",
+    "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/turbopack": "^4",
     "@types/leaflet": "^1.9.22",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-rsc": "^0.5.41",
+    "cf": "^1.1.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
-    "typescript": "^5"
-  }
+    "typescript": "^5",
+    "vinext": "^1.4.9",
+    "vite": "^8.4.4"
+  },
+  "type": "module"
 }

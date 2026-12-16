@@ -1,11 +1,11 @@
 import { createBrowserClient, createServerClient } from '@supabase/ssr'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
+const supabaseUrl = (): string => process.env.NEXT_PUBLIC_SUPABASE_URL || ''
+const supabaseAnonKey = (): string => process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
 
 export const isSupabaseConfigured = (): boolean => {
-  return Boolean(supabaseUrl && supabaseAnonKey)
+  return Boolean(supabaseUrl() && supabaseAnonKey())
 }
 
 const assertSupabaseConfigured = (): void => {
@@ -18,12 +18,12 @@ const assertSupabaseConfigured = (): void => {
 
 export const createSupabaseBrowserClient = (): SupabaseClient => {
   assertSupabaseConfigured()
-  return createBrowserClient(supabaseUrl, supabaseAnonKey)
+  return createBrowserClient(supabaseUrl(), supabaseAnonKey())
 }
 
 export const createSupabaseServerClient = (): SupabaseClient => {
   assertSupabaseConfigured()
-  return createServerClient(supabaseUrl, supabaseAnonKey, {
+  return createServerClient(supabaseUrl(), supabaseAnonKey(), {
     cookies: {
       getAll() {
         return []

@@ -103,3 +103,7 @@ playwright-report/
 /clients/*
 !/clients/example.json
 !/clients/schema.json
+/dist/
+.vinext/
+.cloudflare/
+.dev.vars
