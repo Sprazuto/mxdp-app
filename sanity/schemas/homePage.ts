@@ -72,6 +72,44 @@ export const homePage = defineType({
       ],
     }),
     defineField({
+      name: 'profile',
+      title: 'Bagian Profil Sekolah',
+      description:
+        'Bagian opsional — hanya tampil di beranda bila diisi.',
+      type: 'object',
+      fields: [
+        str('label', 'Label kecil'),
+        str('title', 'Judul', EM_HINT),
+        txt('body', 'Paragraf', `${SITE_HINT} ${EM_HINT}`),
+        defineField({
+          name: 'image',
+          title: 'Foto utama',
+          type: 'image',
+          options: { hotspot: true },
+          fields: [
+            { name: 'alt', title: 'Teks alternatif (alt)', type: 'string' },
+          ],
+        }),
+        defineField({
+          name: 'facts',
+          title: 'Fakta & Angka',
+          type: 'array',
+          of: [
+            {
+              type: 'object',
+              fields: [
+                str('value', 'Nilai', 'Contoh: 70010575, B, 2021, 75'),
+                str('label', 'Label', 'Contoh: NPSN, Akreditasi, Siswa'),
+              ],
+              preview: {
+                select: { title: 'value', subtitle: 'label' },
+              },
+            },
+          ],
+        }),
+      ],
+    }),
+    defineField({
       name: 'programs',
       title: 'Bagian Program',
       type: 'object',
@@ -191,6 +229,7 @@ export const homePage = defineType({
         str('emailLabel', 'Label email'),
         str('addressLabel', 'Label alamat'),
         str('whatsappLabel', 'Label tombol WhatsApp'),
+        str('mapsLabel', 'Label tombol Google Maps'),
         txt('emptyNote', 'Catatan saat belum ada kontak langsung'),
       ],
     }),

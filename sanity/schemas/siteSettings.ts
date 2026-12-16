@@ -85,6 +85,13 @@ export const siteSettings = defineType({
       rows: 3,
     }),
     defineField({
+      name: 'mapsUrl',
+      title: 'Google Maps URL',
+      description:
+        'Tautan listing Google Maps sekolah — menampilkan tombol "Buka di Google Maps".',
+      type: 'url',
+    }),
+    defineField({
       name: 'operatingHours',
       title: 'Operating Hours',
       description: 'Contoh: Senin–Jumat, 07.30–15.00',

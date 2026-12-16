@@ -21,6 +21,7 @@ export interface SiteSettings {
   contactPhone?: string | null
   whatsappNumber?: string | null
   address?: string | null
+  mapsUrl?: string | null
   operatingHours?: string | null
   socialMedia?: {
     instagram?: string | null
@@ -131,6 +132,19 @@ export interface HomePagePhilosophy {
   pillars?: HomePagePillarItem[] | null
 }
 
+export interface HomePageProfileFact {
+  value?: string | null
+  label?: string | null
+}
+
+export interface HomePageProfile {
+  label?: string | null
+  title?: string | null
+  body?: string | null
+  image?: SanityImage | null
+  facts?: HomePageProfileFact[] | null
+}
+
 export interface HomePagePrograms {
   label?: string | null
   title?: string | null
@@ -192,6 +206,7 @@ export interface HomePageAdmission {
   emailLabel?: string | null
   addressLabel?: string | null
   whatsappLabel?: string | null
+  mapsLabel?: string | null
   emptyNote?: string | null
 }
 
@@ -211,6 +226,7 @@ export interface HomePage {
   _id: string
   hero?: HomePageHero | null
   philosophy?: HomePagePhilosophy | null
+  profile?: HomePageProfile | null
   programs?: HomePagePrograms | null
   environment?: HomePageEnvironment | null
   educators?: HomePageEducators | null
@@ -218,6 +234,11 @@ export interface HomePage {
   admission?: HomePageAdmission | null
   closing?: HomePageClosing | null
   whatsapp?: HomePageWhatsapp | null
+}
+
+export interface HomeProfileFact {
+  value: string
+  label: string
 }
 
 export interface HomePillar {
@@ -263,6 +284,15 @@ export interface HomePageContent {
     quoteAttribution: string
     pillars: HomePillar[]
   }
+  /* Optional section — null until the school publishes real profile data;
+     the page renders nothing for it. */
+  profile: {
+    label: string
+    title: string
+    body: string
+    image: SanityImage | null
+    facts: HomeProfileFact[]
+  } | null
   programs: {
     label: string
     title: string
@@ -302,6 +332,7 @@ export interface HomePageContent {
     emailLabel: string
     addressLabel: string
     whatsappLabel: string
+    mapsLabel: string
     emptyNote: string
   }
   closing: {

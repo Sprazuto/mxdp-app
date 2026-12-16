@@ -6,9 +6,11 @@ import type {
   HomePageEnvironmentItem,
   HomePageContent,
   HomePagePillarItem,
+  HomePageProfile,
   HomePageSafetyItem,
   HomePageStep,
   HomePillar,
+  HomeProfileFact,
   HomeSafetyItem,
   HomeStep,
   Program,
@@ -74,6 +76,9 @@ export const HOME_PAGE_DEFAULTS: HomePageContent = {
       },
     ],
   },
+  /* The profile section only exists once a school publishes real facts; the
+     template renders nothing for it. */
+  profile: null,
   programs: {
     label: 'Program Per Usia',
     title: 'Satu perjalanan, empat babak kecil.',
@@ -241,6 +246,7 @@ export const HOME_PAGE_DEFAULTS: HomePageContent = {
     emailLabel: 'Email',
     addressLabel: 'Alamat',
     whatsappLabel: 'Sapa via WhatsApp',
+    mapsLabel: 'Buka di Google Maps',
     emptyNote:
       'Sampaikan lewat formulir kunjungan di samping — kami segera ' +
       'menghubungi Anda.',
@@ -296,6 +302,32 @@ function mergeItems<C, D>(
   return merged.length ? merged : defaults
 }
 
+/* The optional profile section resolves to null until the CMS object carries
+   at least one real piece of content — so resolveHomePage(null) stays
+   identical to HOME_PAGE_DEFAULTS. */
+function resolveProfile(
+  p: HomePageProfile | null | undefined
+): HomePageContent['profile'] {
+  if (!p) return null
+  const profile = {
+    label: nonEmpty(p.label) ?? '',
+    title: nonEmpty(p.title) ?? '',
+    body: nonEmpty(p.body) ?? '',
+    image: p.image ?? null,
+    facts: (p.facts ?? [])
+      .map((f): HomeProfileFact => ({
+        value: nonEmpty(f?.value) ?? '',
+        label: nonEmpty(f?.label) ?? '',
+      }))
+      .filter((f) => f.value && f.label),
+  }
+  const hasContent =
+    hasText(profile.label, profile.title, profile.body) ||
+    profile.image ||
+    profile.facts.length
+  return hasContent ? profile : null
+}
+
 /* CMS homePage wins for every field it provides; blank or missing values fall
    back to HOME_PAGE_DEFAULTS. Pure on purpose — the page interpolates {site}
    and emphasis markers at render time. */
@@ -332,6 +364,7 @@ export function resolveHomePage(cms: HomePage | null | undefined): HomePageConte
         })
       ),
     },
+    profile: resolveProfile(cms?.profile),
     programs: {
       label: pick(cms?.programs?.label, d.programs.label),
       title: pick(cms?.programs?.title, d.programs.title),
@@ -413,6 +446,7 @@ export function resolveHomePage(cms: HomePage | null | undefined): HomePageConte
         cms?.admission?.whatsappLabel,
         d.admission.whatsappLabel
       ),
+      mapsLabel: pick(cms?.admission?.mapsLabel, d.admission.mapsLabel),
       emptyNote: pick(cms?.admission?.emptyNote, d.admission.emptyNote),
     },
     closing: {
