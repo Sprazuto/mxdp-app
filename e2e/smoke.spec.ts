@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test'
 
-const SITE_NAME = 'Sekolah Ceria'
+/* Brand guard follows the deployment's configured identity — the same
+   NEXT_PUBLIC_SITE_NAME the site resolves in src/lib/site.ts (playwright
+   config loads .env.local). Fallback mirrors the SITE placeholder default. */
+const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME?.trim() || 'Sekolah Ceria'
 
 const widths = [
   { width: 390, height: 844 },

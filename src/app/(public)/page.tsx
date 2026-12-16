@@ -56,6 +56,7 @@ const PROGRAM_ART: Record<string, 'toddler' | 'playgroup' | 'tka' | 'tkb'> = {
   'toddler-class': 'toddler',
   toddler: 'toddler',
   playgroup: 'playgroup',
+  'kelompok-bermain': 'playgroup',
   'tk-a': 'tka',
   'tk-b': 'tkb',
 }
