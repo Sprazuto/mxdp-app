@@ -12,6 +12,7 @@ export interface SiteThemeSettings {
 export interface SiteSettings {
   _id: string
   siteName?: string | null
+  tagline?: string | null
   siteDescription?: string | null
   logo?: SanityImage | null
   favicon?: SanityImage | null

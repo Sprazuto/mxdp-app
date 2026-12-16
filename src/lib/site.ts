@@ -102,7 +102,7 @@ export function resolveSite(cms: SiteSettings | null | undefined): SiteInfo {
   return {
     name,
     fullName: name,
-    tagline: SITE.tagline,
+    tagline: nonEmpty(cms?.tagline) ?? SITE.tagline,
     url: SITE.url,
     description: nonEmpty(cms?.siteDescription) ?? SITE.description,
     email: nonEmpty(cms?.contactEmail) ?? SITE.email,

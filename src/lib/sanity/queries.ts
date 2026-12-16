@@ -31,6 +31,7 @@ export async function getSiteSettings() {
   return sanityClient.fetch(`*[_type == "siteSettings"][0] {
     _id,
     siteName,
+    tagline,
     siteDescription,
     logo,
     favicon,
