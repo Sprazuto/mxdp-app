@@ -242,8 +242,8 @@ export const HOME_PAGE_DEFAULTS: HomePageContent = {
     addressLabel: 'Alamat',
     whatsappLabel: 'Sapa via WhatsApp',
     emptyNote:
-      'Kontak langsung segera tersedia — sementara ini silakan gunakan ' +
-      'formulir kunjungan di samping.',
+      'Sampaikan lewat formulir kunjungan di samping — kami segera ' +
+      'menghubungi Anda.',
   },
   closing: {
     title: 'Pagi yang baik untuk memulai.',

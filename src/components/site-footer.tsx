@@ -93,8 +93,9 @@ export function SiteFooter({ site }: { site: SiteInfo }) {
               </ul>
             ) : (
               <p>
-                Kontak langsung segera tersedia — sementara ini silakan gunakan{' '}
-                <a href="#kunjung">formulir kunjungan</a>.
+                Sapa kami lewat{' '}
+                <a href="#kunjung">formulir kunjungan</a> — kami segera
+                menghubungi Anda.
               </p>
             )}
           </div>
