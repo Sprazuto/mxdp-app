@@ -107,3 +107,4 @@ playwright-report/
 .vinext/
 .cloudflare/
 .dev.vars
+.env.deploy
