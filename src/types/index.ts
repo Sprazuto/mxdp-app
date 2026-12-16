@@ -146,6 +146,7 @@ export interface HomePageEnvironmentItem {
   icon?: string | null
   name?: string | null
   description?: string | null
+  image?: SanityImage | null
 }
 
 export interface HomePageEnvironment {
@@ -230,6 +231,7 @@ export interface HomeEnvironmentItem {
   icon: HomeIconKey
   name: string
   description: string
+  image?: SanityImage | null
 }
 
 export interface HomeSafetyItem {

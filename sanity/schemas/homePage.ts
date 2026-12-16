@@ -106,8 +106,17 @@ export const homePage = defineType({
                 iconField(),
                 str('name', 'Nama'),
                 txt('description', 'Deskripsi'),
+                defineField({
+                  name: 'image',
+                  title: 'Foto',
+                  type: 'image',
+                  options: { hotspot: true },
+                  fields: [
+                    { name: 'alt', title: 'Teks alternatif (alt)', type: 'string' },
+                  ],
+                }),
               ],
-              preview: { select: { title: 'name' } },
+              preview: { select: { title: 'name', media: 'image' } },
             },
           ],
         }),

@@ -28,7 +28,7 @@ import {
 } from 'lucide-react'
 import type { HomeIconKey } from '@/content/icons'
 import type { Program, Teacher } from '@/types'
-import { getHomePage, getPrograms, getTeachers } from '@/lib/sanity'
+import { getHomePage, getPrograms, getTeachers, urlFor } from '@/lib/sanity'
 import {
   programsFallback,
   resolveHomePage,
@@ -363,13 +363,33 @@ export default async function Home() {
               {home.environment.items.map((f, i) => {
                 const Icon = HOME_ICON[f.icon]
                 const [tint, color] = ENVIRONMENT_TINT[i % ENVIRONMENT_TINT.length]
+                const img = urlFor(f.image)
+                  ?.width(960)
+                  .height(640)
+                  .fit('crop')
+                  .crop('entropy')
+                  .auto('format')
+                  .url()
                 return (
-                  <article key={f.name} className="env-card">
-                    <span className="env-card__icon" style={{ backgroundColor: tint, color }}>
-                      <Icon aria-hidden="true" />
-                    </span>
-                    <h3>{fill(f.name)}</h3>
-                    <p>{fill(f.description)}</p>
+                  <article key={f.name} className={`env-card${img ? ' env-card--photo' : ''}`}>
+                    {img && (
+                      <img
+                        className="env-card__img"
+                        src={img}
+                        alt={f.image?.alt || fill(f.name)}
+                        width={960}
+                        height={640}
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    )}
+                    <div className="env-card__body">
+                      <span className="env-card__icon" style={{ backgroundColor: tint, color }}>
+                        <Icon aria-hidden="true" />
+                      </span>
+                      <h3>{fill(f.name)}</h3>
+                      <p>{fill(f.description)}</p>
+                    </div>
                   </article>
                 )
               })}
@@ -405,18 +425,39 @@ export default async function Home() {
             </div>
 
             <div className="edu-grid" data-sc-in data-sc-stagger="70">
-              {teacherList.map((t: Teacher, i: number) => (
-                <article key={t._id} className="edu-card">
-                  <EducatorBadge initials={initialsOf(t.name).toUpperCase()} tone={i} />
-                  <h3>{t.name}</h3>
-                  <p className="role">{t.role}</p>
-                  <div className="edu-card__tags">
-                    {t.specialties.slice(0, 3).map((s: string) => (
-                      <span key={s} className="mx-chip">{s}</span>
-                    ))}
-                  </div>
-                </article>
-              ))}
+              {teacherList.map((t: Teacher, i: number) => {
+                const photo = urlFor(t.photo)
+                  ?.width(560)
+                  .height(560)
+                  .fit('crop')
+                  .crop('entropy')
+                  .auto('format')
+                  .url()
+                return (
+                  <article key={t._id} className="edu-card">
+                    {photo ? (
+                      <img
+                        className="edu-card__photo"
+                        src={photo}
+                        alt={t.photo?.alt || `Potret ${t.name}`}
+                        width={560}
+                        height={560}
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    ) : (
+                      <EducatorBadge initials={initialsOf(t.name).toUpperCase()} tone={i} />
+                    )}
+                    <h3>{t.name}</h3>
+                    <p className="role">{t.role}</p>
+                    <div className="edu-card__tags">
+                      {t.specialties.slice(0, 3).map((s: string) => (
+                        <span key={s} className="mx-chip">{s}</span>
+                      ))}
+                    </div>
+                  </article>
+                )
+              })}
             </div>
           </div>
         </section>

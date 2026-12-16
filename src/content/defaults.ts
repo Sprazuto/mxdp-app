@@ -355,6 +355,7 @@ export function resolveHomePage(cms: HomePage | null | undefined): HomePageConte
           icon: iconOr(it.icon, fb?.icon ?? 'sun'),
           name: pick(it.name, fb?.name ?? ''),
           description: pick(it.description, fb?.description ?? ''),
+          image: it.image ?? null,
         })
       ),
     },

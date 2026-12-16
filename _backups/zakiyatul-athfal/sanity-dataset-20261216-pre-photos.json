@@ -1,0 +1,408 @@
+[
+  {
+    "_createdAt": "2026-12-14T08:30:42Z",
+    "_id": "homePage",
+    "_rev": "zSSmXNkH1gWz4Pb0cg5Fzt",
+    "_type": "homePage",
+    "_updatedAt": "2026-12-16T15:57:12Z",
+    "admission": {
+      "addressLabel": "Alamat",
+      "body": "Cara terbaik mengenal sekolah adalah datang langsung. Empat langkah kecil ini membawa anak Anda ke hari pertamanya.",
+      "emailLabel": "Email",
+      "emptyNote": "Sampaikan lewat formulir kunjungan di samping — kami segera menghubungi Anda.",
+      "hoursLabel": "Jam kunjungan",
+      "label": "Admisi & Kunjungan",
+      "phoneLabel": "Telepon",
+      "steps": [
+        {
+          "_key": "4f6f64f242b9",
+          "_type": "object",
+          "description": "Ceritakan nama dan usia anak Anda lewat formulir di samping.",
+          "title": "Isi formulir kunjungan"
+        },
+        {
+          "_key": "2a69ab70ed64",
+          "_type": "object",
+          "description": "Lihat ruang belajar, bertemu guru, dan biarkan anak mencoba suasana kelas.",
+          "title": "Kunjungi sekolah bersama si kecil"
+        },
+        {
+          "_key": "df56f60f764e",
+          "_type": "object",
+          "description": "Formulir singkat, lalu tim kami menghubungi Anda untuk verifikasi.",
+          "title": "Lengkapi pendaftaran"
+        },
+        {
+          "_key": "1cb253c22142",
+          "_type": "object",
+          "description": "Masa orientasi lembut — anak beradaptasi dengan tenang, orang tua tenang.",
+          "title": "Hari pertama yang hangat"
+        }
+      ],
+      "title": "Mulai dari sebuah kunjungan singkat.",
+      "whatsappLabel": "Sapa via WhatsApp",
+      "whatsappStep": {
+        "description": "Ceritakan nama dan usia anak Anda — lewat formulir di samping atau WhatsApp.",
+        "title": "Isi formulir atau sapa kami"
+      }
+    },
+    "closing": {
+      "lede": "Datang, lihat langsung, dan biarkan si kecil yang memutuskan — biasanya mereka tahu lebih dulu.",
+      "primaryCta": "Jadwalkan Kunjungan",
+      "title": "Pagi yang baik untuk memulai.",
+      "whatsappCta": "WhatsApp Kami"
+    },
+    "educators": {
+      "body": "Guru yang tahu bahwa pelajaran paling penting di usia dini adalah merasa aman, berani mencoba, dan disayangi.",
+      "label": "Tim Pendidik",
+      "title": "Orang-orang di balik pagi yang hangat."
+    },
+    "environment": {
+      "body": "Setiap sudut dirancang untuk anak — terang, aman, dan mudah dijangkau tangan-tangan kecil.",
+      "items": [
+        {
+          "_key": "11335e54de5a",
+          "_type": "object",
+          "description": "Kelas terang dengan sudut-sudut aktivitas setinggi mata dan jangkauan anak.",
+          "icon": "sun",
+          "name": "Ruang Kelas Cerah"
+        },
+        {
+          "_key": "952cd74f38b0",
+          "_type": "object",
+          "description": "Area bermain terbuka dengan permukaan empuk untuk eksplorasi aman.",
+          "icon": "tree",
+          "name": "Taman Bermain Luar"
+        },
+        {
+          "_key": "1e3876245e70",
+          "_type": "object",
+          "description": "Buku cerita bergambar dan waktu bercerita harian untuk menumbuhkan cinta literasi.",
+          "icon": "book",
+          "name": "Pojok Baca & Cerita"
+        },
+        {
+          "_key": "1a3e001cc280",
+          "_type": "object",
+          "description": "Meja karya untuk warna, tekstur, dan proyek-proyek tangan kecil.",
+          "icon": "palette",
+          "name": "Studio Seni & Kreasi"
+        },
+        {
+          "_key": "envblok01",
+          "_type": "object",
+          "description": "Balok, puzzle, dan alat permainan edukatif untuk motorik halus dan imajinasi.",
+          "icon": "blocks",
+          "name": "Sudut Balok & Mainan Edukasi"
+        },
+        {
+          "_key": "envmakan01",
+          "_type": "object",
+          "description": "Waktu makan dan bekal bersama yang melatih kemandirian dan kebiasaan baik.",
+          "icon": "utensils",
+          "name": "Sudut Makan Bersama"
+        },
+        {
+          "_key": "envtoilet01",
+          "_type": "object",
+          "description": "Toilet ramah anak yang mudah dijangkau dan dijaga kebersihannya.",
+          "icon": "droplets",
+          "name": "Toilet & Sanitasi Anak"
+        },
+        {
+          "_key": "envistirahat01",
+          "_type": "object",
+          "description": "Sudut tenang untuk rehat dan tidur siang di tengah hari yang aktif.",
+          "icon": "heart",
+          "name": "Area Istirahat"
+        }
+      ],
+      "label": "Lingkungan Belajar",
+      "note": "Setiap ruang dirawat setiap hari agar selalu siap menyambut anak.",
+      "title": "Ruang yang dibuat setinggi mata anak."
+    },
+    "hero": {
+      "badge": "Montessori sampai Siap SD · Pacet, Kab. Bandung",
+      "cue": "Bukan sekadar sekolah — *pagi pertama* dari ribuan pagi penuh tumbuh.",
+      "lede": "{site} adalah lembaga pendidikan anak usia dini di Perum Bumi Padma, Kec. Pacet, Kab. Bandung — tempat rasa ingin tahu dijaga, tangan kecil sibuk berkarya, dan setiap anak dipanggil namanya.",
+      "primaryCta": "Jadwalkan Kunjungan",
+      "scrollHint": "Gulir untuk menjelajah",
+      "secondaryCta": "Jelajahi Program",
+      "title": "Hari-hari kecil yang tumbuh menjadi *besar.*"
+    },
+    "philosophy": {
+      "body": "Di {site}, belajar tidak duduk diam. Anak berhitung saat menyusun balok, bercerita saat bermain peran, dan belajar sabar saat menunggu giliran ayunan. Pendekatan *learning through play* berpadu dengan rutinitas yang menenangkan — karena fondasi terbaik dibangun dengan gembira.",
+      "label": "Filosofi Kami",
+      "pillars": [
+        {
+          "_key": "4dbc78d43c23",
+          "_type": "object",
+          "description": "Proyek, permainan bermakna, dan eksplorasi yang menumbuhkan berpikir kritis, bahasa, dan imajinasi — bukan hafalan.",
+          "footnote": "Berbasis proyek",
+          "icon": "blocks",
+          "title": "Belajar Lewat Bermain"
+        },
+        {
+          "_key": "b6f5a16ad9aa",
+          "_type": "object",
+          "description": "Kelompok kecil dengan perhatian penuh — setiap anak dipahami cara belajarnya, bukan dipaksa menjadi sama.",
+          "footnote": "Bimbingan individual",
+          "icon": "heart",
+          "title": "Dikenal & Disayangi"
+        },
+        {
+          "_key": "e6d937e04575",
+          "_type": "object",
+          "description": "Motorik, kognitif, bahasa, sosial-emosional, seni, dan nilai moral dirawat bersama — tidak ada yang tertinggal.",
+          "footnote": "Enam area perkembangan",
+          "icon": "sprout",
+          "title": "Tumbuh Utuh"
+        }
+      ],
+      "quote": "“Anak yang bermain dengan sungguh-sungguh sedang belajar paling dalam.”",
+      "quoteAttribution": "Cara {site} melihat anak",
+      "title": "Bermain adalah pekerjaan paling serius di dunia anak."
+    },
+    "programs": {
+      "body": "{site} membuka jenjang pendidikan anak usia dini yang berkesinambungan — dari Montessori hingga kelas persiapan masuk sekolah dasar. Kartu di samping merangkum gambaran umum tiap jenjang — rincian program mengikuti informasi resmi sekolah.",
+      "cardCta": "Tanyakan program ini",
+      "ctaBody": "Ceritakan usia dan kebiasaan anak Anda — kami bantu memetakan program yang paling pas.",
+      "ctaButton": "Ceritakan anak Anda",
+      "ctaTitle": "Ragu memilih?",
+      "label": "Program",
+      "scrollHint": "Gulir untuk menggeser",
+      "title": "Satu perjalanan, beberapa babak kecil."
+    },
+    "safety": {
+      "items": [
+        {
+          "_key": "1b00ae421368",
+          "_type": "object",
+          "description": "Kedatangan dan kepulangan dicatat; anak hanya diserahkan kepada pendamping yang dikenali.",
+          "icon": "door",
+          "title": "Gerbang & antar-jemput terpantau"
+        },
+        {
+          "_key": "6bcab42a525e",
+          "_type": "object",
+          "description": "Area utama sekolah terpantau kamera sepanjang hari.",
+          "icon": "camera",
+          "title": "Pengawasan CCTV"
+        },
+        {
+          "_key": "e059a316a922",
+          "_type": "object",
+          "description": "Mainan dan peralatan dipilih ramah anak serta diperiksa berkala.",
+          "icon": "shapes",
+          "title": "Peralatan ramah anak"
+        },
+        {
+          "_key": "320826351dca",
+          "_type": "object",
+          "description": "Kelompok kelas kecil sehingga setiap anak terlihat dan terdengar.",
+          "icon": "baby",
+          "title": "Kelompok belajar kecil"
+        },
+        {
+          "_key": "f54dff1a627a",
+          "_type": "object",
+          "description": "Ruang dan alat bermain dibersihkan setiap hari sebelum anak tiba.",
+          "icon": "sparkles",
+          "title": "Bersih & higienis setiap hari"
+        },
+        {
+          "_key": "saflaporan01",
+          "_type": "object",
+          "description": "Orang tua menerima kabar kegiatan dan perkembangan anak secara rutin.",
+          "icon": "book",
+          "title": "Laporan kegiatan untuk orang tua"
+        },
+        {
+          "_key": "safp3k01",
+          "_type": "object",
+          "description": "Perlengkapan P3K tersedia dan guru siaga memberi pertolongan pertama.",
+          "icon": "heart",
+          "title": "P3K & pertolongan pertama"
+        }
+      ],
+      "label": "Keamanan & Perawatan",
+      "lede": "Titik-titik perhatian harian kami — dirancang agar setiap anak terlihat, terlindungi, dan orang tua selalu tahu kabarnya.",
+      "title": "Tenang menitipkan, *senang* menjemput."
+    },
+    "whatsapp": {
+      "contactMessage": "Halo {site}, saya ingin bertanya tentang program dan pendaftaran.",
+      "visitMessage": "Halo {site}, saya ingin menjadwalkan kunjungan sekolah untuk anak saya."
+    }
+  },
+  {
+    "_createdAt": "2026-12-14T08:30:42Z",
+    "_id": "program-contoh-kelompok-bermain",
+    "_rev": "P3b5wS5BM6ppwnRxDBGvJn",
+    "_type": "program",
+    "_updatedAt": "2026-12-16T15:51:56Z",
+    "ageGroup": "2–4 Tahun",
+    "duration": "1 Tahun Akademik",
+    "features": [
+      "Kemandirian & rutinitas harian",
+      "Pengenalan huruf & angka awal",
+      "Seni, musik & gerak",
+      "Bermain peran & imajinasi"
+    ],
+    "fullDescription": [
+      {
+        "_key": "fd1",
+        "_type": "block",
+        "children": [
+          {
+            "_key": "fd1s",
+            "_type": "span",
+            "marks": [],
+            "text": "Kelompok Bermain (KB) di Zakiyatul Athfal mendampingi anak usia prasekolah melalui kegiatan bermain bermakna, rutinitas harian yang menenangkan, seni, cerita, dan eksplorasi sederhana. Rincian kegiatan pada halaman ini bersifat gambaran umum — informasi resmi sekolah dapat ditanyakan langsung saat kunjungan."
+          }
+        ],
+        "markDefs": [],
+        "style": "normal"
+      }
+    ],
+    "isActive": true,
+    "order": 2,
+    "shortDescription": "Kelompok bermain untuk anak usia prasekolah — bermain bermakna, rutinitas yang menenangkan, dan sosialisasi awal.",
+    "slug": {
+      "_type": "slug",
+      "current": "kelompok-bermain"
+    },
+    "title": "Kelompok Bermain"
+  },
+  {
+    "_createdAt": "2026-12-14T08:30:42Z",
+    "_id": "program-contoh-tk-a",
+    "_rev": "P3b5wS5BM6ppwnRxDBGvJn",
+    "_type": "program",
+    "_updatedAt": "2026-12-16T15:51:56Z",
+    "ageGroup": "4–5 Tahun",
+    "duration": "1 Tahun Akademik",
+    "features": [
+      "Literasi & numerasi awal",
+      "Proyek & karya sederhana",
+      "Karakter & nilai moral",
+      "Kegiatan seni & gerak"
+    ],
+    "fullDescription": [
+      {
+        "_key": "fd2",
+        "_type": "block",
+        "children": [
+          {
+            "_key": "fd2s",
+            "_type": "span",
+            "marks": [],
+            "text": "Jenjang Kelompok A (TK A) di Zakiyatul Athfal mendampingi anak usia 4–5 tahun melalui pembelajaran tematik, proyek sederhana, dan bermain bermakna. Rincian kegiatan pada halaman ini bersifat gambaran umum — informasi resmi sekolah dapat ditanyakan langsung saat kunjungan."
+          }
+        ],
+        "markDefs": [],
+        "style": "normal"
+      }
+    ],
+    "isActive": true,
+    "order": 3,
+    "shortDescription": "Kelompok A untuk anak usia 4–5 tahun — pembelajaran tematik, proyek sederhana, dan bermain bermakna.",
+    "slug": {
+      "_type": "slug",
+      "current": "tk-a"
+    },
+    "title": "TK A — Kelompok A"
+  },
+  {
+    "_createdAt": "2026-12-14T08:30:42Z",
+    "_id": "program-contoh-tk-b",
+    "_rev": "P3b5wS5BM6ppwnRxDBGvJn",
+    "_type": "program",
+    "_updatedAt": "2026-12-16T15:51:56Z",
+    "ageGroup": "5–6 Tahun",
+    "duration": "1 Tahun Akademik",
+    "features": [
+      "Persiapan membaca, menulis & berhitung",
+      "Kebiasaan belajar & kemandirian",
+      "Bermain logika & pemecahan masalah",
+      "Orientasi transisi ke SD"
+    ],
+    "fullDescription": [
+      {
+        "_key": "fd3",
+        "_type": "block",
+        "children": [
+          {
+            "_key": "fd3s",
+            "_type": "span",
+            "marks": [],
+            "text": "Jenjang Kelompok B (TK B) di Zakiyatul Athfal adalah jenjang akhir untuk anak usia 5–6 tahun, mempersiapkan kesiapan anak memasuki sekolah dasar. Rincian kegiatan pada halaman ini bersifat gambaran umum — informasi resmi sekolah dapat ditanyakan langsung saat kunjungan."
+          }
+        ],
+        "markDefs": [],
+        "style": "normal"
+      }
+    ],
+    "isActive": true,
+    "order": 4,
+    "shortDescription": "Kelompok B untuk anak usia 5–6 tahun — jenjang akhir yang mempersiapkan kesiapan anak masuk sekolah dasar.",
+    "slug": {
+      "_type": "slug",
+      "current": "tk-b"
+    },
+    "title": "TK B — Kelompok B"
+  },
+  {
+    "_createdAt": "2026-12-16T15:05:40Z",
+    "_id": "program-montessori",
+    "_rev": "P3b5wS5BM6ppwnRxDBGvJn",
+    "_type": "program",
+    "_updatedAt": "2026-12-16T15:51:56Z",
+    "ageGroup": "Usia Dini",
+    "duration": "1 Tahun Akademik",
+    "features": [
+      "Aktivitas kehidupan praktis",
+      "Eksplorasi sensorik & motorik",
+      "Kemandirian dalam rutinitas tenang",
+      "Sosialisasi dalam kelompok kecil"
+    ],
+    "fullDescription": [
+      {
+        "_key": "fd0",
+        "_type": "block",
+        "children": [
+          {
+            "_key": "fd0s",
+            "_type": "span",
+            "marks": [],
+            "text": "Jenjang Montessori di Zakiyatul Athfal adalah langkah pertama dalam rangkaian program sekolah — anak-anak usia dini berlatih kemandirian melalui aktivitas kehidupan praktis dan eksplorasi sensorik dalam suasana yang tenang. Rincian kegiatan pada halaman ini bersifat gambaran umum — informasi resmi sekolah dapat ditanyakan langsung saat kunjungan."
+          }
+        ],
+        "markDefs": [],
+        "style": "normal"
+      }
+    ],
+    "isActive": true,
+    "order": 1,
+    "shortDescription": "Jenjang paling awal untuk anak usia dini — eksplorasi sensorik, aktivitas kehidupan praktis, dan kemandirian dalam suasana tenang.",
+    "slug": {
+      "_type": "slug",
+      "current": "montessori"
+    },
+    "title": "Montessori"
+  },
+  {
+    "_createdAt": "2026-12-13T07:05:17Z",
+    "_id": "siteSettings",
+    "_rev": "NpZ8HIVwdIuEpvQQPk4cQX",
+    "_type": "siteSettings",
+    "_updatedAt": "2026-12-16T16:04:06Z",
+    "address": "Perum Bumi Padma, Jl. Raya Pacet–Majalaya Km. 7, Desa Cipeujeuh, Kec. Pacet, Kab. Bandung, Jawa Barat 40385",
+    "seo": {
+      "defaultDescription": "Lembaga pendidikan anak usia dini swasta di Desa Cipeujeuh, Kec. Pacet, Kab. Bandung — jenjang dari Montessori hingga persiapan masuk sekolah dasar. Terdaftar dengan NPSN 70010575; akreditasi B menurut data Sekolah Kita Kemendikdasmen.",
+      "defaultTitle": "Zakiyatul Athfal — Montessori sampai Siap SD, Pacet, Kab. Bandung"
+    },
+    "siteDescription": "Lembaga pendidikan anak usia dini swasta di Desa Cipeujeuh, Kec. Pacet, Kab. Bandung — jenjang dari Montessori hingga persiapan masuk sekolah dasar. Terdaftar dengan NPSN 70010575; akreditasi B menurut data Sekolah Kita Kemendikdasmen.",
+    "siteName": "Zakiyatul Athfal",
+    "tagline": "Kelompok Belajar"
+  }
+]
