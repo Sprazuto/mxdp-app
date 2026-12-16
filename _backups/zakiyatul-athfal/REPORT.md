@@ -1,5 +1,30 @@
 # Zakiyatul Athfal — Work Log
 
+## 2026-12-17 — Aset asli sekolah (task_51d6154ecd24)
+
+CMS backup before mutation: `sanity-dataset-20261217-pre-real-assets.json` (24 docs).
+
+Owner meminta memprioritaskan data/gambar ASLI sekolah sebelum stok generik.
+Hasil riset sumber publik:
+
+| Sumber | Hasil |
+|---|---|
+| Profil Sekolah Kita Kemendikdasmen (sekolah.data.kemendikdasmen.go.id, NPSN 70010575) | **1 foto asli**: gedung + papan nama resmi sekolah — `file.data.kemendikdasmen.go.id/sekolahkita/70/7001/70010575-1.jpg` (diunggah operator sekolah; dipakai sebagai foto resmi milik sekolah) |
+| Google Maps / Business listing | Listing ada (-7.0906336, 107.7133233) — **nol foto pengguna**; hanya thumbnail Street View (hak cipta Google, tidak dipakai) |
+| Paudpedia, DaftarSekolah.net, sekolah.bandungkab.go.id, referensi Kemendikdasmen | Data teks saja, tidak ada foto |
+| Facebook / Instagram / berita lokal / Twibbonize | Tidak ditemukan akun/halaman sekolah ini ("RA Zakiyyatul Athfal" di Twibbonize adalah sekolah lain di Aceh) |
+
+Data asli yang dipakai (semua tercatat publik):
+- **Foto gedung resmi** → kartu environment ke-9 "Gedung Sekolah" (foto asli pertama di situs).
+- **Kepala Sekolah: Euis Nurjamilah, S.Ag** (Dapodik via daftarsekolah.net) → dokumen `teacher-kepala-sekolah`, badge inisial — nama asli TIDAK dipasangkan dengan foto stok.
+- **Kontak pendaftaran** dari banner sekolah di foto resmi: `contactPhone` = 0811-2153-894 (Bu Fera) / 0822-1695-0012 (Bu Lillis); `whatsappNumber` = 628112153894. Owner perlu memverifikasi nomor ini masih aktif.
+- Fakta registry lain yang sudah dipakai sebelumnya: NPSN 70010575, akreditasi B, yayasan Sarimekar Sejahtera, SK 421.1/1179.2-Disdik/2021, berdiri 15 Apr 2021.
+
+Stok generik tetap dipakai untuk 8 slot ruangan + 4 potret pendidik karena
+tidak ada foto asli interior/guru yang tersedia (plan B per instruksi).
+
+---
+
 ## 2026-12-16 — Foto lisensi-bebas untuk slot visual (task_a607cbc11130)
 
 CMS backup before mutation: `sanity-dataset-20261216-pre-photos.json` (6 docs).
