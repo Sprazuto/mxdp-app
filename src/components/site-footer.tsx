@@ -1,6 +1,6 @@
 import { NavLink as Link } from '@/components/nav-link'
 import { ArrowUpRight } from 'lucide-react'
-import { NAV_LINKS, whatsappHref } from '@/lib/site'
+import { NAV_LINKS, phoneEntries, whatsappHref } from '@/lib/site'
 import type { SiteInfo, SiteSocial } from '@/lib/site'
 import { PaperEdge, Sun } from '@/components/illustrations'
 
@@ -86,11 +86,17 @@ export function SiteFooter({ site }: { site: SiteInfo }) {
                     <a href={`mailto:${site.email}`}>{site.email}</a>
                   </li>
                 ) : null}
-                {site.phone ? (
-                  <li>
-                    <a href={`tel:${site.phone.replace(/\s/g, '')}`}>{site.phone}</a>
-                  </li>
-                ) : null}
+                {site.phone
+                  ? phoneEntries(site.phone).map((entry) => (
+                      <li key={entry.label}>
+                        {entry.tel ? (
+                          <a href={`tel:${entry.tel}`}>{entry.label}</a>
+                        ) : (
+                          entry.label
+                        )}
+                      </li>
+                    ))
+                  : null}
                 {waHref ? (
                   <li>
                     <a href={waHref} target="_blank" rel="noopener noreferrer">

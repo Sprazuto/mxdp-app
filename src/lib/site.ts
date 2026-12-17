@@ -134,6 +134,30 @@ export function whatsappHref(
   return `https://wa.me/${site.whatsappNumber}?text=${encodeURIComponent(message)}`
 }
 
+export interface PhoneEntry {
+  /* segment text exactly as authored, e.g. "0811-2153-894 (Bu Fera)" */
+  label: string
+  /* digits (plus a leading +) for the tel: href; null when the segment
+     carries no dialable number */
+  tel: string | null
+}
+
+/* CMS contactPhone is free text and may hold several numbers separated by
+   "/", ";" or "|". Each segment becomes its own tel: link — a single anchor
+   wrapping the raw string dials nothing useful. A lone number returns one
+   entry, so white-label sites keep the original rendering. */
+export function phoneEntries(phone: string | null | undefined): PhoneEntry[] {
+  if (!phone) return []
+  return phone
+    .split(/[/;|]+/)
+    .map((segment) => segment.trim())
+    .filter(Boolean)
+    .map((label) => {
+      const tel = label.replace(/[^\d+]/g, '')
+      return { label, tel: tel.length >= 3 ? tel : null }
+    })
+}
+
 export const NAV_LINKS = [
   { href: '#filosofi', label: 'Filosofi' },
   { href: '#program', label: 'Program' },

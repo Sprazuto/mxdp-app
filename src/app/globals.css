@@ -1122,7 +1122,7 @@ section { position: relative; }
 .contact-card__row { display: flex; gap: var(--sc-3); align-items: flex-start; font-size: var(--sc-t-sm); }
 .contact-card__row svg { width: 1.15rem; height: 1.15rem; flex: none; margin-top: 0.15em; color: var(--mx-pink-deep); }
 .contact-card__row strong { display: block; font-size: var(--sc-t-xs); letter-spacing: 0.06em; text-transform: uppercase; color: var(--sc-ink-soft); }
-.contact-card__row a { font-weight: 700; color: var(--sc-ink); text-decoration: none; }
+.contact-card__row a { display: block; width: fit-content; font-weight: 700; color: var(--sc-ink); text-decoration: none; }
 .contact-card__row a:hover { color: var(--mx-pink-deep); text-decoration: underline; }
 
 /* ---- form card ------------------------------------------------------------ */
@@ -1145,8 +1145,11 @@ section { position: relative; }
   border: 0; border-radius: var(--sc-r-pill);
   background: transparent; cursor: pointer;
   font-weight: 800; font-size: var(--sc-t-sm); color: var(--sc-ink-soft);
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.45em;
+  line-height: 1.25; text-align: center; text-wrap: balance;
   transition: background var(--sc-d-fast) var(--sc-ease-out), color var(--sc-d-fast), box-shadow var(--sc-d-fast);
 }
+.form-tabs button svg { width: 1em; height: 1em; flex: none; }
 .form-tabs button[aria-selected="true"] {
   background: var(--mx-sheen), var(--mx-peach); color: var(--sc-ink);
   box-shadow: var(--sc-e1), inset 0 0 0 1.5px color-mix(in oklab, var(--mx-peach-deep) 40%, transparent);
@@ -1252,6 +1255,16 @@ section { position: relative; }
 .field__err svg { width: 0.95em; height: 0.95em; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sc-4); }
 #kunjung { scroll-margin-top: calc(var(--mx-header-h) + 1.5rem); }
+@media (min-width: 861px) {
+  /* The visit/PPDB card rides the viewport while the steps column scrolls
+     past. Sticky — never fixed — so the parent grid row bounds it and the
+     section end releases it. A form taller than the available viewport
+     simply reaches its bottom when the row ends; no inner scroll, no trap. */
+  .admissions-form-col {
+    position: sticky;
+    top: calc(var(--mx-header-h) + var(--sc-5));
+  }
+}
 .radio-row { display: flex; gap: var(--sc-3); }
 .radio-pill {
   flex: 1; display: flex; align-items: center; justify-content: center; gap: var(--sc-2);
@@ -1561,7 +1574,6 @@ section { position: relative; }
   .nav-toggle { display: inline-flex; }
   .philosophy-lead { grid-template-columns: 1fr; gap: var(--sc-5); }
   .pillar-grid, .env-grid, .edu-grid { grid-template-columns: repeat(2, 1fr); }
-  .profile-grid { grid-template-columns: 1fr; gap: var(--sc-6); }
   .admissions-grid { grid-template-columns: 1fr; }
   .status-result { grid-template-columns: 1fr; }
   .safety-grid { grid-template-columns: 1fr; gap: var(--sc-6); align-content: center; }
@@ -1640,6 +1652,7 @@ section { position: relative; }
   [data-sc-pan] { transform: none !important; }
 
   .pillar-grid, .env-grid, .edu-grid { grid-template-columns: 1fr; }
+  .profile-grid { grid-template-columns: 1fr; gap: var(--sc-6); }
   .safety-list { display: flex; flex-direction: column; }
   .safety-inner { position: static; padding: var(--sc-9) 0; }
   .site-footer__grid { grid-template-columns: 1fr; gap: var(--sc-6); }

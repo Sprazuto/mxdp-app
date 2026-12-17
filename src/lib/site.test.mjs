@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { SITE, resolveDemoForms, resolveSite, resolveSiteUrl, whatsappHref } from './site.ts'
+import { phoneEntries, SITE, resolveDemoForms, resolveSite, resolveSiteUrl, whatsappHref } from './site.ts'
 import { DEFAULT_THEME } from './theme.ts'
 
 test('resolveSite(null) falls back to SITE defaults with null contacts', () => {
@@ -178,4 +178,45 @@ test('whatsappHref builds a wa.me link only when a number exists', () => {
     whatsappHref(site, 'Halo Sekolah'),
     'https://wa.me/6281234567890?text=Halo%20Sekolah'
   )
+})
+
+test('phoneEntries splits a combined contactPhone into separate dialable links', () => {
+  assert.deepEqual(
+    phoneEntries('0811-2153-894 (Bu Fera) / 0822-1695-0012 (Bu Lillis)'),
+    [
+      { label: '0811-2153-894 (Bu Fera)', tel: '08112153894' },
+      { label: '0822-1695-0012 (Bu Lillis)', tel: '082216950012' },
+    ]
+  )
+})
+
+test('phoneEntries keeps a single number as one entry (white-label unchanged)', () => {
+  assert.deepEqual(phoneEntries('022-1234-567'), [
+    { label: '022-1234-567', tel: '0221234567' },
+  ])
+  assert.deepEqual(phoneEntries(' +62 811-222-333 '), [
+    { label: '+62 811-222-333', tel: '+62811222333' },
+  ])
+})
+
+test('phoneEntries tolerates other separators, empty segments and missing input', () => {
+  assert.deepEqual(phoneEntries('08123 ; 08456 | 08789'), [
+    { label: '08123', tel: '08123' },
+    { label: '08456', tel: '08456' },
+    { label: '08789', tel: '08789' },
+  ])
+  assert.deepEqual(phoneEntries('08111 / / 08222 / '), [
+    { label: '08111', tel: '08111' },
+    { label: '08222', tel: '08222' },
+  ])
+  assert.deepEqual(phoneEntries(null), [])
+  assert.deepEqual(phoneEntries(undefined), [])
+  assert.deepEqual(phoneEntries(''), [])
+})
+
+test('phoneEntries flags segments without a dialable number', () => {
+  assert.deepEqual(phoneEntries('Telepon sekolah / 08111'), [
+    { label: 'Telepon sekolah', tel: null },
+    { label: '08111', tel: '08111' },
+  ])
 })
