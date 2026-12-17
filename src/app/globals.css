@@ -824,13 +824,36 @@ section { position: relative; }
 .act-profile { background: var(--mx-peach-soft); --act-deep: var(--mx-peach-deep); }
 .profile-grid {
   display: grid; grid-template-columns: 1fr 1fr; gap: var(--sc-8);
-  align-items: center;
+  align-items: start;
 }
 .profile-photo {
   margin: 0; border-radius: var(--sc-r-lg); overflow: hidden;
   border: 1.5px solid var(--sc-hairline); box-shadow: var(--sc-e2);
   rotate: -0.6deg;
 }
+@media (min-width: 861px) {
+  /* The copy column (label + display title + body + 10 fact cards) is far
+     taller than the media column. Centering left the photo floating
+     mid-section — the owner read it as "photo centered, text above".
+     Top-align it and let the whole media column (photo + map) ride the
+     viewport (same pattern as .admissions-form-col) so it stays beside the
+     copy while the facts scroll past; the single-column stack below 861px
+     keeps plain flow. */
+  .profile-media { position: sticky; top: calc(var(--mx-header-h) + var(--sc-5)); }
+}
+.profile-media { display: flex; flex-direction: column; gap: var(--sc-4); }
+.profile-map {
+  border-radius: var(--sc-r-lg); overflow: hidden;
+  border: 1.5px solid var(--sc-hairline); box-shadow: var(--sc-e2);
+  rotate: 0.5deg; background: var(--sc-surface);
+}
+.profile-map__leaflet { height: 15rem; width: 100%; }
+.profile-map__placeholder { height: 15rem; width: 100%; background: var(--mx-peach); }
+.profile-map__pin {
+  border-radius: 50%; background: var(--mx-pink-deep);
+  border: 3px solid #fffdf8; box-shadow: var(--sc-e1);
+}
+.profile-map__link { width: fit-content; display: inline-flex; align-items: center; gap: var(--sc-2); }
 .profile-photo img { display: block; width: 100%; height: auto; }
 .profile-facts {
   list-style: none; margin: var(--sc-3) 0 0; padding: 0;

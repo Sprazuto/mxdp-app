@@ -48,6 +48,7 @@ import {
   Sun as SunScene,
 } from '@/components/illustrations'
 import { AdmissionForms } from '@/components/admission-forms'
+import ProfileMap from '@/components/profile-map'
 import ScrollCraftMount from '@/components/ScrollCraftMount'
 
 /* ---------------------------------------------------------------- helpers - */
@@ -286,17 +287,35 @@ export default async function Home() {
                         .auto('format')
                         .url()
                     : null
-                  return img ? (
-                    <figure className="profile-photo" data-sc-in>
-                      <img
-                        src={img}
-                        alt={home.profile.image?.alt || fill(home.profile.title)}
-                        width={1200}
-                        height={900}
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    </figure>
+                  return img || site.mapsUrl ? (
+                    <div className="profile-media" data-sc-in>
+                      {img ? (
+                        <figure className="profile-photo">
+                          <img
+                            src={img}
+                            alt={home.profile.image?.alt || fill(home.profile.title)}
+                            width={1200}
+                            height={900}
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        </figure>
+                      ) : null}
+                      {site.mapsUrl ? (
+                        <>
+                          <ProfileMap label={fill(home.profile.title)} />
+                          <a
+                            href={site.mapsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mx-link profile-map__link"
+                          >
+                            <MapPin aria-hidden="true" />
+                            {fill(home.admission.mapsLabel)}
+                          </a>
+                        </>
+                      ) : null}
+                    </div>
                   ) : null
                 })()}
                 <div className="sc-stack" data-sc-in>
@@ -312,7 +331,10 @@ export default async function Home() {
                     <p className="sc-body">{em(home.profile.body)}</p>
                   ) : null}
                   {home.profile.facts.length ? (
-                    <ul className="profile-facts" data-sc-stagger="70">
+                    // data-sc-in is what the engine observes — without it the
+                    // staggered fact cards never receive .sc-in and stay
+                    // opacity:0 on desktop viewports.
+                    <ul className="profile-facts" data-sc-in data-sc-stagger="70">
                       {home.profile.facts.map((f) => (
                         <li key={`${f.value}-${f.label}`}>
                           <strong>{fill(f.value)}</strong>
