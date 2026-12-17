@@ -15,7 +15,7 @@ if (existsSync(envFile)) {
   }
 }
 
-const PORT = 3217
+const PORT = Number(process.env.PLAYWRIGHT_PORT ?? 3217)
 const baseURL = `http://127.0.0.1:${PORT}`
 
 export default defineConfig({

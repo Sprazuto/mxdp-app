@@ -53,7 +53,7 @@ export function Cloud({ className, style }: SvgProps) {
       />
       <path
         d="M42 66c-16 0-28-9-28-21 0-11 9-19 20-20C40 13 54 6 70 8c13-6 34-4 44 6 17-2 34 7 38 21 14 2 24 9 24 19 0 8-8 12-20 12H42Z"
-        fill="#ddccf7" opacity="0.55" transform="translate(0 10) scale(1 0.22)"
+        fill="#ddccf7" opacity="0.55" transform="translate(0 51.5) scale(1 0.22)"
       />
     </svg>
   )

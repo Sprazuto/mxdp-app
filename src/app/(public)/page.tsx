@@ -34,7 +34,7 @@ import {
   resolveHomePage,
   teachersFallback,
 } from '@/content/defaults'
-import { whatsappHref } from '@/lib/site'
+import { phoneEntries, whatsappHref } from '@/lib/site'
 import { getSite } from '@/lib/site-server'
 import {
   Butterfly,
@@ -621,7 +621,11 @@ export default async function Home() {
                       <Phone aria-hidden="true" />
                       <div>
                         <strong>{fill(home.admission.phoneLabel)}</strong>
-                        <a href={`tel:${site.phone.replace(/\s/g, '')}`}>{site.phone}</a>
+                        {phoneEntries(site.phone).map((entry) => (
+                          <a key={entry.label} href={entry.tel ? `tel:${entry.tel}` : undefined}>
+                            {entry.label}
+                          </a>
+                        ))}
                       </div>
                     </div>
                   ) : null}
@@ -675,7 +679,7 @@ export default async function Home() {
                 </div>
               </div>
 
-              <div data-sc-in>
+              <div className="admissions-form-col" data-sc-in>
                 <AdmissionForms programs={programList} site={site} />
               </div>
             </div>

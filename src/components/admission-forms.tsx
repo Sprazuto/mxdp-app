@@ -610,7 +610,7 @@ export function AdmissionForms({ programs, site }: { programs: Program[]; site: 
           aria-controls={`${uid}-panel`}
           onClick={() => setTab('visit')}
         >
-          <CalendarDays aria-hidden="true" style={{ width: '1em', height: '1em', verticalAlign: '-0.15em' }} />{' '}
+          <CalendarDays aria-hidden="true" />
           Jadwalkan Kunjungan
         </button>
         <button
