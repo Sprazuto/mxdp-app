@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "skills": {
+    "implement-change": {
+      "source": "cloudflare/vinext",
+      "sourceType": "github",
+      "skillPath": ".agents/skills/implement-change/SKILL.md",
+      "computedHash": "f5a8eb2c83e3c95b108b0f7741609338370dd6c5ae81fbfc2dd225c2c9351456"
+    },
+    "issue-triage": {
+      "source": "cloudflare/vinext",
+      "sourceType": "github",
+      "skillPath": ".agents/skills/issue-triage/SKILL.md",
+      "computedHash": "955a0db64d4dab20ac2dfa00a61a2a38ee2be9f9b3e0a4a208d63a3be5fb7d79"
+    },
+    "migrate-to-vinext": {
+      "source": "cloudflare/vinext",
+      "sourceType": "github",
+      "skillPath": ".agents/skills/migrate-to-vinext/SKILL.md",
+      "computedHash": "e17c9e7c555db4988cea07b0e366b06ce90f809bedfcceb93c132618b226b29a"
+    }
+  }
+}
