@@ -19,6 +19,8 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
   const isAdmin = pathname.startsWith('/admin')
   const isAdminLogin = pathname === '/admin/login'
+  const isStaf = pathname === '/staf' || pathname.startsWith('/staf/')
+  const isStafLogin = pathname === '/staf/login'
   const isParentLogin = pathname === PARENT_LOGIN_PATH
   const isDashboard =
     pathname === PARENT_DASHBOARD_PATH || pathname.startsWith(`${PARENT_DASHBOARD_PATH}/`)
@@ -43,10 +45,12 @@ export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   if (!url || !anonKey) {
-    if (isAdminLogin || isParentLogin) return NextResponse.next()
+    if (isAdminLogin || isStafLogin || isParentLogin) return NextResponse.next()
     const target = isAdmin
       ? '/admin/login?error=config'
-      : `${PARENT_LOGIN_PATH}?error=config`
+      : isStaf
+        ? '/staf/login?error=config'
+        : `${PARENT_LOGIN_PATH}?error=config`
     return NextResponse.redirect(new URL(target, request.url))
   }
 
@@ -86,6 +90,25 @@ export async function proxy(request: NextRequest) {
     return response
   }
 
+  /* Staff portal: the edge can only check "signed in?" — whether the user
+     is actually a staff member requires the staff-table lookup, which
+     requireStaff does on every page and action (the real boundary). */
+  if (isStaf) {
+    if (isStafLogin) {
+      if (user) {
+        const next = request.nextUrl.searchParams.get('next')
+        const target = next && next.startsWith('/staf') ? next : '/staf'
+        return NextResponse.redirect(new URL(target, request.url))
+      }
+      return response
+    }
+    if (!user) {
+      const next = pathname === '/staf' ? '' : `?next=${encodeURIComponent(pathname)}`
+      return NextResponse.redirect(new URL(`/staf/login${next}`, request.url))
+    }
+    return response
+  }
+
   // Parent portal paths: /pendaftaran/masuk and /dasbor.
   if (isParentLogin) {
     if (user) {
@@ -108,6 +131,7 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     '/admin/:path*',
+    '/staf/:path*',
     '/dasbor/:path*',
     '/pendaftaran/masuk',
     '/pendaftaran/atur-sandi',
