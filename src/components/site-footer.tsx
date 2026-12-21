@@ -75,6 +75,9 @@ export function SiteFooter({ site }: { site: SiteInfo }) {
               <li>
                 <Link href="/pendaftaran/masuk">Masuk</Link>
               </li>
+              <li>
+                <Link href="/staf">Portal Staf</Link>
+              </li>
             </ul>
           </div>
           <div>
