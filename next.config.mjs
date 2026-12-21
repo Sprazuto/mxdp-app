@@ -9,15 +9,18 @@ const isDev = process.env.NODE_ENV === 'development'
    upgrade-insecure-requests is prod-only so http://localhost keeps working.
    core.sanity-cdn.com serves Sanity Studio's bridge script and
    design-system-static.sanity.io its Inter font — both required by the
-   embedded Studio at /studio; exact origins, no wildcards. */
+   embedded Studio at /studio; exact origins, no wildcards.
+   challenges.cloudflare.com serves the Turnstile api.js (script-src) and
+   the widget iframe (frame-src) used by the admission forms. */
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://core.sanity-cdn.com`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://core.sanity-cdn.com https://challenges.cloudflare.com`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' blob: data: https://cdn.sanity.io https://*.tile.openstreetmap.org",
   "font-src 'self' data: https://design-system-static.sanity.io",
   `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.sanity.io wss://*.sanity.io${isDev ? ' ws:' : ''}`,
   "media-src 'self'",
+  "frame-src 'self' https://challenges.cloudflare.com",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",

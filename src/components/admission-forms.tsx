@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { NavLink as Link } from '@/components/nav-link'
 import {
@@ -17,7 +17,14 @@ import { whatsappHref } from '@/lib/site'
 import type { SiteInfo } from '@/lib/site'
 import { DatePicker, FormSelect, todayIso } from '@/components/form-controls'
 import { SubmitButton } from '@/components/submit-button'
+import { TurnstileWidget } from '@/components/turnstile-widget'
+import type { TurnstileWidgetHandle } from '@/components/turnstile-widget'
 import type { Program } from '@/types'
+
+/* Turnstile sitekey is inlined at build time. When it is unset the widget
+   is not rendered; the API still enforces verification server-side, so a
+   non-demo deploy without the key fails closed (503), never open. */
+const TURNSTILE_SITEKEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
 
 type Status = 'idle' | 'submitting' | 'success' | 'error' | 'demo'
 type FieldErrors = Record<string, string>
@@ -171,6 +178,9 @@ function VisitForm({ site }: { site: SiteInfo }) {
   const [errors, setErrors] = useState<FieldErrors>({})
   const [status, setStatus] = useState<Status>('idle')
   const [serverMsg, setServerMsg] = useState('')
+  const captchaRef = useRef<TurnstileWidgetHandle>(null)
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+  const captchaRequired = !site.demoForms && Boolean(TURNSTILE_SITEKEY)
 
   const set = (k: keyof VisitValues) => (e: { target: { value: string } }) =>
     setValues((v) => ({ ...v, [k]: e.target.value }))
@@ -189,12 +199,21 @@ function VisitForm({ site }: { site: SiteInfo }) {
       setStatus('demo')
       return
     }
+    if (captchaRequired && !captchaToken) {
+      setServerMsg('Verifikasi keamanan belum selesai. Tunggu sebentar lalu kirim ulang.')
+      setStatus('error')
+      return
+    }
     setStatus('submitting')
     try {
       const res = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...parsed.data, website: values.website }),
+        body: JSON.stringify({
+          ...parsed.data,
+          website: values.website,
+          'cf-turnstile-response': captchaToken ?? '',
+        }),
       })
       const body = (await res.json().catch(() => ({}))) as {
         message?: string
@@ -202,6 +221,8 @@ function VisitForm({ site }: { site: SiteInfo }) {
         success?: boolean
       }
       if (!res.ok || !body.success) {
+        // The token is single-use — any completed attempt needs a fresh one.
+        captchaRef.current?.reset()
         setErrors(flattenServerErrors(body.errors))
         setServerMsg(body.message || 'Terjadi kesalahan. Silakan coba lagi.')
         setStatus('error')
@@ -209,6 +230,7 @@ function VisitForm({ site }: { site: SiteInfo }) {
       }
       setStatus('success')
     } catch {
+      captchaRef.current?.reset()
       setServerMsg('Tidak dapat terhubung ke server. Periksa koneksi Anda lalu coba lagi.')
       setStatus('error')
     }
@@ -328,6 +350,14 @@ function VisitForm({ site }: { site: SiteInfo }) {
           onChange={set('website')}
         />
       </div>
+      {captchaRequired && TURNSTILE_SITEKEY ? (
+        <TurnstileWidget
+          ref={captchaRef}
+          sitekey={TURNSTILE_SITEKEY}
+          action="contact"
+          onToken={setCaptchaToken}
+        />
+      ) : null}
       <div className="form-foot">
         <SubmitButton
           pending={status === 'submitting'}
@@ -367,6 +397,9 @@ function PpdbForm({ programs, site }: { programs: Program[]; site: SiteInfo }) {
   const [status, setStatus] = useState<Status>('idle')
   const [serverMsg, setServerMsg] = useState('')
   const [regNo, setRegNo] = useState('')
+  const captchaRef = useRef<TurnstileWidgetHandle>(null)
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+  const captchaRequired = !site.demoForms && Boolean(TURNSTILE_SITEKEY)
 
   const set = (k: keyof PpdbValues) => (e: { target: { value: string } }) =>
     setValues((v) => ({ ...v, [k]: e.target.value }))
@@ -394,12 +427,21 @@ function PpdbForm({ programs, site }: { programs: Program[]; site: SiteInfo }) {
       setStatus('demo')
       return
     }
+    if (captchaRequired && !captchaToken) {
+      setServerMsg('Verifikasi keamanan belum selesai. Tunggu sebentar lalu kirim ulang.')
+      setStatus('error')
+      return
+    }
     setStatus('submitting')
     try {
       const res = await fetch('/api/ppdb', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...parsed.data, website: values.website }),
+        body: JSON.stringify({
+          ...parsed.data,
+          website: values.website,
+          'cf-turnstile-response': captchaToken ?? '',
+        }),
       })
       const body = (await res.json().catch(() => ({}))) as {
         message?: string
@@ -408,6 +450,8 @@ function PpdbForm({ programs, site }: { programs: Program[]; site: SiteInfo }) {
         registrationNumber?: string
       }
       if (!res.ok || !body.success) {
+        // The token is single-use — any completed attempt needs a fresh one.
+        captchaRef.current?.reset()
         setErrors(flattenServerErrors(body.errors))
         setServerMsg(body.message || 'Terjadi kesalahan. Silakan coba lagi.')
         setStatus('error')
@@ -416,6 +460,7 @@ function PpdbForm({ programs, site }: { programs: Program[]; site: SiteInfo }) {
       setRegNo(body.registrationNumber || '')
       setStatus('success')
     } catch {
+      captchaRef.current?.reset()
       setServerMsg('Tidak dapat terhubung ke server. Periksa koneksi Anda lalu coba lagi.')
       setStatus('error')
     }
@@ -576,6 +621,14 @@ function PpdbForm({ programs, site }: { programs: Program[]; site: SiteInfo }) {
           onChange={set('website')}
         />
       </div>
+      {captchaRequired && TURNSTILE_SITEKEY ? (
+        <TurnstileWidget
+          ref={captchaRef}
+          sitekey={TURNSTILE_SITEKEY}
+          action="ppdb"
+          onToken={setCaptchaToken}
+        />
+      ) : null}
       <div className="form-foot">
         <SubmitButton
           pending={status === 'submitting'}
