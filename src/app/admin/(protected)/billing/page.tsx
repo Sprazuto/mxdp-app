@@ -15,6 +15,8 @@ import {
 } from '@/lib/billing/core'
 import { AdminFilters } from '@/components/admin/AdminFilters'
 import { AdminPagination, StatusChip } from '@/components/admin/ui'
+import { ReportDownload } from '@/components/report-download'
+import { monthToDateRange } from '@/lib/export/core'
 
 export const metadata: Metadata = { title: 'Tagihan — Panel Admin' }
 
@@ -134,6 +136,19 @@ export default async function BillingPage({
           q={q}
         />
       )}
+
+      <ReportDownload
+        title="Unduh Rekap Keuangan"
+        defaultFrom={monthToDateRange(today).from}
+        defaultTo={today}
+        reports={[
+          {
+            id: 'keuangan',
+            label: 'Invoice & pembayaran',
+            path: '/admin/export/keuangan',
+          },
+        ]}
+      />
     </div>
   )
 }

@@ -26,6 +26,15 @@ function parseEqFilters(searchParams) {
     if (value.startsWith('lt.')) {
       filters.push([key, 'lt', decodeURIComponent(value.slice(3))])
     }
+    if (value.startsWith('lte.')) {
+      filters.push([key, 'lte', decodeURIComponent(value.slice(4))])
+    }
+    if (value.startsWith('gt.')) {
+      filters.push([key, 'gt', decodeURIComponent(value.slice(3))])
+    }
+    if (value.startsWith('gte.')) {
+      filters.push([key, 'gte', decodeURIComponent(value.slice(4))])
+    }
     if (value.startsWith('not.in.')) {
       // not.in.(a,b,c) — used by the activity target pruning delete.
       const inner = value.slice(7).replace(/^\(|\)$/g, '')
@@ -42,6 +51,9 @@ function rowMatches(row, filters) {
     if (op === 'not_in') return !val.includes(String(row[col]))
     if (op === 'neq') return String(row[col]) !== val
     if (op === 'lt') return String(row[col]) < val
+    if (op === 'lte') return String(row[col]) <= val
+    if (op === 'gt') return String(row[col]) > val
+    if (op === 'gte') return String(row[col]) >= val
     return String(row[col]) === val
   })
 }
@@ -98,7 +110,8 @@ function applyOrder(rows, orderParam) {
  *   tables: {registrations: object[], registration_documents: object[],
  *            registration_parents: object[], invoices: object[],
  *            invoice_payments: object[], attendance_entries: object[],
- *            activity_posts: object[], activity_post_targets: object[]},
+ *            activity_posts: object[], activity_post_targets: object[],
+ *            staff: object[], staff_attendance: object[], rombel: object[]},
  *   objects: Map<string, {bytes: Buffer, contentType: string|null}>,
  *   overrides: Array<(req: {method: string, path: string, searchParams: URLSearchParams, headers: object, body: Buffer}) => ({status: number, body?: any, headers?: object} | void)>,
  *   close: () => Promise<void>
@@ -117,6 +130,9 @@ export async function startFakeSupabase() {
       attendance_entries: [],
       activity_posts: [],
       activity_post_targets: [],
+      staff: [],
+      staff_attendance: [],
+      rombel: [],
     },
     // Auth user records for /auth/v1/admin/users* — GoTrue's admin surface.
     authUsers: [],

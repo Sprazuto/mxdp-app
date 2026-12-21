@@ -18,6 +18,8 @@ import {
   staffDataClient,
 } from '@/lib/staff/data'
 import { RekapControls } from '@/components/staff/StaffControls'
+import { ReportDownload } from '@/components/report-download'
+import { monthToDateRange } from '@/lib/export/core'
 import { StatusChip } from '@/components/admin/ui'
 import {
   ATTENDANCE_SESSIONS,
@@ -81,6 +83,32 @@ export default async function StaffRekapPage({
       </div>
 
       <RekapControls date={date} session={session} />
+
+      <ReportDownload
+        title="Unduh Rekap"
+        defaultFrom={monthToDateRange(todayWibIso()).from}
+        defaultTo={todayWibIso()}
+        rombelOptions={rombels.map((r) => ({ value: r.id, label: r.name }))}
+        reports={[
+          {
+            id: 'absensi-siswa',
+            label: 'Absensi siswa per rombel',
+            path: '/staf/export/absensi-siswa',
+            usesRombel: true,
+            usesSession: true,
+          },
+          {
+            id: 'absensi-staf',
+            label: 'Absensi staf',
+            path: '/staf/export/absensi-staf',
+          },
+          {
+            id: 'keuangan',
+            label: 'Keuangan (invoice & pembayaran)',
+            path: '/staf/export/keuangan',
+          },
+        ]}
+      />
 
       <section className="mx-card adm-docs" aria-labelledby="stf-recap-rombel">
         <h2 id="stf-recap-rombel">Per rombel</h2>
