@@ -49,17 +49,17 @@ test('ringkasan PDF route serves a labeled placeholder for file-less docs', asyn
   request,
 }) => {
   await page.goto('/legalitas')
-  const href = await page
+  const link = page
     .locator('.legal-card__foot a[href^="/legalitas/ringkasan/"]')
     .first()
-    .getAttribute('href')
-  if (!href) {
+  if ((await link.count()) === 0) {
     // No registry-only docs (empty state or all files uploaded) — a
     // fabricated id must still 404 instead of inventing a document.
     const missing = await request.get('/legalitas/ringkasan/does-not-exist')
     expect(missing.status()).toBe(404)
     return
   }
+  const href = await link.getAttribute('href')
   const res = await request.get(href)
   expect(res.status()).toBe(200)
   expect(res.headers()['content-type']).toContain('application/pdf')
