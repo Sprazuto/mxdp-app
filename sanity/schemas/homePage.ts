@@ -1,6 +1,6 @@
 import { defineField, defineType } from 'sanity'
 import { HOME_ICON_KEYS, HOME_ICON_LABELS } from '../../src/content/icons'
-import { provenanceField, withProvenancePreview } from './provenance'
+import { provenanceField } from './provenance'
 
 const iconOptions = HOME_ICON_KEYS.map((key) => ({
   title: HOME_ICON_LABELS[key],
@@ -157,8 +157,7 @@ export const homePage = defineType({
                 provenanceField(),
               ],
               preview: {
-                select: { title: 'name', media: 'image', provenance: 'provenance' },
-                prepare: withProvenancePreview,
+                select: { title: 'name', media: 'image' },
               },
             },
           ],
@@ -197,8 +196,7 @@ export const homePage = defineType({
                 provenanceField(),
               ],
               preview: {
-                select: { title: 'title', provenance: 'provenance' },
-                prepare: withProvenancePreview,
+                select: { title: 'title' },
               },
             },
           ],

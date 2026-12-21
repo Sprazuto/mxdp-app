@@ -11,7 +11,7 @@ import {
   resolvePrograms,
 } from '../../content/defaults.ts'
 import { resolveSite } from '../site.ts'
-import { programContohTemplate } from '../../../sanity/templates.ts'
+import { programOperationalTemplate } from '../../../sanity/templates.ts'
 
 /* Shaped exactly like `*[_type == "siteSettings"][0] {...}` in queries.ts. */
 const siteSettingsFixture = {
@@ -37,8 +37,8 @@ const homePageFixture = {
       'Fotokopi kartu keluarga',
       'Pas foto anak 3×4',
     ],
-    scheduleNote: 'Pendaftaran dibuka setiap hari kerja (contoh)',
-    feeNote: 'Biaya dibayarkan per semester (contoh)',
+    scheduleNote: 'Pendaftaran dibuka setiap hari kerja',
+    feeNote: 'Biaya dibayarkan per semester',
   },
 }
 
@@ -52,8 +52,8 @@ const programFixture = {
   duration: '1 tahun ajaran',
   ageGroup: '2–4 Tahun',
   features: ['Kemandirian & rutinitas harian'],
-  schedule: 'Senin–Jumat, 07.30–11.30 (contoh — bukan jadwal resmi)',
-  fee: 'SPP Rp 350.000/bulan (contoh — bukan ketetapan resmi)',
+  schedule: 'Senin–Jumat, 07.30–11.30',
+  fee: 'SPP Rp 350.000/bulan',
   requirements: ['Fotokopi akta kelahiran', 'Fotokopi kartu keluarga'],
   isActive: true,
   order: 1,
@@ -76,9 +76,9 @@ test('CMS admission operational fields reach the render gate', () => {
   ])
   assert.equal(
     home.admission.scheduleNote,
-    'Pendaftaran dibuka setiap hari kerja (contoh)'
+    'Pendaftaran dibuka setiap hari kerja'
   )
-  assert.equal(home.admission.feeNote, 'Biaya dibayarkan per semester (contoh)')
+  assert.equal(home.admission.feeNote, 'Biaya dibayarkan per semester')
   // Same condition page.tsx uses to render .admissions-info.
   const gate =
     home.admission.requirements.length ||
@@ -120,13 +120,14 @@ test('resolvePrograms falls back only when the CMS has no programs', () => {
   assert.equal(resolvePrograms([programFixture])[0].title, 'Kelompok Bermain')
 })
 
-test('contoh template is creation-only, inactive, and fully marked', () => {
-  const t = programContohTemplate
+test('operational template is creation-only, inactive, and marker-free', () => {
+  const t = programOperationalTemplate
   assert.equal(t.schemaType, 'program')
   assert.equal(t.value.isActive, false)
-  // Every user-facing estimate carries the "(contoh" marker — never reads as
-  // a ketetapan resmi.
+  // No user-facing value may carry a contoh/dummy marker — placeholder
+  // estimates must read as ordinary content.
   for (const value of [
+    t.title,
     t.value.title,
     t.value.shortDescription,
     t.value.duration,
@@ -136,11 +137,11 @@ test('contoh template is creation-only, inactive, and fully marked', () => {
     ...t.value.features,
     ...t.value.requirements,
   ]) {
-    assert.match(value, /contoh/i)
+    assert.doesNotMatch(value, /contoh|dummy/i)
   }
   // Template output flows through the same resolver as a live doc.
   const [p] = resolvePrograms([
-    { _id: 'draft', slug: { current: 'contoh' }, ...t.value },
+    { _id: 'draft', slug: { current: 'draft-program' }, ...t.value },
   ])
   assert.ok(p.schedule && p.fee && p.requirements.length)
 })

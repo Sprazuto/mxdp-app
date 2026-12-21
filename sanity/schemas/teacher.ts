@@ -1,5 +1,5 @@
 import { defineField, defineType } from 'sanity'
-import { provenanceField, withProvenancePreview } from './provenance'
+import { provenanceField } from './provenance'
 
 export const teacher = defineType({
   name: 'teacher',
@@ -95,8 +95,6 @@ export const teacher = defineType({
       title: 'name',
       subtitle: 'role',
       media: 'photo',
-      provenance: 'provenance',
     },
-    prepare: withProvenancePreview,
   },
 })
