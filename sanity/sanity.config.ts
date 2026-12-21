@@ -2,7 +2,7 @@ import { defineConfig } from 'sanity'
 import { structureTool } from 'sanity/structure'
 import type { StructureResolver } from 'sanity/structure'
 import { schemaTypes, SINGLETON_TYPES } from './schemas/index'
-import { initialValueTemplates, programContohTemplate } from './templates'
+import { initialValueTemplates, programOperationalTemplate } from './templates'
 
 const projectId = process.env.NEXT_PUBLIC_SANITY_PROJECT_ID || ''
 const dataset = process.env.NEXT_PUBLIC_SANITY_DATASET || 'production'
@@ -26,16 +26,16 @@ const structure: StructureResolver = (S) =>
         (item) => !SINGLETON_TYPES.includes(item.getId() ?? '')
       ),
       S.divider(),
-      /* Opt-in contoh template — opens a NEW program draft prefilled with
-         "(contoh)"-marked operational estimates; existing docs untouched. */
+      /* Opt-in operational template — opens a NEW program draft prefilled
+         with plain operational estimates; existing docs untouched. */
       S.listItem()
-        .title(programContohTemplate.title)
-        .id(programContohTemplate.id)
+        .title(programOperationalTemplate.title)
+        .id(programOperationalTemplate.id)
         .child(
           S.editor()
             .schemaType('program')
-            .initialValueTemplate(programContohTemplate.id)
-            .title(programContohTemplate.title)
+            .initialValueTemplate(programOperationalTemplate.id)
+            .title(programOperationalTemplate.title)
         ),
     ])
 

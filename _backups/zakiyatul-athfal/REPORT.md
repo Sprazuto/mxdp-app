@@ -1,5 +1,33 @@
 # Zakiyatul Athfal — Work Log
 
+## 2026-12-21 — Hapus semua penanda "contoh" dari tampilan (task_d3262a88c54d)
+
+CMS backup before mutation: `sanity-dataset-20261221-pre-marker-cleanup.json` (42 docs).
+
+Keputusan owner: konten dummy boleh tetap untuk show, tapi TIDAK ada penanda
+"contoh"/"dummy" yang terlihat di mana pun — termasuk preview Studio. Migrasi
+`scripts/clean-contoh-markers.mjs` menulis ulang string field yang memuat
+marker "(contoh …)" menjadi teks wajar tanpa marker:
+
+- `homePage.admission.feeNote` — "(contoh — bukan ketetapan resmi)" dihapus
+- `homePage.admission.scheduleNote` — "(contoh — bukan jadwal resmi)" dihapus
+- `homePage.admission.requirements[0..2]` — sufiks "(contoh)" dihapus
+- `program-contoh-kelompok-bermain` — `schedule`, `fee`, `requirements[0..2]`
+- `program-contoh-tk-a` — `schedule`, `fee`, `requirements[0..2]`
+- `program-contoh-tk-b` — `schedule`, `fee`, `requirements[0..2]`
+- `program-montessori` — `schedule`, `fee`, `requirements[0..2]`
+
+Yang SENGAJA dipertahankan: field internal `provenance` (16 item `contoh` +
+`terverifikasi`), `_id` dokumen `program-contoh-*` (tidak pernah dirender —
+slug bersih), seluruh nilai terverifikasi. Kode: prefiks preview `(contoh)`
+(`withProvenancePreview`) dihapus dari `provenance.ts`/`homePage.ts`/
+`teacher.ts`; field provenance tetap ada dengan label netral "Status konten";
+`provenance` dikeluarkan dari proyeksi GROQ publik teacher; template Studio
+diganti `programOperationalTemplate` (judul & nilai bebas marker, `isActive:
+false` tetap menjaga draft keluar dari query publik).
+
+---
+
 ## 2026-12-21 — Penanda `provenance` konten contoh (task_411a0e1236be)
 
 CMS backup before mutation: `sanity-dataset-20261221-pre-contoh-provenance.json` (42 docs).

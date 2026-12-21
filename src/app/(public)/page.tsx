@@ -376,7 +376,7 @@ export default async function Home() {
               </div>
 
               {programList.map((p: Program, i: number) => (
-                <article key={p._id} className="program-card">
+                <article key={p.slug?.current ?? p.title} className="program-card">
                   <div className="program-card__art">
                     <span className={`mx-chip ${PROGRAM_TONE[i % PROGRAM_TONE.length]} program-card__age`}>
                       {p.ageGroup}
@@ -541,7 +541,7 @@ export default async function Home() {
                   .auto('format')
                   .url()
                 return (
-                  <article key={t._id} className="edu-card">
+                  <article key={t.slug?.current ?? t.name} className="edu-card">
                     {photo ? (
                       <img
                         className="edu-card__photo"
@@ -752,7 +752,13 @@ export default async function Home() {
               </div>
 
               <div className="admissions-form-col" data-sc-in>
-                <AdmissionForms programs={programList} site={site} />
+                <AdmissionForms
+                  programs={programList.map((p) => ({
+                    title: p.title,
+                    ageGroup: p.ageGroup,
+                  }))}
+                  site={site}
+                />
               </div>
             </div>
           </div>
