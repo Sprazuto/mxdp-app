@@ -231,6 +231,25 @@ export const homePage = defineType({
         str('whatsappLabel', 'Label tombol WhatsApp'),
         str('mapsLabel', 'Label tombol Google Maps'),
         txt('emptyNote', 'Catatan saat belum ada kontak langsung'),
+        defineField({
+          name: 'requirements',
+          title: 'Syarat Pendaftaran',
+          description:
+            'Opsional — daftar syarat admisi umum, mis. "Fotokopi akta kelahiran". Tampil hanya bila diisi.',
+          type: 'array',
+          of: [{ type: 'string' }],
+          options: { layout: 'tags' },
+        }),
+        txt(
+          'scheduleNote',
+          'Catatan jadwal admisi',
+          'Opsional — contoh: "PPDB dibuka Maret–Juni". Tampil hanya bila diisi.'
+        ),
+        txt(
+          'feeNote',
+          'Catatan biaya',
+          'Opsional — contoh: "Uang pangkal Rp …, SPP Rp …/bulan". Hanya angka resmi yang disetujui owner.'
+        ),
       ],
     }),
     defineField({

@@ -250,6 +250,9 @@ export const HOME_PAGE_DEFAULTS: HomePageContent = {
     emptyNote:
       'Sampaikan lewat formulir kunjungan di samping — kami segera ' +
       'menghubungi Anda.',
+    requirements: [],
+    scheduleNote: null,
+    feeNote: null,
   },
   closing: {
     title: 'Pagi yang baik untuk memulai.',
@@ -448,6 +451,13 @@ export function resolveHomePage(cms: HomePage | null | undefined): HomePageConte
       ),
       mapsLabel: pick(cms?.admission?.mapsLabel, d.admission.mapsLabel),
       emptyNote: pick(cms?.admission?.emptyNote, d.admission.emptyNote),
+      /* Optional operational info — no defaults; renders only when the CMS
+         carries real (owner-verified) values. */
+      requirements: (cms?.admission?.requirements ?? [])
+        .map((r) => nonEmpty(r))
+        .filter((r): r is string => Boolean(r)),
+      scheduleNote: nonEmpty(cms?.admission?.scheduleNote),
+      feeNote: nonEmpty(cms?.admission?.feeNote),
     },
     closing: {
       title: pick(cms?.closing?.title, d.closing.title),
@@ -466,6 +476,22 @@ export function resolveHomePage(cms: HomePage | null | undefined): HomePageConte
       ),
     },
   }
+}
+
+/* Normalizes the optional operational fields a program doc carries from the
+   CMS: blank strings and empty arrays collapse to null/[] so the card meta
+   block renders nothing until real values exist. CMS docs win; the neutral
+   fallback set only appears when the CMS has no programs at all. */
+export function resolvePrograms(cms: Program[] | null | undefined): Program[] {
+  const list = (cms ?? []).map((p) => ({
+    ...p,
+    schedule: nonEmpty(p.schedule),
+    fee: nonEmpty(p.fee),
+    requirements: (p.requirements ?? [])
+      .map((r) => nonEmpty(r))
+      .filter((r): r is string => Boolean(r)),
+  }))
+  return list.length ? list : programsFallback
 }
 
 /* --------------------- Program & teacher fallbacks --------------------- */

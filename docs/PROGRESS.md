@@ -763,3 +763,103 @@
 - **Tes:** `npx playwright test e2e/smoke.spec.ts` — `SITE_NAME` kini mengikuti env yang sama dengan `src/lib/site.ts`; `playwright.config.ts` memuat `.env.local` untuk proses test.
 - **Verifikasi:** tsc clean, eslint 0 error, unit 326/326, build OK, Playwright 98/98 (snapshot header diregenerasi), Masuk CTA 44px desktop / 52px mobile, tidak ada tautan wa.me/tel/mailto, tidak ada teks "Sekolah Ceria"/"MXDP" pada halaman.
 - **Gaps:** var env Vercel produksi belum di-set (perlu dashboard/CLI Vercel); domain produksi klien belum ada; tidak ada kontak/jam/logo resmi sampai owner mengisi di Studio.
+
+## 2026-12-21: Phase 5 — Content Lifecycle CLI + Verified-Data Guard + Security Check
+
+### Completed Tasks
+- ✅ **`scripts/client-content.mjs`** — siklus hidup konten Sanity per klien via file JSON:
+  `export` (snapshot read-only, auto-tag provenance dari manifest + marker contoh), `validate`
+  (offline: target, tipe terkelola, `_id` unik, provenance, field sistem terlarang, pola secret
+  `sbp_`/`sk…`/JWT/`sb_secret_`/`re_…` ditolak), `preview` (diff plan read-only), `apply`
+  (`--yes` wajib; backup terverifikasi 0600+sha256 dulu — file backup adalah file konten valid →
+  restore = apply; update via patch SET/UNSET non-destruktif + `unset` eksplisit; create via
+  createOrReplace → idempoten; verifikasi nilai pasca-mutasi), `verify`/`unverify` (manifest).
+  Guard: target file harus == env projectId/dataset (+`--expect-*`), dokumen di manifest
+  verified menolak provenance non-verified, `drafts.*` ditolak, tidak ada op delete.
+- ✅ **Format & template:** `clients/content.schema.json`, `clients/verified.schema.json`,
+  `clients/example.content.json` (seed demo realistis — kontak +62 800-0000-*, marker "(Contoh)"
+  di field identitas agar ikut `dummy:clean --with-sanity`, durasi/jadwal ditandai "contoh —
+  bukan ketetapan resmi"). `.gitignore` memperbolehkan ketiganya; `clients/zakiyatul-athfal.
+  verified.json` lokal (gitignored) menandai 11 dokumen (siteSettings, homePage,
+  program-montessori, 5 teacher, + 3 `program-contoh-*` yang ternyata id program
+  nyata KB/TK A/TK B — **bukan dummy, jangan dihapus**) — `content:preview` pada
+  file demo membuktikan `BLOCKED`.
+- ✅ **npm commands:** `content:export|validate|preview|apply|verify`.
+- ✅ **Docs:** `docs/CLIENT-CONTENT.md`; `docs/NEW-CLIENT.md` §3.10 menunjuk alternatif CLI.
+- ✅ **Tes:** `scripts/client-content.test.mjs` — 17 kasus (deepEqual, pola secret, validasi,
+  manifest round-trip, plan termasuk guard verified + skenario dummy→nyata + idempotensi,
+  mutasi patch, backup = file konten valid).
+
+## Phase 5 (lanjutan): CMS-Editable Operational Fields (jadwal/biaya/syarat)
+
+### Completed Tasks
+- ✅ **Schema Sanity opsional:** `sanity/schemas/program.ts` + `schedule`, `fee`,
+  `requirements[]`; `sanity/schemas/homePage.ts` → `admission` + `requirements[]`,
+  `scheduleNote`, `feeNote`. Semua opsional — owner mengisi lewat `/studio` tanpa
+  menyentuh kode; kosong = tidak dirender.
+- ✅ **Types/projection/resolver:** `src/types/index.ts`, `src/lib/sanity/queries.ts`,
+  `src/content/defaults.ts` (nonEmpty + filter blank).
+- ✅ **Render kondisional:** `program-card__meta` (Jadwal/Biaya/Syarat) per kartu
+  program + kartu `admissions-info` (Syarat pendaftaran + catatan Jadwal/Biaya) di
+  section Admisi; styling di `globals.css`.
+- ✅ **Redirect `/ppdb` → `/#kunjung`** (permanent di `next.config.mjs`) — rute
+  PPDB lama (dihapus saat redesign) kembali hidup menuju formulir kunjungan.
+- ✅ **Tes + bukti:** `defaults.test.mjs` + kasus field baru; `e2e/smoke.spec.ts` +
+  regresi redirect `/ppdb`; screenshot CMS→render di `docs/screenshots/cms-content/`.
+- ✅ **Template contoh Studio:** `sanity/templates.ts` — `initialValueTemplate`
+  "Program — template contoh" (nilai perkiraan bermarker `(contoh)`, `isActive:
+  false`); hanya berlaku saat dokumen dibuat — dokumen existing tidak terisi
+  otomatis. Terdaftar di `sanity.config.ts` (`schema.templates` + item desk).
+- ✅ **`resolvePrograms`** di `defaults.ts` — normalisasi blank → null/[] untuk
+  field opsional program; dipakai `page.tsx`.
+- ✅ **Fixture integration tests:** `src/lib/sanity/cms-fixtures.test.mjs` —
+  fixture Sanity dimock eksplisit (bentuk persis hasil query asli) → resolver →
+  gate render + kontrak template. Edit authenticated Studio belum terverifikasi
+  manual (butuh login owner; screenshot login bukan bukti alur edit).
+- ✅ **Brand-guard e2e diperbaiki minimal:** `expectedSiteName()` mengikuti urutan
+  `resolveSite` (NEXT_PUBLIC_SITE_NAME → CMS `siteSettings.siteName` via read-only
+  query API → fallback `Sekolah Ceria`); assert identitas + anti-MXDP utuh.
+  Repro gagal dengan env nyata → kini pass pada mode env-nyata dan fallback.
+- ⚠️ **Visual snapshot drift (pre-existing, bukan regresi):** 3 tes
+  `e2e/visual.spec.ts` (site-header 390/1440, form-card 390) gagal identik pada
+  build HEAD tanpa patch ini — variansi AA font + tinggi 1px vs baseline
+  committed; perlu regen baseline `npx playwright test e2e/visual.spec.ts
+  --update-snapshots` pada keputusan reviewer.
+
+### Security check (prioritas)
+- ✅ Scan boolean HTML publik `mxdp.vercel.app` + `zakiyatul-athfal.pages.dev` (home, /admin,
+  /dasbor, /pendaftaran/masuk, /studio): **0** pola `sbp_*`, `sb_secret_*`, JWT `eyJ*`, `sk*`,
+  `re_*` — tidak ada kebocoran di HTML publik saat ini.
+- ⏳ **Token Management API yang bocor dulu:** token "Supabase CLI" yang tersimpan lokal kini
+  DITOLAK oleh Management API (GET /v1/projects/<ref> → 401) — konsisten dengan pencabutan/
+  kedaluwarsa, tapi TIDAK membuktikan token yang bocor itu sendiri sudah dicabut. Tidak ada
+  catatan revoke di repo. **Butuh owner:** cek & cabut di
+  https://supabase.com/dashboard/account/tokens (hapus token lama → buat baru → `supabase login`
+  ulang di mesin kerja agar `dummy-data.mjs`/`provision.mjs` jalan lagi). Jangan klaim revoked
+  tanpa ini.
+
+### Verification
+- ✅ `npx tsc --noEmit` clean; `npx eslint src scripts` clean (0 error); `npm test` 356/356;
+  `npm run build` semua route compile.
+- ✅ `npx playwright test` full suite pada `next start` (fallback env): **102 pass,
+  8 skip, 3 fail** — ketiga fail adalah snapshot `visual.spec.ts` yang TERBUKTI
+  gagal identik pada build HEAD tanpa patch (drift baseline, bukan regresi).
+  `smoke.spec.ts` 8/8 pada mode env-nyata DAN fallback (brand-guard kini
+  mengikuti identitas CMS).
+- ✅ Latihan nyata (read-only): `validate` template lolos; `preview` example.content ditolak
+  guard target; `export` live → 11 dokumen; `verify` → manifest 11 id; `preview`/`apply` file
+  demo → BLOCKED pada verified, `keep` dokumen lain; `apply` tanpa `--yes` → exit 2.
+- ✅ Build+serve lokal dengan env Sanity nyata: beranda merender data CMS live; `/ppdb` →
+  308 `/#kunjung`; preview field baru via injeksi demo sementara (direvert) membuktikan
+  `program-card__meta` + `admissions-info` tampil hanya bila terisi — screenshot di
+  `docs/screenshots/cms-content/`.
+
+### Remaining gaps / needs owner
+- ⏳ Revoke & rotasi token Management API (lihat di atas) + `supabase login` ulang — tanpa itu
+  `dummy:*`/`provision.mjs`/migrate Management-API tidak bisa jalan.
+- ⏳ `content:apply` ke dataset live belum dijalankan (butuh persetujuan mutasi spesifik) —
+  hanya preview/validate/export yang dieksekusi.
+- ⏳ Studio `/studio` butuh login akun Sanity owner — alur edit authenticated belum
+  terverifikasi manual (tidak di-workaround); owner boleh mengisi nilai perkiraan
+  lewat template "Program — template contoh" atau field langsung, wajib bermarker
+  "(contoh — bukan ketetapan resmi)" sampai ada ketetapan resmi.

@@ -30,8 +30,8 @@ import type { HomeIconKey } from '@/content/icons'
 import type { Program, Teacher } from '@/types'
 import { getHomePage, getPrograms, getTeachers, urlFor } from '@/lib/sanity'
 import {
-  programsFallback,
   resolveHomePage,
+  resolvePrograms,
   teachersFallback,
 } from '@/content/defaults'
 import { phoneEntries, whatsappHref } from '@/lib/site'
@@ -133,7 +133,7 @@ export default async function Home() {
     getSite(),
   ])
   const home = resolveHomePage(homeDoc)
-  const programList: Program[] = programs.length ? programs : programsFallback
+  const programList: Program[] = resolvePrograms(programs)
   const teacherList: Teacher[] = teachers.length ? teachers : teachersFallback
   const fill = (text: string) => text.replaceAll('{site}', site.name)
   const em = (text: string): ReactNode =>
@@ -397,6 +397,28 @@ export default async function Home() {
                         </li>
                       ))}
                     </ul>
+                    {p.schedule || p.fee || p.requirements?.length ? (
+                      <dl className="program-card__meta">
+                        {p.schedule ? (
+                          <div>
+                            <dt>Jadwal</dt>
+                            <dd>{fill(p.schedule)}</dd>
+                          </div>
+                        ) : null}
+                        {p.fee ? (
+                          <div>
+                            <dt>Biaya</dt>
+                            <dd>{fill(p.fee)}</dd>
+                          </div>
+                        ) : null}
+                        {p.requirements?.length ? (
+                          <div>
+                            <dt>Syarat</dt>
+                            <dd>{p.requirements.map((r) => fill(r)).join(', ')}</dd>
+                          </div>
+                        ) : null}
+                      </dl>
+                    ) : null}
                     <div className="program-card__foot">
                       <a href="#kunjung" className="mx-link">
                         {fill(home.programs.cardCta)}
@@ -628,6 +650,34 @@ export default async function Home() {
                     </li>
                   ))}
                 </ol>
+                {home.admission.requirements.length ||
+                home.admission.scheduleNote ||
+                home.admission.feeNote ? (
+                  <div className="admissions-info" data-sc-in>
+                    {home.admission.requirements.length ? (
+                      <div className="admissions-info__block">
+                        <h3>Syarat pendaftaran</h3>
+                        <ul>
+                          {home.admission.requirements.map((r) => (
+                            <li key={r}>{fill(r)}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                    {home.admission.scheduleNote ? (
+                      <p className="admissions-info__note">
+                        <strong>Jadwal</strong>
+                        {fill(home.admission.scheduleNote)}
+                      </p>
+                    ) : null}
+                    {home.admission.feeNote ? (
+                      <p className="admissions-info__note">
+                        <strong>Biaya</strong>
+                        {fill(home.admission.feeNote)}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
                 <div className="contact-card" data-sc-in>
                   {site.hours ? (
                     <div className="contact-card__row">
