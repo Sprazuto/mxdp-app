@@ -39,6 +39,7 @@ test('tagsForType maps every Sanity type the site fetches to its cache tag', () 
   assert.deepEqual(Object.keys(SANITY_TAGS).sort(), [
     'facility',
     'homePage',
+    'legalDocument',
     'program',
     'siteSettings',
     'teacher',

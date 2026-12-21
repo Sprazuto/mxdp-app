@@ -2445,3 +2445,78 @@ section { position: relative; }
 .dasbor-rep__body dt { font-weight: 800; }
 .dasbor-rep__body dd { margin: 0; color: var(--sc-ink-soft); white-space: pre-line; }
 .dasbor-rep__meta { margin: 0 0 var(--sc-2); font-size: var(--sc-t-xs); color: var(--sc-ink-soft); }
+
+/* ============================================================================
+   LEGALITAS — /legalitas public document page
+   ========================================================================== */
+.legalitas {
+  padding-top: calc(var(--mx-header-h) + var(--sc-7));
+  padding-bottom: var(--sc-9);
+  min-height: 60vh;
+  background:
+    linear-gradient(180deg, var(--mx-mint-soft) 0%, transparent 32rem),
+    var(--sc-canvas);
+}
+.legal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr));
+  gap: var(--sc-5);
+}
+.legal-card {
+  display: flex; flex-direction: column; gap: var(--sc-3);
+  padding: var(--sc-5);
+  border-radius: var(--sc-r-lg);
+  background: var(--sc-surface);
+  border: 1.5px solid var(--sc-hairline);
+  box-shadow: var(--sc-e1);
+}
+.legal-card__head {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sc-3);
+}
+.legal-card__icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 2.6rem; height: 2.6rem; border-radius: var(--sc-r-md);
+  background: var(--mx-mint-soft); color: var(--mx-mint-deep);
+}
+.legal-card__icon svg { width: 1.35rem; height: 1.35rem; }
+.legal-card h2 {
+  margin: 0;
+  font-family: var(--sc-font-display); font-weight: 600; font-size: var(--sc-t-lg);
+}
+.legal-card__summary { margin: 0; color: var(--sc-ink-soft); font-size: var(--sc-t-sm); }
+.legal-card__facts {
+  margin: 0; display: flex; flex-direction: column; gap: var(--sc-2);
+}
+.legal-card__facts > div {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--sc-3);
+  padding-bottom: var(--sc-2); border-bottom: 1.5px solid var(--sc-hairline);
+}
+.legal-card__facts > div:last-child { border-bottom: 0; padding-bottom: 0; }
+.legal-card__facts dt {
+  font-size: var(--sc-t-xs); font-weight: 800; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--sc-ink-soft);
+}
+.legal-card__facts dd { margin: 0; font-weight: 700; text-align: right; font-size: var(--sc-t-sm); }
+.legal-card__no {
+  font-family: var(--sc-font-mono); font-size: var(--sc-t-sm);
+  padding: var(--sc-1) var(--sc-3); border-radius: var(--sc-r-sm);
+  background: var(--mx-sheen), var(--mx-mint); color: var(--mx-mint-deep);
+  border: 1.5px dashed color-mix(in oklab, var(--mx-mint-deep) 50%, transparent);
+}
+.legal-card__foot { margin-top: auto; padding-top: var(--sc-3); }
+.legal-note {
+  display: flex; align-items: flex-start; gap: var(--sc-3);
+  margin: var(--sc-6) 0 0; max-width: 46rem;
+  font-size: var(--sc-t-sm); color: var(--sc-ink-soft);
+}
+.legal-note svg { width: 1.15rem; height: 1.15rem; flex: none; margin-top: 0.15em; color: var(--mx-sky-deep); }
+.legal-empty {
+  max-width: 40rem; padding: var(--sc-6);
+  display: flex; flex-direction: column; gap: var(--sc-4); align-items: flex-start;
+}
+.legal-empty h2 {
+  margin: 0;
+  font-family: var(--sc-font-display); font-weight: 600; font-size: var(--sc-t-lg);
+}
+.legal-empty p { margin: 0; color: var(--sc-ink-soft); }
+.profile-legal__link { margin-top: var(--sc-4); width: fit-content; }

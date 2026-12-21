@@ -8,6 +8,22 @@ berubah sampai field diisi.
 | --- | --- | --- |
 | `Program` (tiap dokumen) | `schedule`, `fee`, `requirements[]` | blok `Jadwal / Biaya / Syarat` di kartu program |
 | `Home Page` → `admission` | `requirements[]`, `scheduleNote`, `feeNote` | kartu "Syarat pendaftaran" + catatan Jadwal/Biaya di section Admisi |
+| `Dokumen Legalitas` (tiap dokumen) | `title`, `summary`, `documentNumber`, `issuer`, `issuedDate`, `file`, `order` | kartu unduh di halaman `/legalitas` + tautan "Legalitas" di footer & bagian Profil beranda |
+
+## Dokumen legalitas (`/legalitas`)
+
+Tipe dokumen **`Dokumen Legalitas`** (`legalDocument`) memuat SK pendirian,
+akreditasi, NPSN, yayasan, dan dokumen resmi lain. Semua field kecuali
+`title` opsional — field kosong tidak dirender.
+
+- **`file` kosong** → kartu bertanda *"Data registry"* menawarkan PDF
+  **"Ringkasan Data Registry"** yang dibuat otomatis dari field nomor/
+  penerbit/tanggal/ringkasan. Ini **bukan pindai dokumen** — labelnya
+  menyatakan itu di halaman dan di dalam PDF.
+- **`file` terisi** (PDF/gambar) → kartu bertanda *"Dokumen asli"* dan
+  tombol unduh mengarah ke berkas tersebut.
+- Tanpa satu pun dokumen terbit, `/legalitas` menampilkan status kosong
+  dan tautan footer tidak muncul.
 
 ## Penanda internal `provenance` (contoh vs terverifikasi)
 

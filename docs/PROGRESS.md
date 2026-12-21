@@ -1078,3 +1078,37 @@
   baris → verify-schedule 18/18 + verify-staff-rls 30/30 (regresi bersih).
 - ✅ tsc/eslint(0 err)/unit 418/build/e2e staf green; UI dicek real session
   (kepsek CRUD grid + guru read-only + mobile 390px tanpa overflow).
+
+## 2026-12-21: Halaman Legalitas Publik (/legalitas)
+
+### Completed
+- ✅ **Tipe Sanity `legalDocument`** (`sanity/schemas/legalDocument.ts`) —
+  `title` wajib; `summary`, `documentNumber`, `issuer`, `issuedDate`,
+  `order` opsional (kosong = tidak dirender); `file` = berkas asli
+  (PDF/gambar) yang diunggah owner; `provenance` internal mengikuti pola
+  contoh/terverifikasi. Muncul otomatis di desk structure Studio.
+- ✅ **Halaman `/legalitas`** — kartu unduh per dokumen. `file` terisi →
+  badge "Dokumen asli" + unduh berkas; `file` kosong → badge "Data
+  registry" + unduh **PDF "Ringkasan Data Registry"** yang dibuat otomatis
+  dari field registry (`/legalitas/ringkasan/[id]`, generator tanpa
+  dependensi di `src/lib/legal-pdf.ts`). Berlabel jelas sebagai data —
+  tidak pernah mengaku pindai dokumen. Status kosong sopan bila belum ada
+  dokumen terbit.
+- ✅ **Render kondisional** — tautan "Legalitas" di footer (kolom
+  Jelajahi) dan tautan di bagian Profil beranda hanya muncul bila ada
+  minimal satu dokumen terbit. `/legalitas` masuk sitemap.
+- ✅ **Resolver** `src/lib/legal.ts` — normalisasi + strip provenance;
+  `formatLegalDate` (id-ID); `ringkasanFileName` (slug ASCII).
+- ✅ **Seed** `scripts/update-legalitas.mjs` — backup dataset penuh ke
+  `_backups/zakiyatul-athfal/sanity-dataset-20261221-pre-legalitas.json`
+  (42 docs) lalu `createOrReplace` 4 dokumen terverifikasi: SK pendirian
+  421.1/1179.2-Disdik/2021 (15 Apr 2021), akreditasi B, NPSN 70010575,
+  yayasan Sarimekar Sejahtera. Semua `provenance: terverifikasi`, `file`
+  dibiarkan kosong.
+- ✅ **Tanpa migrasi Supabase** — murni Sanity + kode front.
+
+### Verification
+- ✅ tsc bersih, eslint 0 error, unit 451/451 (termasuk 12 kasus baru:
+  resolver/schema legal + struktur & label PDF ringkasan).
+- ✅ e2e `legalitas.spec.ts` — render tanpa overflow/console error, badge
+  Dokumen asli vs Data registry, route ringkasan 200+PDF / id asing 404.

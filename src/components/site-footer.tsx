@@ -11,7 +11,15 @@ const SOCIAL_LABELS: Record<keyof SiteSocial, string> = {
   tiktok: 'TikTok',
 }
 
-export function SiteFooter({ site }: { site: SiteInfo }) {
+export function SiteFooter({
+  site,
+  hasLegalDocs = false,
+}: {
+  site: SiteInfo
+  /* Shows the /legalitas link only after the owner publishes at least one
+     legalDocument — white-label sites without documents get no dead link. */
+  hasLegalDocs?: boolean
+}) {
   const waHref = whatsappHref(site, `Halo ${site.name}, saya ingin bertanya tentang sekolah.`)
   const hasContact = Boolean(site.email || site.phone || waHref)
   const socialEntries = (Object.keys(SOCIAL_LABELS) as (keyof SiteSocial)[])
@@ -69,6 +77,11 @@ export function SiteFooter({ site }: { site: SiteInfo }) {
               <li>
                 <a href="#kunjung">Jadwalkan Kunjungan</a>
               </li>
+              {hasLegalDocs ? (
+                <li>
+                  <Link href="/legalitas">Legalitas</Link>
+                </li>
+              ) : null}
               <li>
                 <Link href="/pendaftaran/status">Cek Status Pendaftaran</Link>
               </li>
