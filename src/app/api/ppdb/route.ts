@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { ppdbRegistrationSchema } from '@/lib/validations/ppdb'
 import { createSupabaseServerClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { checkRateLimitDistributed, getClientIp } from '@/lib/rate-limit'
+import { verifyTurnstileToken } from '@/lib/captcha'
 import { Resend } from 'resend'
 import { SITE } from '@/lib/site'
 import { getSite } from '@/lib/site-server'
@@ -88,6 +89,29 @@ export async function POST(request: NextRequest) {
     }
 
     const data = validationResult.data
+
+    /* Turnstile siteverify runs only once the payload is locally valid, so
+       a 400 never burns the user's token. Outside demo mode this is
+       fail-closed: missing secret, missing/expired/replayed token, wrong
+       action, or unexpected hostname all deny. */
+    const captcha = await verifyTurnstileToken(
+      (body as Record<string, unknown>)['cf-turnstile-response'],
+      { action: 'ppdb', remoteip: ip }
+    )
+    if (!captcha.ok) {
+      console.warn(`[ppdb] turnstile verification failed: ${captcha.reason}`)
+      const messages: Record<typeof captcha.reason, string> = {
+        unconfigured: 'Layanan pendaftaran belum dikonfigurasi. Silakan coba lagi nanti.',
+        upstream: 'Verifikasi keamanan tidak dapat dihubungi. Silakan coba lagi nanti.',
+        missing_token: 'Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.',
+        rejected: 'Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.',
+      }
+      const denied = captcha.reason === 'missing_token' || captcha.reason === 'rejected'
+      return NextResponse.json(
+        { message: messages[captcha.reason] },
+        { status: denied ? 403 : 503 }
+      )
+    }
 
     if (!isSupabaseConfigured()) {
       console.error('[ppdb] Supabase env vars missing; cannot store registration')

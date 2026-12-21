@@ -82,3 +82,16 @@ test('demo mode: valid visit form shows demo panel and sends no POST', async ({
   await expect(page.getByText('Formulir masih versi demo')).toBeVisible()
   expect(posts).toEqual([])
 })
+
+test('demo gate: POST /api/contact without a captcha token is rejected before any write', async ({
+  request,
+}) => {
+  /* Demo mode (CI default) must still short-circuit — the captcha check
+     lives behind it, so a tokenless POST gets the demo 503, never a write. */
+  const res = await request.post('/api/contact', {
+    data: { parentName: 'Budi', whatsapp: '081234567890' },
+  })
+  expect(res.status()).toBe(503)
+  const body = (await res.json()) as { message?: string }
+  expect(body.message).toContain('demo')
+})
