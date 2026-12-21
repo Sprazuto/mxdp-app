@@ -1,12 +1,17 @@
 import type { Metadata } from 'next'
 import { NavLink as Link } from '@/components/nav-link'
-import { AlertCircle, LogOut, ShieldCheck } from 'lucide-react'
+import { AlertCircle, LogOut, Mail, ShieldCheck } from 'lucide-react'
 import { getSite } from '@/lib/site-server'
 import { createSupabaseAuthClient } from '@/lib/supabase/server'
 import { requireParent } from '@/lib/parent/auth'
 import { signOutParent } from '@/lib/parent/actions'
 import { SubmitButton } from '@/components/submit-button'
 import { listLinkedAttendance, listLinkedRegistrations } from '@/lib/parent/data'
+import {
+  getUnreadMessageCount,
+  MessagingDataError,
+} from '@/lib/messaging/data'
+import { unreadBadgeLabel } from '@/lib/messaging/core'
 import { listLinkedProgressReports } from '@/lib/parent/reports'
 import { listVisibleActivities } from '@/lib/parent/activities'
 import {
@@ -282,6 +287,17 @@ export default async function DasborPage() {
     }
   }
 
+  /* Unread message badge — another independent read: a missing migration
+     22 hides the count but never blanks the "Pesan" entry point. */
+  let unreadMessages = 0
+  try {
+    unreadMessages = await getUnreadMessageCount(supabase)
+  } catch (e) {
+    if (!(e instanceof MessagingDataError)) throw e
+    console.error('[dasbor] unread message count failed:', e.message)
+  }
+  const unreadLabel = unreadBadgeLabel(unreadMessages)
+
   return (
     <main id="konten" className="status-check">
       <div className="sc-wrap">
@@ -295,6 +311,15 @@ export default async function DasborPage() {
             </p>
           </div>
           <div className="dasbor-lead__side">
+            <Link href="/dasbor/pesan" className="mx-btn mx-btn--ghost">
+              <Mail aria-hidden="true" />
+              Pesan
+              {unreadLabel && (
+                <span className="msg-badge" aria-label={`${unreadLabel} pesan belum dibaca`}>
+                  {unreadLabel}
+                </span>
+              )}
+            </Link>
             <Link href="/dasbor/tagihan" className="mx-btn mx-btn--ghost">
               Lihat Tagihan
             </Link>

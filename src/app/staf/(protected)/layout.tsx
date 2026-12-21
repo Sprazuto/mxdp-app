@@ -2,6 +2,12 @@ import { NavLink as Link } from '@/components/nav-link'
 import { requireStaff } from '@/lib/staff/auth'
 import { isLeaderRole, STAFF_ROLE_LABELS } from '@/lib/staff/access'
 import { staffSignOut } from '@/lib/staff/actions'
+import { staffDataClient } from '@/lib/staff/data'
+import {
+  getUnreadMessageCount,
+  MessagingDataError,
+} from '@/lib/messaging/data'
+import { unreadBadgeLabel } from '@/lib/messaging/core'
 import { SubmitButton } from '@/components/submit-button'
 
 /* Same contract as the admin layout: requireStaff reads cookies, so
@@ -15,6 +21,17 @@ export default async function ProtectedStaffLayout({
   const leader = isLeaderRole(identity.role)
   const displayName = identity.staff?.full_name ?? identity.user.email ?? 'Staf'
 
+  /* Unread-message badge on the Pesan nav item — a missing migration 22 or
+     a failed RPC degrades to no badge, never a broken chrome. */
+  let unread = ''
+  try {
+    const client = await staffDataClient(identity)
+    unread = unreadBadgeLabel(await getUnreadMessageCount(client))
+  } catch (e) {
+    if (!(e instanceof MessagingDataError)) throw e
+    console.error('[staf/layout] unread message count failed:', e.message)
+  }
+
   return (
     <div className="adm-shell">
       <header className="adm-top">
@@ -25,6 +42,14 @@ export default async function ProtectedStaffLayout({
           <nav className="adm-nav" aria-label="Navigasi staf">
             <Link href="/staf">Beranda</Link>
             <Link href="/staf/pengumuman">Pengumuman</Link>
+            <Link href="/staf/pesan">
+              Pesan
+              {unread && (
+                <span className="adm-nav__badge" aria-label={`${unread} pesan belum dibaca`}>
+                  {unread}
+                </span>
+              )}
+            </Link>
             {identity.staff && <Link href="/staf/absen">Absen Saya</Link>}
             <Link href="/staf/cuti">Cuti &amp; Izin</Link>
             <Link href="/staf/jadwal">Jadwal</Link>

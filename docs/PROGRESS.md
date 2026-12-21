@@ -1078,3 +1078,36 @@
   baris → verify-schedule 18/18 + verify-staff-rls 30/30 (regresi bersih).
 - ✅ tsc/eslint(0 err)/unit 418/build/e2e staf green; UI dicek real session
   (kepsek CRUD grid + guru read-only + mobile 390px tanpa overflow).
+
+## 2026-12-21: Pesan Dua Arah Orang Tua ↔ Guru/Staf (/dasbor/pesan + /staf/pesan) — migrasi 22
+
+### Completed
+- ✅ **`supabase/migrations/22_parent_staff_messaging.sql`** — tabel
+  `message_threads` (registration_id, parent_user_id, staff_id NULL=inbox
+  sekolah, subject, status OPEN/CLOSED) + `messages` (sender_role
+  PARENT/STAFF, sender_staff_id, body, read_at) + RLS: orang tua hanya
+  thread anak tertautnya (insert dipaksa parent_user_id=auth.uid(),
+  addressee divalidasi inbox/ADMIN/guru rombel anak via SECURITY DEFINER),
+  guru hanya thread rombelnya yang ditujukan ke guru rombel yang sama,
+  kepsek/admin semua, anon 0 grant. Thread CLOSED menolak pesan baru;
+  read_at hanya bisa di-set sisi penerima dan tak bisa dikembalikan NULL.
+  6 RPC feed (recipients/threads/detail/messages/unread) SECURITY DEFINER
+  untuk nama tampilan yang tak bisa di-join caller.
+- ✅ **Portal orang tua** — `/dasbor/pesan` (inbox + unread badge),
+  `/dasbor/pesan/baru` (pilih anak→tujuan: wali kelas/guru rombel/admin),
+  `/dasbor/pesan/[id]` (bubble + balas + buka/tutup + mark-read),
+  badge unread di kartu Pesan dasbor.
+- ✅ **Portal staf** — `/staf/pesan` inbox per peran (leader semua thread,
+  guru hanya rombelnya yang dituju ke guru sesama rombel), detail + balas +
+  buka/tutup, badge unread di nav staf.
+- ✅ **Seed** `scripts/messages-seed.mjs` — 3 thread demo realistis
+  (orangtua.dummy↔wali KB Ceria, →inbox sekolah, orangtua.dummy2↔wali
+  TK A Melati) seed_tag='pesan-seed-2026'.
+- ✅ **Verify live** `scripts/verify-messages-rls-live.mjs` — 41/41 PASS.
+
+### Verification
+- ✅ Backup pra-migrasi: `workspaces/mxdp-app/backups/mxdp-pre-migration-17-20261221143735.json` (sha256 0291f29f…).
+- ✅ Migrasi 22 diterapkan ke proyek live via Management API; seed 3 thread.
+- ✅ tsc/eslint(0 err)/unit 446/build/e2e pesan 4/4 hijau.
+- ✅ RLS live 41/41 positif+negatif (parent A≠B, guru scoped rombel,
+  CLOSED menolak reply, anon nol).
