@@ -53,9 +53,14 @@ export default async function BillingPage({
       <div className="adm-list__head">
         <h1>Tagihan</h1>
         <p>{result ? `${result.total} invoice` : 'Belum tersedia'}</p>
-        <Link className="mx-btn mx-btn--primary adm-export" href="/admin/billing/new">
-          <Plus aria-hidden="true" /> Buat Invoice
-        </Link>
+        <div className="adm-export adm-payqueue">
+          <Link className="mx-link" href="/staf/pembayaran">
+            Antrean verifikasi pembayaran →
+          </Link>
+          <Link className="mx-btn mx-btn--primary" href="/admin/billing/new">
+            <Plus aria-hidden="true" /> Buat Invoice
+          </Link>
+        </div>
       </div>
 
       <AdminFilters

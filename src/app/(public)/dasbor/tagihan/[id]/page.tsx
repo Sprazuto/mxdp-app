@@ -6,6 +6,9 @@ import { getSite } from '@/lib/site-server'
 import { createSupabaseAuthClient } from '@/lib/supabase/server'
 import { requireParent } from '@/lib/parent/auth'
 import { getParentInvoice } from '@/lib/billing/parent'
+import { listParentSubmissions } from '@/lib/billing/submissions'
+import { SUBMISSION_STATUS_LABELS } from '@/lib/billing/submission-core'
+import { PaymentConfirmationForm } from '@/components/parent/PaymentConfirmationForm'
 import {
   formatIdr,
   invoiceDisplayStatus,
@@ -17,6 +20,10 @@ import {
 import { isUuid } from '@/lib/admin/access'
 import { childDisplayName } from '@/lib/registration-documents'
 import type { InvoiceDisplayStatus } from '@/types/billing'
+import type {
+  ParentPaymentSubmission,
+  PaymentSubmissionStatus,
+} from '@/types/payment-submissions'
 
 export const dynamic = 'force-dynamic'
 
@@ -44,6 +51,19 @@ const fmtDate = (iso: string) =>
     year: 'numeric',
   })
 
+const fmtDateTime = (iso: string) =>
+  new Date(iso).toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
+
+const SUBMISSION_TONE: Record<PaymentSubmissionStatus, string> = {
+  PENDING: 'mx-chip--sky',
+  APPROVED: 'mx-chip--mint',
+  REJECTED: 'mx-chip--pink',
+}
+
 export default async function TagihanDetailPage({
   params,
 }: {
@@ -68,6 +88,16 @@ export default async function TagihanDetailPage({
   const display = invoiceDisplayStatus(invoice.status, invoice.due_date, today)
   const copy = parentInvoiceStatusCopy(display)
   const { paidIdr, remainingIdr } = paymentTotals(invoice.amount_idr, payments)
+
+  /* Own "sudah bayar" confirmations — RLS-scoped read; a not-yet-applied
+     migration 18 reads as an empty list, never a broken page. */
+  const submissions: ParentPaymentSubmission[] = await listParentSubmissions(
+    supabase,
+    user.id,
+    invoice.id
+  ).catch(() => [])
+  const hasPending = submissions.some((s) => s.status === 'PENDING')
+  const canConfirm = invoice.status === 'SENT' && remainingIdr > 0 && !hasPending
 
   return (
     <main id="konten" className="status-check">
@@ -143,6 +173,38 @@ export default async function TagihanDetailPage({
               </ul>
             )}
           </section>
+
+          {(submissions.length > 0 || canConfirm) && (
+            <section aria-labelledby="tagihan-confirm" className="tagihan-payments">
+              <h2 id="tagihan-confirm">Konfirmasi Pembayaran</h2>
+              {submissions.length > 0 && (
+                <ul className="tagihan-payments__list">
+                  {submissions.map((s) => (
+                    <li key={s.id}>
+                      <span className={`mx-chip ${SUBMISSION_TONE[s.status]}`}>
+                        {SUBMISSION_STATUS_LABELS[s.status] ?? s.status}
+                      </span>
+                      <span className="tagihan-payments__meta">
+                        {fmtDateTime(s.created_at)}
+                        {s.note ? ` · ${s.note}` : ''}
+                      </span>
+                      {s.status === 'REJECTED' && s.staff_note && (
+                        <span className="tagihan-payments__meta">
+                          Catatan sekolah: {s.staff_note}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {hasPending && (
+                <p className="status-card__explain">
+                  Konfirmasi Anda sedang diverifikasi staf sekolah.
+                </p>
+              )}
+              {canConfirm && <PaymentConfirmationForm invoiceId={invoice.id} />}
+            </section>
+          )}
 
           <p className="form-note tagihan-note">
             Pembayaran dilakukan langsung ke sekolah (tunai atau transfer) dan

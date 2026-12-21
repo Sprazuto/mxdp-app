@@ -2008,6 +2008,7 @@ section { position: relative; }
 
 /* ---- export + documents ---------------------------------------------------- */
 .adm-export { margin-left: auto; align-self: center; }
+.adm-payqueue { display: flex; align-items: center; gap: var(--sc-3); }
 
 .adm-docs { margin-top: var(--sc-4); padding: var(--sc-4) var(--sc-5); }
 .adm-docs h2 {

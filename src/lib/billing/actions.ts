@@ -148,7 +148,7 @@ export interface BillingActionState {
    SENT→PAID and PAID→SENT share no dedupe key, but a PAID→SENT reopen
    cannot re-trigger the original "tagihan diterbitkan" mail because that
    key was consumed by the first publish. */
-async function notifyInvoiceEvent(
+export async function notifyInvoiceEvent(
   client: ReturnType<typeof createServiceRoleClient>,
   invoice: Invoice,
   event: InvoiceNotifyEvent
