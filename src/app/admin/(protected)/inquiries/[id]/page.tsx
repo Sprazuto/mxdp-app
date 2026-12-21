@@ -3,6 +3,8 @@ import type { Metadata } from 'next'
 import { requireAdmin } from '@/lib/admin/auth'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getInquiry } from '@/lib/admin/data'
+import { getSite } from '@/lib/site-server'
+import { buildInquiryFollowUpMessage } from '@/lib/whatsapp/notify'
 import { updateInquiryStatusAction } from '@/lib/admin/actions'
 import {
   formatDate,
@@ -25,6 +27,7 @@ export default async function InquiryDetailPage({
   const { id } = await params
   const inquiry = await getInquiry(createServiceRoleClient(), id)
   if (!inquiry) notFound()
+  const site = await getSite()
 
   const fields: [string, React.ReactNode][] = [
     ['Masuk', formatDateTime(inquiry.created_at)],
@@ -35,7 +38,15 @@ export default async function InquiryDetailPage({
       'Telepon',
       <span key="p" className="adm-phone">
         {inquiry.phone_number}
-        <WaLink phone={inquiry.phone_number} />
+        <WaLink
+          phone={inquiry.phone_number}
+          message={buildInquiryFollowUpMessage({
+            siteName: site.fullName,
+            parentName: inquiry.parent_name,
+            childName: inquiry.child_name,
+            childAge: inquiry.child_age,
+          })}
+        />
       </span>,
     ],
     ['Email', inquiry.email ?? '—'],

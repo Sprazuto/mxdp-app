@@ -2,6 +2,7 @@ import { NavLink as Link } from '@/components/nav-link'
 import { ArrowLeft, ChevronLeft, ChevronRight, MessageCircle } from 'lucide-react'
 import { queryString } from '@/lib/admin/format'
 import { waHref } from '@/lib/admin/access'
+import { hasWaNumber, waChatHref } from '@/lib/whatsapp/notify'
 
 const CHIP_BY_STATUS: Record<string, string> = {
   NEW: 'mx-chip--pink',
@@ -33,9 +34,14 @@ export function StatusChip({ status, label }: { status: string; label: string })
   )
 }
 
-export function WaLink({ phone }: { phone: string }) {
+/* "Hubungi via WA" — opens wa.me in a new tab with an optional prefilled
+   message (child name + context, built server-side). Hidden when the record
+   carries no usable digits so no dead wa.me/ link ever renders. */
+export function WaLink({ phone, message }: { phone: string; message?: string }) {
+  if (!hasWaNumber(phone)) return null
+  const href = message ? waChatHref(phone, message) : waHref(phone)
   return (
-    <a className="adm-wa" href={waHref(phone)} target="_blank" rel="noopener noreferrer">
+    <a className="adm-wa" href={href} target="_blank" rel="noopener noreferrer">
       <MessageCircle aria-hidden="true" />
       <span>WhatsApp</span>
     </a>

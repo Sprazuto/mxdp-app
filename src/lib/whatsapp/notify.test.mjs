@@ -4,8 +4,12 @@ import assert from 'node:assert/strict'
 
 import {
   buildActivityMessage,
+  buildAttendanceMessage,
+  buildInquiryFollowUpMessage,
   buildInvoiceReceiptMessage,
   buildInvoiceReminderMessage,
+  buildInvoiceVoidMessage,
+  buildRegistrationFollowUpMessage,
   hasWaNumber,
   normalizeWaNumber,
   waChatHref,
@@ -106,6 +110,12 @@ test('templates never leak the white-label placeholder name', () => {
   for (const msg of [
     buildInvoiceReminderMessage({ ...REMINDER, overdue: false }),
     buildInvoiceReminderMessage({ ...REMINDER, overdue: true }),
+    buildInvoiceVoidMessage({
+      siteName: 'Sekolah Ceria',
+      parentName: 'Sari',
+      childName: 'X',
+      invoiceNumber: 'INV-1',
+    }),
     buildActivityMessage({
       siteName: 'Sekolah Ceria',
       parentName: 'Sari',
@@ -113,7 +123,99 @@ test('templates never leak the white-label placeholder name', () => {
       activityTitle: 'Y',
       dashboardUrl: 'https://x/dasbor',
     }),
+    buildAttendanceMessage({
+      siteName: 'Sekolah Ceria',
+      parentName: 'Sari',
+      childName: 'X',
+      dateLabel: '21 Des 2026',
+      sessionLabel: 'Pagi',
+      statusLabel: 'Hadir',
+    }),
+    buildInquiryFollowUpMessage({
+      siteName: 'Sekolah Ceria',
+      parentName: 'Sari',
+      childName: 'X',
+    }),
+    buildRegistrationFollowUpMessage({
+      siteName: 'Sekolah Ceria',
+      parentName: 'Sari',
+      childName: 'X',
+      registrationNumber: 'REG-1',
+    }),
   ]) {
     assert.doesNotMatch(msg, /MXDP/i)
   }
+})
+
+test('void message names the invoice, child and asks questions back', () => {
+  const msg = buildInvoiceVoidMessage({
+    siteName: 'Sekolah Ceria',
+    parentName: 'Budi',
+    childName: 'Anak Contoh',
+    invoiceNumber: 'INV-2026-VOID9',
+  })
+  assert.match(msg, /Halo Budi/)
+  assert.match(msg, /INV-2026-VOID9/)
+  assert.match(msg, /Anak Contoh/)
+  assert.match(msg, /batalkan/)
+  assert.doesNotMatch(msg, /MXDP/)
+})
+
+test('attendance message carries date, session, status and optional notes', () => {
+  const plain = buildAttendanceMessage({
+    siteName: 'Sekolah Ceria',
+    parentName: 'Sari',
+    childName: 'Anak Contoh',
+    dateLabel: '21 Des 2026',
+    sessionLabel: 'Pagi',
+    statusLabel: 'Hadir',
+  })
+  assert.match(plain, /21 Des 2026 \(Pagi\)/)
+  assert.match(plain, /Hadir/)
+  assert.doesNotMatch(plain, /Catatan:/)
+
+  const noted = buildAttendanceMessage({
+    siteName: 'Sekolah Ceria',
+    parentName: 'Sari',
+    childName: 'Anak Contoh',
+    dateLabel: '21 Des 2026',
+    sessionLabel: 'Pagi',
+    statusLabel: 'Sakit',
+    notes: '  Demam ringan  ',
+  })
+  assert.match(noted, /Sakit/)
+  assert.match(noted, /Catatan: Demam ringan\./)
+})
+
+test('inquiry follow-up names parent, child and visit context', () => {
+  const msg = buildInquiryFollowUpMessage({
+    siteName: 'Sekolah Ceria',
+    parentName: 'Budi',
+    childName: 'Anak Contoh',
+    childAge: '4 tahun',
+  })
+  assert.match(msg, /Halo Budi/)
+  assert.match(msg, /Sekolah Ceria/)
+  assert.match(msg, /ananda Anak Contoh \(4 tahun\)/)
+  assert.match(msg, /kunjungan/)
+
+  const noChild = buildInquiryFollowUpMessage({
+    siteName: 'Sekolah Ceria',
+    parentName: 'Budi',
+    childName: null,
+  })
+  assert.match(noChild, /permintaan kunjungan Anda/)
+  assert.doesNotMatch(noChild, /ananda/)
+})
+
+test('registration follow-up carries the registration number and child', () => {
+  const msg = buildRegistrationFollowUpMessage({
+    siteName: 'Sekolah Ceria',
+    parentName: 'Sari',
+    childName: 'Anak Contoh',
+    registrationNumber: 'PPDB-2026-0042',
+  })
+  assert.match(msg, /Halo Sari/)
+  assert.match(msg, /PPDB-2026-0042/)
+  assert.match(msg, /ananda Anak Contoh/)
 })

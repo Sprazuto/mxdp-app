@@ -3,6 +3,8 @@ import type { Metadata } from 'next'
 import { Download } from 'lucide-react'
 import { requireAdmin } from '@/lib/admin/auth'
 import { createServiceRoleClient } from '@/lib/supabase/service'
+import { getSite } from '@/lib/site-server'
+import { buildRegistrationFollowUpMessage } from '@/lib/whatsapp/notify'
 import { listRegistrations } from '@/lib/admin/data'
 import { clampPage, firstParam } from '@/lib/admin/access'
 import {
@@ -34,6 +36,7 @@ export default async function RegistrationsPage({
   const page = clampPage(sp.page)
 
   const result = await listRegistrations(createServiceRoleClient(), { status, search: q, page })
+  const site = await getSite()
   const label = (s: string) => REGISTRATION_STATUS_LABELS[s as RegistrationStatus] ?? s
 
   return (
@@ -86,7 +89,15 @@ export default async function RegistrationsPage({
                   <td data-label="Orang Tua">
                     <span className="adm-phone">
                       {row.parent_name}
-                      <WaLink phone={row.parent_phone} />
+                      <WaLink
+                        phone={row.parent_phone}
+                        message={buildRegistrationFollowUpMessage({
+                          siteName: site.fullName,
+                          parentName: row.parent_name,
+                          childName: row.child_full_name,
+                          registrationNumber: row.registration_number,
+                        })}
+                      />
                     </span>
                   </td>
                   <td data-label="Anak">

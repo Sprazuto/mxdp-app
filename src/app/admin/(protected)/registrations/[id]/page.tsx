@@ -4,6 +4,8 @@ import type { Metadata } from 'next'
 import { requireAdmin } from '@/lib/admin/auth'
 import { createServiceRoleClient } from '@/lib/supabase/service'
 import { getRegistration } from '@/lib/admin/data'
+import { getSite } from '@/lib/site-server'
+import { buildRegistrationFollowUpMessage } from '@/lib/whatsapp/notify'
 import { listAttendance } from '@/lib/admin/attendance'
 import { listRegistrationDocuments } from '@/lib/admin/documents'
 import { listLinkedParents } from '@/lib/admin/parents'
@@ -50,6 +52,7 @@ export default async function RegistrationDetailPage({
     console.warn('[admin] attendance unavailable (migration 09?):', e)
     return null
   })
+  const site = await getSite()
   const docViews = documents.map((d) => ({
     id: d.id,
     kindLabel: REGISTRATION_DOCUMENT_KIND_LABELS[d.kind] ?? d.kind,
@@ -66,7 +69,15 @@ export default async function RegistrationDetailPage({
       'Telepon',
       <span key="p" className="adm-phone">
         {registration.parent_phone}
-        <WaLink phone={registration.parent_phone} />
+        <WaLink
+          phone={registration.parent_phone}
+          message={buildRegistrationFollowUpMessage({
+            siteName: site.fullName,
+            parentName: registration.parent_name,
+            childName: registration.child_full_name,
+            registrationNumber: registration.registration_number,
+          })}
+        />
       </span>,
     ],
     ['Email', registration.parent_email ?? '—'],
