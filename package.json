@@ -14,6 +14,7 @@
     "verify:staf-rls-live": "node scripts/verify-staff-rls-live.mjs",
     "verify:ann-rls-live": "node scripts/verify-announcements-rls-live.mjs",
     "verify:jadwal-rls-live": "node scripts/verify-schedule-rls-live.mjs",
+    "verify:pesan-rls-live": "node scripts/verify-messages-rls-live.mjs",
     "jadwal:seed": "node scripts/schedule-seed.mjs seed",
     "jadwal:status": "node scripts/schedule-seed.mjs status",
     "jadwal:clean": "node scripts/schedule-seed.mjs clean --yes",

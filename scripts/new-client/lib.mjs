@@ -50,7 +50,7 @@ export const PROVISIONER_ONLY_ENV = new Set([
 ])
 
 /** Jumlah file migrasi di supabase/migrations/ yang harus diterapkan. */
-export const EXPECTED_MIGRATION_COUNT = 17
+export const EXPECTED_MIGRATION_COUNT = 18
 
 /**
  * Kolom registration_parents yang sah dibaca role `authenticated` — persis
