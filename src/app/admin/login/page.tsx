@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { LoginForm } from '@/components/admin/LoginForm'
+import { isSupabaseConfigured } from '@/lib/supabase/client'
 
 export const metadata: Metadata = {
   title: 'Masuk — Panel Admin',
@@ -34,7 +35,14 @@ export default async function AdminLoginPage({
             {notice}
           </p>
         )}
-        <LoginForm />
+        {isSupabaseConfigured() ? (
+          <LoginForm />
+        ) : (
+          <p className="adm-login__hint">
+            Mode demo: portal masuk nonaktif — situs ini tidak terhubung ke
+            database.
+          </p>
+        )}
       </div>
     </main>
   )

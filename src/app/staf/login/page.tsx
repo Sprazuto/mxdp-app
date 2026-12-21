@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { StaffLoginForm } from '@/components/staff/StaffLoginForm'
 import { firstParam } from '@/lib/admin/access'
 import { sanitizeStaffNext } from '@/lib/staff/access'
+import { isSupabaseConfigured } from '@/lib/supabase/client'
 
 export const metadata: Metadata = {
   title: 'Masuk — Portal Staf',
@@ -36,7 +37,14 @@ export default async function StaffLoginPage({
             {notice}
           </p>
         )}
-        <StaffLoginForm next={next} />
+        {isSupabaseConfigured() ? (
+          <StaffLoginForm next={next} />
+        ) : (
+          <p className="adm-login__hint">
+            Mode demo: portal masuk nonaktif — situs ini tidak terhubung ke
+            database.
+          </p>
+        )}
       </div>
     </main>
   )

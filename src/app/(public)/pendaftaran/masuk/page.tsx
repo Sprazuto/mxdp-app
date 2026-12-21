@@ -5,6 +5,7 @@ import { getSite } from '@/lib/site-server'
 import { getParentSession } from '@/lib/parent/auth'
 import { sanitizeParentNext } from '@/lib/parent/access'
 import { ParentLoginForm } from '@/components/parent/ParentLoginForm'
+import { isSupabaseConfigured } from '@/lib/supabase/client'
 
 /* Reads the auth session (already-signed-in redirect) — never prerendered. */
 export const dynamic = 'force-dynamic'
@@ -57,7 +58,14 @@ export default async function ParentLoginPage({
               {notice}
             </p>
           )}
-          <ParentLoginForm next={nextPath} />
+          {isSupabaseConfigured() ? (
+            <ParentLoginForm next={nextPath} />
+          ) : (
+            <p className="form-note">
+              Mode demo: dasbor orang tua nonaktif — situs ini tidak terhubung
+              ke database. Cek status pendaftaran tetap bisa dipakai.
+            </p>
+          )}
           <p className="form-note parent-auth__note">
             Belum punya akun atau lupa kata sandi? Tidak ada pendaftaran akun
             mandiri — akun dan tautan atur ulang kata sandi diterbitkan oleh

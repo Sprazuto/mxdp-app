@@ -527,22 +527,86 @@ const steps = [
       `npx --yes ${SANITY_PIN} datasets create ${cfg.sanityDataset} --project ${cfg.sanityProjectId}   # bila belum ada`,
       `npx --yes ${SANITY_PIN} cors list --project ${cfg.sanityProjectId}`,
       `npx --yes ${SANITY_PIN} cors add ${cfg.productionUrl} --credentials --project ${cfg.sanityProjectId}`,
+      `# fallback tanpa \`sanity login\`: Management API memakai SANITY_API_TOKEN`,
+      `#   GET/POST https://api.sanity.io/v2021-06-07/projects/${'<id>'}/datasets|cors`,
     ],
-    async check() {
+    // CLI butuh login interaktif; SANITY_API_TOKEN (sudah ada di file env
+    // klien) bisa dipakai langsung ke Management API untuk datasets + cors.
+    async sanityState() {
+      const token = envValue('SANITY_API_TOKEN')
+      if (token) {
+        const h = { Authorization: `Bearer ${token}` }
+        const base = `https://api.sanity.io/v2021-06-07/projects/${cfg.sanityProjectId}`
+        const [dsRes, corsRes] = await Promise.all([
+          fetch(`${base}/datasets`, { headers: h }),
+          fetch(`${base}/cors`, { headers: h }),
+        ])
+        if (dsRes.ok && corsRes.ok) {
+          const datasets = await dsRes.json()
+          const cors = await corsRes.json()
+          return {
+            via: 'api',
+            hasDs: datasets.some((d) => d.name === cfg.sanityDataset),
+            hasCors: (cors ?? []).some(
+              (c) => c.origin === cfg.productionUrl && c.deletedAt == null
+            ),
+          }
+        }
+      }
       const datasets = sanity('datasets', 'list', '--project', cfg.sanityProjectId)
       const cors = sanity('cors', 'list', '--project', cfg.sanityProjectId)
-      const hasDs = datasets.split('\n').some((l) => l.trim() === cfg.sanityDataset)
-      const hasCors = cors.includes(cfg.productionUrl)
-      state._sanity = { hasDs, hasCors }
-      return hasDs && hasCors ? 'done' : 'pending'
+      return {
+        via: 'cli',
+        hasDs: datasets.split('\n').some((l) => l.trim() === cfg.sanityDataset),
+        hasCors: cors.includes(cfg.productionUrl),
+      }
+    },
+    async check() {
+      const s = await this.sanityState()
+      state._sanity = s
+      return s.hasDs && s.hasCors ? 'done' : 'pending'
     },
     async run() {
-      if (!state._sanity?.hasDs) {
-        sanity('datasets', 'create', cfg.sanityDataset, '--project', cfg.sanityProjectId)
+      if (!state._sanity) state._sanity = await this.sanityState()
+      if (!state._sanity.hasDs) {
+        if (state._sanity.via === 'api') {
+          const res = await fetch(
+            `https://api.sanity.io/v2021-06-07/projects/${cfg.sanityProjectId}/datasets`,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${envValue('SANITY_API_TOKEN')}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ name: cfg.sanityDataset }),
+            }
+          )
+          if (!res.ok) throw new Error(`Sanity API datasets create → ${res.status}`)
+        } else {
+          sanity('datasets', 'create', cfg.sanityDataset, '--project', cfg.sanityProjectId)
+        }
         console.log(`  Dataset ${cfg.sanityDataset} dibuat.`)
       }
-      if (!state._sanity?.hasCors) {
-        sanity('cors', 'add', cfg.productionUrl, '--credentials', '--project', cfg.sanityProjectId)
+      if (!state._sanity.hasCors) {
+        if (state._sanity.via === 'api') {
+          const res = await fetch(
+            `https://api.sanity.io/v2021-06-07/projects/${cfg.sanityProjectId}/cors`,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${envValue('SANITY_API_TOKEN')}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                origin: cfg.productionUrl,
+                allowCredentials: true,
+              }),
+            }
+          )
+          if (!res.ok) throw new Error(`Sanity API cors add → ${res.status}`)
+        } else {
+          sanity('cors', 'add', cfg.productionUrl, '--credentials', '--project', cfg.sanityProjectId)
+        }
         console.log('  Origin CORS ditambahkan.')
       }
       log(`- Sanity: dataset ${cfg.sanityDataset} siap, CORS ${cfg.productionUrl}`)
