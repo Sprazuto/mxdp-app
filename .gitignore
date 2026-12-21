@@ -103,6 +103,9 @@ playwright-report/
 /clients/*
 !/clients/example.json
 !/clients/schema.json
+!/clients/example.content.json
+!/clients/content.schema.json
+!/clients/verified.schema.json
 /dist/
 .vinext/
 .cloudflare/

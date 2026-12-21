@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mxdp.local/clients/content.schema.json",
+  "title": "File konten CMS per klien (scripts/client-content.mjs)",
+  "type": "object",
+  "required": ["target", "documents"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "client": {
+      "type": "string",
+      "description": "Slug klien — menentukan manifest default clients/<client>.verified.json."
+    },
+    "capturedAt": {
+      "type": "string",
+      "description": "Diisi otomatis oleh export/backup; informasional."
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "dataset"],
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{1,30}$",
+          "description": "Harus sama dengan NEXT_PUBLIC_SANITY_PROJECT_ID env saat preview/apply."
+        },
+        "dataset": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "Harus sama dengan NEXT_PUBLIC_SANITY_DATASET env (default production)."
+        }
+      }
+    },
+    "documents": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["_id", "_type", "provenance", "fields"],
+        "properties": {
+          "_id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+            "description": "Id stabil — createOrReplace/patch membuat apply idempoten. Jangan pakai prefix drafts."
+          },
+          "_type": {
+            "type": "string",
+            "enum": ["siteSettings", "homePage", "program", "facility", "teacher"]
+          },
+          "provenance": {
+            "type": "string",
+            "enum": ["demo", "verified", "unmarked"],
+            "description": "demo = data perkiraan/contoh; verified = data nyata yang sudah dicek owner; unmarked = belum ditandai. Hanya provenance \"verified\" boleh menimpa dokumen yang terdaftar di manifest terverifikasi."
+          },
+          "fields": {
+            "type": "object",
+            "description": "Field dokumen Sanity (tanpa _id/_type/_rev/_createdAt/_updatedAt). Saat update dipasang via patch SET — field lain tidak tersentuh."
+          },
+          "unset": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Daftar field yang dihapus dari dokumen live (patch UNSET). Field sistem dilarang."
+          }
+        }
+      }
+    }
+  }
+}

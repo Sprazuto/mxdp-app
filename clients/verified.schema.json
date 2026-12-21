@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mxdp.local/clients/verified.schema.json",
+  "title": "Manifest data terverifikasi per klien (scripts/client-content.mjs)",
+  "description": "Daftar _id dokumen Sanity yang berisi data nyata yang sudah dicek owner. client-content.mjs apply menolak menimpa id di sini kecuali provenance file = \"verified\". File ini hidup di clients/<slug>.verified.json (gitignored — per klien).",
+  "type": "object",
+  "required": ["documents"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "client": { "type": "string" },
+    "documents": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "note": { "type": "string", "description": "Catatan provenance, mis. sumber verifikasi." },
+          "verifiedAt": { "type": "string", "description": "ISO timestamp saat ditandai." }
+        }
+      }
+    }
+  }
+}

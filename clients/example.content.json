@@ -1,0 +1,188 @@
+{
+  "$schema": "./content.schema.json",
+  "client": "sekolah-contoh",
+  "target": {
+    "projectId": "ganti-dengan-project-id-klien",
+    "dataset": "production"
+  },
+  "documents": [
+    {
+      "_id": "siteSettings",
+      "_type": "siteSettings",
+      "provenance": "demo",
+      "fields": {
+        "siteName": "Sekolah Contoh Ceria",
+        "tagline": "Kelompok Bermain & TK (contoh)",
+        "siteDescription": "Deskripsi contoh untuk pratinjau — sekolah ramah anak dengan pendekatan bermain-belajar. Ganti dengan profil sekolah asli.",
+        "contactEmail": "halo@example.com",
+        "contactPhone": "+62 800-0000-0000 (contoh)",
+        "whatsappNumber": "6280000000000",
+        "address": "Jl. Contoh No. 1, Kota Contoh (alamat contoh — ganti dengan alamat asli)",
+        "operatingHours": "Senin–Jumat 07.30–11.30 WIB (contoh — bukan jadwal resmi)",
+        "seo": {
+          "defaultTitle": "Sekolah Contoh Ceria — Kelompok Bermain & TK (contoh)",
+          "defaultDescription": "Situs contoh. Isi dengan deskripsi SEO sekolah asli."
+        }
+      }
+    },
+    {
+      "_id": "homePage",
+      "_type": "homePage",
+      "provenance": "demo",
+      "fields": {
+        "hero": {
+          "badge": "Contoh · Kelompok Bermain & TK · Usia 2–6 Tahun",
+          "title": "Hari-hari kecil yang tumbuh menjadi *besar.*",
+          "lede": "{site} adalah taman bermain-belajar yang hangat — teks contoh, ganti dengan sapaan sekolah asli.",
+          "cue": "Bukan sekadar sekolah — *pagi pertama* dari ribuan pagi penuh tumbuh.",
+          "primaryCta": "Jadwalkan Kunjungan",
+          "secondaryCta": "Jelajahi Program",
+          "scrollHint": "Gulir untuk menjelajah"
+        },
+        "programs": {
+          "label": "Contoh · Program Per Usia",
+          "title": "Satu perjalanan, beberapa babak kecil.",
+          "body": "Kartu program di bawah ini contoh — ganti dengan program, jadwal, dan biaya resmi sekolah.",
+          "cardCta": "Tanyakan program ini",
+          "scrollHint": "Gulir untuk menggeser",
+          "ctaTitle": "Ragu memilih?",
+          "ctaBody": "Ceritakan usia dan kebiasaan anak Anda — kami bantu memetakan program yang paling pas. (Teks contoh.)",
+          "ctaButton": "Ceritakan anak Anda"
+        },
+        "admission": {
+          "label": "Contoh · Admisi & Kunjungan",
+          "title": "Mulai dari sebuah kunjungan singkat.",
+          "body": "Alur empat langkah di bawah ini contoh — sesuaikan dengan proses admisi asli sekolah Anda.",
+          "addressLabel": "Alamat",
+          "emailLabel": "Email",
+          "phoneLabel": "Telepon",
+          "hoursLabel": "Jam kunjungan",
+          "whatsappLabel": "Sapa via WhatsApp",
+          "emptyNote": "Kontak langsung segera tersedia — sementara ini silakan gunakan formulir kunjungan di samping. (Teks contoh.)",
+          "steps": [
+            {
+              "_key": "ex1",
+              "_type": "object",
+              "title": "Isi formulir kunjungan",
+              "description": "Ceritakan nama dan usia anak Anda lewat formulir di samping. (Contoh langkah.)"
+            },
+            {
+              "_key": "ex2",
+              "_type": "object",
+              "title": "Kunjungi sekolah bersama si kecil",
+              "description": "Lihat ruang belajar, bertemu guru, dan biarkan anak mencoba suasana kelas. (Contoh langkah.)"
+            },
+            {
+              "_key": "ex3",
+              "_type": "object",
+              "title": "Lengkapi pendaftaran",
+              "description": "Formulir singkat, lalu tim kami menghubungi Anda untuk verifikasi. (Contoh langkah.)"
+            },
+            {
+              "_key": "ex4",
+              "_type": "object",
+              "title": "Hari pertama yang hangat",
+              "description": "Masa orientasi lembut — anak beradaptasi dengan tenang. (Contoh langkah.)"
+            }
+          ]
+        },
+        "closing": {
+          "title": "Pagi yang baik untuk memulai.",
+          "lede": "Datang, lihat langsung, dan biarkan si kecil yang memutuskan. (Teks contoh untuk pratinjau.)",
+          "primaryCta": "Jadwalkan Kunjungan",
+          "whatsappCta": "WhatsApp Kami"
+        },
+        "whatsapp": {
+          "contactMessage": "Halo {site}, saya ingin bertanya tentang program dan pendaftaran. (Pesan contoh)",
+          "visitMessage": "Halo {site}, saya ingin menjadwalkan kunjungan sekolah untuk anak saya. (Pesan contoh)"
+        }
+      }
+    },
+    {
+      "_id": "program-contoh-kelompok-bermain",
+      "_type": "program",
+      "provenance": "demo",
+      "fields": {
+        "title": "Kelompok Bermain (Contoh)",
+        "slug": { "_type": "slug", "current": "contoh-kelompok-bermain" },
+        "shortDescription": "Program contoh untuk anak usia 2–4 tahun: bermain bermakna, rutinitas lembut, dan sosialisasi awal.",
+        "ageGroup": "2–4 Tahun",
+        "duration": "1 Tahun Akademik (contoh — bukan ketetapan resmi)",
+        "features": [
+          "Kemandirian & rutinitas harian",
+          "Pengenalan huruf & angka awal",
+          "Seni, musik & gerak",
+          "Bermain peran & imajinasi"
+        ],
+        "isActive": true,
+        "order": 1
+      }
+    },
+    {
+      "_id": "program-contoh-tk-a",
+      "_type": "program",
+      "provenance": "demo",
+      "fields": {
+        "title": "TK A — Kelompok A (Contoh)",
+        "slug": { "_type": "slug", "current": "contoh-tk-a" },
+        "shortDescription": "Program contoh untuk anak usia 4–5 tahun: pembelajaran tematik dan proyek sederhana.",
+        "ageGroup": "4–5 Tahun",
+        "duration": "1 Tahun Akademik (contoh — bukan ketetapan resmi)",
+        "features": [
+          "Literasi & numerasi awal",
+          "Proyek & karya sederhana",
+          "Karakter & nilai moral",
+          "Kegiatan seni & gerak"
+        ],
+        "isActive": true,
+        "order": 2
+      }
+    },
+    {
+      "_id": "program-contoh-tk-b",
+      "_type": "program",
+      "provenance": "demo",
+      "fields": {
+        "title": "TK B — Kelompok B (Contoh)",
+        "slug": { "_type": "slug", "current": "contoh-tk-b" },
+        "shortDescription": "Program contoh untuk anak usia 5–6 tahun: persiapan transisi ke sekolah dasar.",
+        "ageGroup": "5–6 Tahun",
+        "duration": "1 Tahun Akademik (contoh — bukan ketetapan resmi)",
+        "features": [
+          "Persiapan membaca, menulis & berhitung",
+          "Kebiasaan belajar & kemandirian",
+          "Bermain logika & pemecahan masalah",
+          "Orientasi transisi ke SD"
+        ],
+        "isActive": true,
+        "order": 3
+      }
+    },
+    {
+      "_id": "facility-contoh-ruang-kelas",
+      "_type": "facility",
+      "provenance": "demo",
+      "fields": {
+        "name": "Ruang Kelas Cerah (Contoh)",
+        "slug": { "_type": "slug", "current": "contoh-ruang-kelas" },
+        "features": ["Sudut aktivitas setinggi mata anak", "Pencahayaan alami"],
+        "hasCctv": false,
+        "order": 1
+      }
+    },
+    {
+      "_id": "teacher-contoh-1",
+      "_type": "teacher",
+      "provenance": "demo",
+      "fields": {
+        "name": "Ibu Pendidik Contoh",
+        "slug": { "_type": "slug", "current": "contoh-pendidik-1" },
+        "role": "Guru Kelompok Bermain (contoh)",
+        "education": ["Contoh — isi latar pendidikan pendidik asli"],
+        "experience": ["Contoh — isi pengalaman pendidik asli"],
+        "specialties": ["Bermain bermakna (contoh)"],
+        "order": 1
+      }
+    }
+  ]
+}

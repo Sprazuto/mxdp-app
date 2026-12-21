@@ -323,6 +323,13 @@ Beranda disusun dari `homePage` + `siteSettings` + `program`/`facility`/
 `teacher` (lihat `src/lib/sanity/queries.ts`); sampai dokumen diisi, halaman
 memakai fallback di `src/content/defaults.ts`.
 
+**Alternatif CLI:** konten juga bisa dikelola lewat file JSON per klien —
+`scripts/client-content.mjs` menyediakan `export`/`validate`/`preview`/
+`apply` dengan guard target, backup terverifikasi, dan manifest data
+verified (`content:verify`). Mulai dari `clients/example.content.json`
+(semua provenance `demo`), lalu tandai data nyata. Lihat
+`docs/CLIENT-CONTENT.md`.
+
 ### 3.11 Matikan mode demo form
 
 Saat konten siap dan form sudah diuji, set `NEXT_PUBLIC_DEMO_FORMS=false`
