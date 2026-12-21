@@ -8,6 +8,7 @@ export const SANITY_TAGS = {
   program: 'sanity:program',
   facility: 'sanity:facility',
   teacher: 'sanity:teacher',
+  legalDocument: 'sanity:legalDocument',
 } as const
 
 export type SanityTagType = keyof typeof SANITY_TAGS

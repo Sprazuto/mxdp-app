@@ -28,7 +28,7 @@ import {
 } from 'lucide-react'
 import type { HomeIconKey } from '@/content/icons'
 import type { Program, Teacher } from '@/types'
-import { getHomePage, getPrograms, getTeachers, urlFor } from '@/lib/sanity'
+import { getHomePage, getLegalDocuments, getPrograms, getTeachers, urlFor } from '@/lib/sanity'
 import {
   resolveHomePage,
   resolvePrograms,
@@ -126,10 +126,11 @@ const HOME_ICON: Record<HomeIconKey, ComponentType<SVGProps<SVGSVGElement>>> = {
 /* ------------------------------------------------------------------- page - */
 
 export default async function Home() {
-  const [homeDoc, programs, teachers, site] = await Promise.all([
+  const [homeDoc, programs, teachers, legalDocs, site] = await Promise.all([
     getHomePage().catch(() => null),
     getPrograms().catch(() => [] as Program[]),
     getTeachers().catch(() => [] as Teacher[]),
+    getLegalDocuments().catch(() => []),
     getSite(),
   ])
   const home = resolveHomePage(homeDoc)
@@ -342,6 +343,12 @@ export default async function Home() {
                         </li>
                       ))}
                     </ul>
+                  ) : null}
+                  {legalDocs.length ? (
+                    <a href="/legalitas" className="mx-link profile-legal__link">
+                      Lihat dokumen legalitas
+                      <ArrowRight aria-hidden="true" />
+                    </a>
                   ) : null}
                 </div>
               </div>

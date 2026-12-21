@@ -9,6 +9,7 @@ const siteSettingsCache = cacheOptions([SANITY_TAGS.siteSettings])
 const programCache = cacheOptions([SANITY_TAGS.program])
 const facilityCache = cacheOptions([SANITY_TAGS.facility])
 const teacherCache = cacheOptions([SANITY_TAGS.teacher])
+const legalDocumentCache = cacheOptions([SANITY_TAGS.legalDocument])
 
 export async function getHomePage(): Promise<HomePage | null> {
   if (!isSanityConfigured() || !sanityClient) return null
@@ -150,6 +151,28 @@ export async function getTeacherBySlug(slug: string) {
     socialMedia,
     order
   }`, { slug }, teacherCache)
+}
+
+export async function getLegalDocuments() {
+  if (!isSanityConfigured() || !sanityClient) return []
+  return sanityClient.fetch(`*[_type == "legalDocument"] | order(order asc) {
+    _id,
+    title,
+    summary,
+    documentNumber,
+    issuer,
+    issuedDate,
+    file {
+      asset-> {
+        url,
+        originalFilename,
+        size,
+        mimeType,
+        extension
+      }
+    },
+    order
+  }`, {}, legalDocumentCache)
 }
 
 export { urlFor }
