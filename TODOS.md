@@ -219,3 +219,11 @@
 - [x] **Visual drift terverifikasi pre-existing** — 3 snapshot `visual.spec`
   gagal identik pada build HEAD tanpa perubahan (variansi AA font + 1px),
   bukan regresi patch ini.
+
+## Phase 6: Public API
+- [x] **`GET /api/public/v1/{site,programs,admissions}`** — REST read-only
+  menyajikan data publik yang sama dengan halaman (Sanity + fallback),
+  field internal/provenance dibersihkan serializer; envelope `{data}` /
+  `{error:{code,message}}`, ETag + `If-None-Match`→304, CORS `*` read-only,
+  rate limit `public-api:<ip>` via limiter terdistribusi; indeks di
+  `GET /api/public/v1`. Dok: `docs/PUBLIC-API.md`.

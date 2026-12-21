@@ -901,3 +901,23 @@
 - Keputusan model kepemilikan (akun klien vs akun operator) per klien.
 - Path deploy Cloudflare Pages proxy/Workers (tenant Zakiyatul Athfal) belum
   didokumentasikan di runbook — runbook menargetkan Vercel per klien.
+
+## Public API v1 read-only (`/api/public/v1/*`) — branch Sprazuto/lobster
+- ✅ **`src/lib/public-api/`** — handler factory di atas Request/Response web
+  standar (identik di front Vercel & Workers; unit-testable tanpa
+  next/server): rate limit 60/mnt/IP scope `public-api` via
+  `checkRateLimitDistributed` (degrade → instance-local, logged), strong ETag
+  SHA-256 + `If-None-Match`→304, `Cache-Control: public, max-age=60,
+  s-maxage=300, stale-while-revalidate=600`, CORS `*` tanpa credentials
+  (data memang publik), envelope `{data}` / `{error:{code,message}}`, 405
+  JSON untuk verb tulis.
+- ✅ **`serializers.ts`** — proyeksi aman: membuang `_id`/`_type`/`_ref`/
+  `isActive`/`order`/objek gambar mentah/blok PT; `{site}` di-interpolasi,
+  marker `*em*` dibersihkan; `whatsappStep` mengikuti aturan homepage.
+- ✅ **Routes** — `/api/public/v1` (indeks), `/site`, `/programs`,
+  `/admissions`; data = `getSite()`/`resolvePrograms(getPrograms())`/
+  `resolveHomePage(getHomePage())` — sumber yang sama dengan halaman.
+- ✅ **Tes** — 14 unit (`index.test.mjs` + `serializers.test.mjs`) + e2e
+  `public-api.spec.ts` (envelope, ETag/304, CORS, 405, higienisasi).
+- ✅ **Dok** — `docs/PUBLIC-API.md`: endpoint, contoh curl, kebijakan
+  CORS/cache/rate-limit/error.
