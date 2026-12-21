@@ -3,6 +3,8 @@ import type { Metadata } from 'next'
 import { Download } from 'lucide-react'
 import { requireAdmin } from '@/lib/admin/auth'
 import { createServiceRoleClient } from '@/lib/supabase/service'
+import { getSite } from '@/lib/site-server'
+import { buildInquiryFollowUpMessage } from '@/lib/whatsapp/notify'
 import { listInquiries } from '@/lib/admin/data'
 import { clampPage, firstParam } from '@/lib/admin/access'
 import {
@@ -35,6 +37,7 @@ export default async function InquiriesPage({
   const page = clampPage(sp.page)
 
   const result = await listInquiries(createServiceRoleClient(), { status, search: q, page })
+  const site = await getSite()
   const label = (s: string) => INQUIRY_STATUS_LABELS[s as InquiryStatus] ?? s
 
   return (
@@ -86,7 +89,15 @@ export default async function InquiriesPage({
                   <td data-label="Telepon">
                     <span className="adm-phone">
                       {row.phone_number}
-                      <WaLink phone={row.phone_number} />
+                      <WaLink
+                        phone={row.phone_number}
+                        message={buildInquiryFollowUpMessage({
+                          siteName: site.fullName,
+                          parentName: row.parent_name,
+                          childName: row.child_name,
+                          childAge: row.child_age,
+                        })}
+                      />
                     </span>
                   </td>
                   <td data-label="Kunjungan">{formatDate(row.preferred_visit_date)}</td>

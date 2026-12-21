@@ -40,7 +40,10 @@ const envSiteName = nonEmpty(process.env.NEXT_PUBLIC_SITE_NAME)
  * via NEXT_PUBLIC_* env vars; everything else merges over these values.
  * No official email, phone, WhatsApp, address, or operating hours have been
  * provided or published in the configured CMS, so every contact channel is
- * null. Do not fill these in without owner-verified values.
+ * null — except whatsappNumber, which the deploy owner can set without code
+ * via NEXT_PUBLIC_WHATSAPP_NUMBER (international format, e.g. 628112153894;
+ * a filled siteSettings.whatsappNumber in Studio always wins over env).
+ * Do not fill the remaining channels in without owner-verified values.
  */
 export const SITE = {
   name: envSiteName ?? 'Sekolah Ceria',
@@ -53,7 +56,7 @@ export const SITE = {
     'Platform pendidikan terdepan untuk masa depan anak Indonesia. Program unggulan, guru berpengalaman, fasilitas lengkap, dan lingkungan belajar yang aman.',
   email: null as string | null,
   phone: null as string | null,
-  whatsappNumber: null as string | null,
+  whatsappNumber: nonEmpty(process.env.NEXT_PUBLIC_WHATSAPP_NUMBER),
   address: null as string | null,
   mapsUrl: null as string | null,
   hours: null as string | null,

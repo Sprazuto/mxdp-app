@@ -32,7 +32,13 @@ import {
   deleteRegistrationDocument,
   getRegistrationDocument,
 } from './documents'
-import { INQUIRY_STATUS_LABELS, REGISTRATION_STATUS_LABELS } from './format'
+import {
+  ATTENDANCE_SESSION_LABELS,
+  ATTENDANCE_STATUS_LABELS,
+  formatDate,
+  INQUIRY_STATUS_LABELS,
+  REGISTRATION_STATUS_LABELS,
+} from './format'
 import {
   findAuthUserByEmail,
   linkParentToRegistration,
@@ -60,6 +66,11 @@ import {
   buildAttendanceEmail,
 } from '@/lib/notify/events'
 import { sendOperationalEmail } from '@/lib/notify/send'
+import {
+  canSendWhatsapp,
+  sendOperationalWhatsapp,
+} from '@/lib/whatsapp/gateway'
+import { buildAttendanceMessage } from '@/lib/whatsapp/notify'
 import type {
   InquiryStatus,
   RegistrationStatus,
@@ -717,22 +728,46 @@ export async function attendanceEntryAction(
       status: parsed.value.status,
       notes: parsed.value.notes,
     })
+    const dedupeKey = attendanceNotifyKey(
+      registrationId,
+      parsed.value.attendance_date,
+      parsed.value.session,
+      parsed.value.status
+    )
     const outcome = await sendOperationalEmail({
       to: registration.parent_email,
       subject: built.subject,
       html: built.html,
-      dedupeKey: attendanceNotifyKey(
-        registrationId,
-        parsed.value.attendance_date,
-        parsed.value.session,
-        parsed.value.status
-      ),
+      dedupeKey,
       dedupeWindowMs: ATTENDANCE_NOTIFY_WINDOW_MS,
     })
     if (outcome !== 'sent') {
       console.warn(
         `[admin] attendance email for ${registration.registration_number}: ${outcome}`
       )
+    }
+    /* Optional WhatsApp channel — OFF unless WA_GATEWAY_* env is configured;
+       namespaced dedupe keeps it independent from the email send. */
+    if (canSendWhatsapp(process.env, registration.parent_phone)) {
+      const waOutcome = await sendOperationalWhatsapp({
+        to: registration.parent_phone,
+        message: buildAttendanceMessage({
+          siteName: site.fullName,
+          parentName: registration.parent_name,
+          childName: registration.child_full_name,
+          dateLabel: formatDate(parsed.value.attendance_date),
+          sessionLabel: ATTENDANCE_SESSION_LABELS[parsed.value.session],
+          statusLabel: ATTENDANCE_STATUS_LABELS[parsed.value.status],
+          notes: parsed.value.notes,
+        }),
+        dedupeKey,
+        dedupeWindowMs: ATTENDANCE_NOTIFY_WINDOW_MS,
+      })
+      if (waOutcome !== 'sent') {
+        console.warn(
+          `[admin] attendance whatsapp for ${registration.registration_number}: ${waOutcome}`
+        )
+      }
     }
   } catch (e) {
     console.error('[admin] attendance notification failed:', e)

@@ -87,3 +87,78 @@ export function buildActivityMessage(input: ActivityNotifyInput): string {
     `Selengkapnya di dasbor orang tua: ${input.dashboardUrl}`
   )
 }
+
+export interface InvoiceVoidInput {
+  siteName: string
+  parentName: string
+  childName: string
+  invoiceNumber: string
+}
+
+export function buildInvoiceVoidMessage(input: InvoiceVoidInput): string {
+  return (
+    `Halo ${input.parentName}, kami dari ${input.siteName}. Tagihan ` +
+    `${input.invoiceNumber} untuk ananda ${input.childName} telah kami ` +
+    `batalkan. Bila ini keliru atau ada pertanyaan, silakan balas pesan ` +
+    `ini. Terima kasih.`
+  )
+}
+
+export interface AttendanceNotifyInput {
+  siteName: string
+  parentName: string
+  childName: string
+  dateLabel: string
+  sessionLabel: string
+  statusLabel: string
+  notes?: string | null
+}
+
+export function buildAttendanceMessage(input: AttendanceNotifyInput): string {
+  const notes = input.notes?.trim()
+  return (
+    `Halo ${input.parentName}, kehadiran ananda ${input.childName} di ` +
+    `${input.siteName} pada ${input.dateLabel} (${input.sessionLabel}) ` +
+    `tercatat: ${input.statusLabel}.${notes ? ` Catatan: ${notes}.` : ''}`
+  )
+}
+
+/* ------------------------------------------- admin follow-up templates
+   "Hubungi via WA" on lead/registration surfaces — the admin opens the
+   deep link and edits freely before sending; the prefill only carries
+   the parent's context (name, child, reference) so nothing has to be
+   retyped. */
+export interface FollowUpInput {
+  siteName: string
+  parentName: string
+  childName?: string | null
+  childAge?: string | null
+}
+
+export function buildInquiryFollowUpMessage(input: FollowUpInput): string {
+  const child = input.childName?.trim()
+  const age = input.childAge?.trim()
+  const subject = child
+    ? `tentang permintaan kunjungan untuk ananda ${child}${age ? ` (${age})` : ''}`
+    : 'tentang permintaan kunjungan Anda'
+  return (
+    `Halo ${input.parentName}, kami dari ${input.siteName} menindaklanjuti ` +
+    `${subject}. Apakah ada yang bisa kami bantu?`
+  )
+}
+
+export interface RegistrationFollowUpInput extends FollowUpInput {
+  registrationNumber: string
+}
+
+export function buildRegistrationFollowUpMessage(
+  input: RegistrationFollowUpInput
+): string {
+  const child = input.childName?.trim()
+  const subject = child ? ` untuk ananda ${child}` : ''
+  return (
+    `Halo ${input.parentName}, kami dari ${input.siteName} menindaklanjuti ` +
+    `pendaftaran ${input.registrationNumber}${subject}. Apakah ada yang ` +
+    `bisa kami bantu?`
+  )
+}

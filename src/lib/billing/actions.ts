@@ -15,8 +15,19 @@ import {
   type InvoiceNotifyEvent,
 } from '@/lib/notify/events'
 import { sendOperationalEmail } from '@/lib/notify/send'
+import {
+  canSendWhatsapp,
+  sendOperationalWhatsapp,
+} from '@/lib/whatsapp/gateway'
+import {
+  buildInvoiceReceiptMessage,
+  buildInvoiceReminderMessage,
+  buildInvoiceVoidMessage,
+} from '@/lib/whatsapp/notify'
+import { formatDate } from '@/lib/admin/format'
 import type { Invoice, InvoiceStatus } from '@/types/billing'
 import {
+  formatIdr,
   INVOICE_DESCRIPTION_MAX,
   INVOICE_TITLE_MAX,
   isInvoiceStatus,
@@ -144,38 +155,82 @@ async function notifyInvoiceEvent(
 ): Promise<void> {
   try {
     const registration = await getRegistration(client, invoice.registration_id)
-    const email = registration?.parent_email?.trim()
-    if (!registration || !email) {
+    if (!registration) {
       console.warn(
-        `[billing] invoice ${invoice.invoice_number} ${event} email skipped: no parent email`
+        `[billing] invoice ${invoice.invoice_number} ${event} notify skipped: registration gone`
       )
       return
     }
     const site = await getSite()
-    const built = buildInvoiceEmail(
-      site.fullName,
-      {
-        invoiceNumber: invoice.invoice_number,
-        title: invoice.title,
-        amountIdr: invoice.amount_idr,
-        dueDate: invoice.due_date,
+    const ctx = {
+      invoiceNumber: invoice.invoice_number,
+      title: invoice.title,
+      amountIdr: invoice.amount_idr,
+      dueDate: invoice.due_date,
+      parentName: registration.parent_name,
+      childName: registration.child_full_name,
+      registrationNumber: registration.registration_number,
+    }
+
+    const email = registration.parent_email?.trim()
+    if (!email) {
+      console.warn(
+        `[billing] invoice ${invoice.invoice_number} ${event} email skipped: no parent email`
+      )
+    } else {
+      const built = buildInvoiceEmail(site.fullName, ctx, event)
+      const outcome = await sendOperationalEmail({
+        to: email,
+        subject: built.subject,
+        html: built.html,
+        dedupeKey: invoiceNotifyKey(invoice.id, event),
+        dedupeWindowMs: INVOICE_NOTIFY_WINDOW_MS,
+      })
+      if (outcome !== 'sent') {
+        console.warn(
+          `[billing] invoice ${invoice.invoice_number} ${event} email: ${outcome}`
+        )
+      }
+    }
+
+    /* Optional WhatsApp channel — OFF unless WA_GATEWAY_* env is configured.
+       Namespaced dedupe keeps it independent from the email send above, and
+       every failure mode only logs. */
+    if (canSendWhatsapp(process.env, registration.parent_phone)) {
+      const invoiceUrl = `${site.url}/dasbor/tagihan/${invoice.id}`
+      const base = {
+        siteName: site.fullName,
         parentName: registration.parent_name,
         childName: registration.child_full_name,
-        registrationNumber: registration.registration_number,
-      },
-      event
-    )
-    const outcome = await sendOperationalEmail({
-      to: email,
-      subject: built.subject,
-      html: built.html,
-      dedupeKey: invoiceNotifyKey(invoice.id, event),
-      dedupeWindowMs: INVOICE_NOTIFY_WINDOW_MS,
-    })
-    if (outcome !== 'sent') {
-      console.warn(
-        `[billing] invoice ${invoice.invoice_number} ${event} email: ${outcome}`
-      )
+        invoiceNumber: invoice.invoice_number,
+      }
+      const message =
+        event === 'PAID'
+          ? buildInvoiceReceiptMessage({
+              ...base,
+              amountIdr: formatIdr(invoice.amount_idr),
+              invoiceUrl,
+            })
+          : event === 'VOID'
+            ? buildInvoiceVoidMessage(base)
+            : buildInvoiceReminderMessage({
+                ...base,
+                amountDueIdr: formatIdr(invoice.amount_idr),
+                dueDateLabel: formatDate(invoice.due_date),
+                overdue: invoice.due_date < todayIso(),
+                invoiceUrl,
+              })
+      const waOutcome = await sendOperationalWhatsapp({
+        to: registration.parent_phone,
+        message,
+        dedupeKey: invoiceNotifyKey(invoice.id, event),
+        dedupeWindowMs: INVOICE_NOTIFY_WINDOW_MS,
+      })
+      if (waOutcome !== 'sent') {
+        console.warn(
+          `[billing] invoice ${invoice.invoice_number} ${event} whatsapp: ${waOutcome}`
+        )
+      }
     }
   } catch (e) {
     console.error('[billing] invoice notification failed:', e)
