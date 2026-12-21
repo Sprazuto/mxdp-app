@@ -1025,3 +1025,27 @@
 - ✅ `verify-staff-rls-live.mjs` live: **45/45 PASS**.
 - ✅ Smoke render: guru melihat form+riwayat; kepsek melihat antrean
   2 pending + keputusan terakhir.
+## 2026-12-21: Laporan Perkembangan Siswa per Periode (portal staf + dasbor orang tua)
+
+### Completed
+- ✅ **Migrasi 16** `supabase/migrations/16_progress_reports.sql`: tabel
+  `progress_reports` (registration_id, rombel_id, staff_id, period, aspects
+  JSONB 5 aspek PAUD, notes, status DRAFT/PUBLISHED, published_at) + RLS —
+  guru CRUD scoped ke rombelnya (staff_id dipaksa miliknya, EXISTS pin
+  siswa↔rombel, delete draft-only), kepsek/admin baca semua, orang tua baca
+  hanya PUBLISHED untuk anak tertaut (registration_parents), anon nol.
+- ✅ **UI /staf/laporan** — guru: rombel → kelas → siswa → editor
+  (buat/ubah/terbit/tarik/hapus draft); leaders: indeks read-only
+  school-wide + detail laporan.
+- ✅ **Dasbor orang tua** — strip `Laporan Perkembangan` per kartu anak,
+  collapsible `<details>` per laporan, degrade sama seperti AttendanceStrip.
+- ✅ **Seed** `scripts/report-seed.mjs` — 19 baris realistis (17 terbit
+  lintas 5 rombel + draft + fixture verifikasi orang tua).
+- ✅ **Verify live** `scripts/verify-report-rls-live.mjs` — 27/27: guru
+  scope, forge/cross-rombel ditolak, kepsek read-only, orang tua hanya
+  PUBLISHED anaknya (bukan draft/milik anak lain), anon kosong.
+
+### Verification
+- ✅ `tsc --noEmit` bersih; `eslint src` 0 error; unit 419/419; `next build` hijau.
+- ✅ `e2e/laporan.spec.ts` 4/4 (redirect signed-out untuk 4 rute baru).
+- ✅ RLS live 27/27 positif+negatif.
