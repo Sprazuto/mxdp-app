@@ -329,10 +329,10 @@ function StatusResult({
       </div>
 
       <div className="form-card status-docs">
-        <h3 className="status-docs__title">
+        <h2 className="status-docs__title">
           <CheckCircle2 aria-hidden="true" />
           Dokumen Persyaratan
-        </h3>
+        </h2>
         {result.documents.length ? (
           <ul className="doc-list">
             {result.documents.map((doc) => (

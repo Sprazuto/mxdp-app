@@ -59,7 +59,7 @@ export function SiteFooter({ site }: { site: SiteInfo }) {
             ) : null}
           </div>
           <div>
-            <h3>Jelajahi</h3>
+            <h2>Jelajahi</h2>
             <ul>
               {NAV_LINKS.map((link) => (
                 <li key={link.href}>
@@ -81,7 +81,7 @@ export function SiteFooter({ site }: { site: SiteInfo }) {
             </ul>
           </div>
           <div>
-            <h3>Hubungi Kami</h3>
+            <h2>Hubungi Kami</h2>
             {hasContact ? (
               <ul>
                 {site.email ? (

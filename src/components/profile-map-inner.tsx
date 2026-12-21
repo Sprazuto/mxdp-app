@@ -8,10 +8,9 @@
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 import { MapContainer, Marker, TileLayer } from 'react-leaflet'
+import { SCHOOL_LOCATION } from '@/lib/geo'
 
-/* Verified coordinate from the school's official Sekolah Kita Kemendikdasmen
-   profile (matches siteSettings.mapsUrl CID 2532112295520695233). */
-const CENTER: [number, number] = [-7.0906336, 107.7133233]
+const CENTER: [number, number] = [SCHOOL_LOCATION.latitude, SCHOOL_LOCATION.longitude]
 
 /* divIcon avoids Leaflet's default marker PNGs (broken under bundlers) and
    keeps the site palette — a deep-pink pin on the paper surface. */

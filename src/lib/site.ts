@@ -161,6 +161,68 @@ export function phoneEntries(phone: string | null | undefined): PhoneEntry[] {
     })
 }
 
+/* schema.org telephone values must be dialable numbers, not the authored
+   free text ("0811-2153-894 (Bu Fera) / …") — reuse phoneEntries to drop the
+   labels, then promote local numbers to international form: a leading 0 or
+   bare country code becomes +62. */
+export function schemaTelephones(phone: string | null | undefined): string[] {
+  return phoneEntries(phone)
+    .map((entry) => entry.tel)
+    .filter((tel): tel is string => Boolean(tel))
+    .map((tel) =>
+      tel.startsWith('+')
+        ? tel
+        : tel.startsWith('0')
+          ? `+62${tel.slice(1)}`
+          : `+${tel}`
+    )
+}
+
+/* Indonesian day names → schema.org day codes, in canonical week order. */
+const DAY_SCHEMA: ReadonlyArray<readonly [RegExp, string]> = [
+  [/senin/i, 'Mo'],
+  [/selasa/i, 'Tu'],
+  [/rabu/i, 'We'],
+  [/kamis/i, 'Th'],
+  [/jum'?at|jumat/i, 'Fr'],
+  [/sabtu/i, 'Sa'],
+  [/minggu|ahad/i, 'Su'],
+]
+
+const DAY_NAME = /senin|selasa|rabu|kamis|jum'?at|jumat|sabtu|minggu|ahad/i
+const DAY_RANGE = new RegExp(
+  `(${DAY_NAME.source})\\s*[–—-]\\s*(${DAY_NAME.source})`,
+  'i'
+)
+const TIME_RANGE =
+  /(\d{1,2})[.:h](\d{2})\s*(?:[–—-]|s\/d|sampai)\s*(\d{1,2})[.:h](\d{2})/
+
+/* CMS operatingHours is free text ("Senin–Jumat, 07.30–15.00"). Split it on
+   ";" or newlines into specs, pair each segment's day names with its time
+   range, and emit schema.org "Mo-Fr 07:30-15:00" strings. Segments that
+   carry no recognizable day + time pair are dropped — and when nothing
+   parses at all (e.g. "Pagi/5 hari") the result is empty so callers omit
+   the field rather than publish unusable text. */
+export function schemaOpeningHours(
+  text: string | null | undefined
+): string[] {
+  if (!text) return []
+  const specs: string[] = []
+  for (const segment of text.split(/[;\n]+/)) {
+    const time = segment.match(TIME_RANGE)
+    const days = DAY_SCHEMA.filter(([re]) => re.test(segment)).map(
+      ([, code]) => code
+    )
+    if (!time || !days.length) continue
+    const opens = `${time[1].padStart(2, '0')}:${time[2]}`
+    const closes = `${time[3].padStart(2, '0')}:${time[4]}`
+    specs.push(
+      `${DAY_RANGE.test(segment) ? `${days[0]}-${days[days.length - 1]}` : days.join(',')} ${opens}-${closes}`
+    )
+  }
+  return specs
+}
+
 export const NAV_LINKS = [
   { href: '#filosofi', label: 'Filosofi' },
   { href: '#program', label: 'Program' },

@@ -45,6 +45,14 @@ const securityHeaders = [
 ]
 
 const nextConfig = {
+  /* Streaming metadata renders resolved generateMetadata() tags into <body>
+     for every UA NOT on this list — including Lighthouse (modern releases no
+     longer send "Chrome-Lighthouse") and, in vinext, the client never re-homes
+     them, so description/OG/canonical stay invisible to crawlers. Treating
+     every UA as HTML-limited keeps metadata blocking inside <head> for all
+     readers; the cost is the shell awaiting metadata resolution before
+     flush, which the Sanity fetch cache (revalidate: 3600) keeps near zero. */
+  htmlLimitedBots: '.*',
   turbopack: {
     rules: {
       '*.css': {

@@ -78,7 +78,7 @@ export default async function SetPasswordPage({
               <span className="form-state__icon">
                 <AlertCircle aria-hidden="true" />
               </span>
-              <h3>Tautan sudah tidak berlaku</h3>
+              <h2>Tautan sudah tidak berlaku</h2>
               <p>
                 Tautan atur kata sandi hanya berlaku satu kali dan untuk waktu
                 singkat setelah dibuka. Minta tautan baru ke sekolah — Anda

@@ -47,7 +47,7 @@ import {
   Schoolhouse,
   Sun as SunScene,
 } from '@/components/illustrations'
-import { AdmissionForms } from '@/components/admission-forms'
+import LazyAdmissionForms from '@/components/lazy-admission-forms'
 import ProfileMap from '@/components/profile-map'
 import ScrollCraftMount from '@/components/ScrollCraftMount'
 
@@ -534,8 +534,8 @@ export default async function Home() {
             <div className="edu-grid" data-sc-in data-sc-stagger="70">
               {teacherList.map((t: Teacher, i: number) => {
                 const photo = urlFor(t.photo)
-                  ?.width(560)
-                  .height(560)
+                  ?.width(240)
+                  .height(240)
                   .fit('crop')
                   .crop('entropy')
                   .auto('format')
@@ -547,8 +547,8 @@ export default async function Home() {
                         className="edu-card__photo"
                         src={photo}
                         alt={t.photo?.alt || `Potret ${t.name}`}
-                        width={560}
-                        height={560}
+                        width={240}
+                        height={240}
                         loading="lazy"
                         decoding="async"
                       />
@@ -752,7 +752,7 @@ export default async function Home() {
               </div>
 
               <div className="admissions-form-col" data-sc-in>
-                <AdmissionForms
+                <LazyAdmissionForms
                   programs={programList.map((p) => ({
                     title: p.title,
                     ageGroup: p.ageGroup,

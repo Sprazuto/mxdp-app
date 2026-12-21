@@ -1,7 +1,7 @@
 'use client'
 
 import Script from 'next/script'
-import { useCallback, useEffect, useImperativeHandle, useRef } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { Ref } from 'react'
 
 /* Explicit-render Cloudflare Turnstile mount for the admission forms.
@@ -50,10 +50,34 @@ export function TurnstileWidget({
   const containerRef = useRef<HTMLDivElement>(null)
   const widgetId = useRef<string | null>(null)
   const onTokenRef = useRef(onToken)
+  /* api.js plus its challenge payload is the homepage's heaviest script
+     (~300KB transferred, seconds of main-thread work on mobile), so it stays
+     unloaded until the widget nears the viewport. The container's min-height
+     below is observed from first paint, reserving the space either way —
+     and where IntersectionObserver is missing the widget loads outright. */
+  const [nearViewport, setNearViewport] = useState(
+    () => typeof IntersectionObserver === 'undefined'
+  )
 
   useEffect(() => {
     onTokenRef.current = onToken
   }, [onToken])
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el || nearViewport) return
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setNearViewport(true)
+          io.disconnect()
+        }
+      },
+      { rootMargin: '600px 0px' }
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [nearViewport])
 
   const renderWidget = useCallback(() => {
     if (!containerRef.current || widgetId.current !== null || !window.turnstile) {
@@ -97,11 +121,13 @@ export function TurnstileWidget({
 
   return (
     <>
-      <Script
-        src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-        strategy="afterInteractive"
-        onReady={renderWidget}
-      />
+      {nearViewport ? (
+        <Script
+          src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+          strategy="afterInteractive"
+          onReady={renderWidget}
+        />
+      ) : null}
       <div ref={containerRef} style={{ marginTop: '1rem', minHeight: '65px' }} />
     </>
   )
