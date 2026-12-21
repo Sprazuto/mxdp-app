@@ -89,7 +89,8 @@ const backup = {
   data,
 };
 mkdirSync(BACKUP_DIR, { recursive: true });
-const path = join(BACKUP_DIR, `mxdp-pre-migration-17-${stamp}.json`);
+const label = process.argv[2] ?? "schema";
+const path = join(BACKUP_DIR, `mxdp-pre-migration-${label}-${stamp}.json`);
 writeFileSync(path, JSON.stringify(backup));
 
 const sha = createHash("sha256").update(readFileSync(path)).digest("hex");

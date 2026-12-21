@@ -6,6 +6,7 @@ import { createSupabaseAuthClient } from '@/lib/supabase/server'
 import { requireParent } from '@/lib/parent/auth'
 import { signOutParent } from '@/lib/parent/actions'
 import { SubmitButton } from '@/components/submit-button'
+import { ClaimChildForm } from '@/components/parent/ClaimChildForm'
 import { listLinkedAttendance, listLinkedRegistrations } from '@/lib/parent/data'
 import { listLinkedProgressReports } from '@/lib/parent/reports'
 import { listVisibleActivities } from '@/lib/parent/activities'
@@ -328,17 +329,19 @@ export default async function DasborPage() {
               <h3>Belum ada pendaftaran tertaut</h3>
               <p>
                 Akun Anda aktif, tetapi belum ditautkan ke pendaftaran PPDB mana
-                pun. Tautan dibuat oleh tim admisi {site.name} setelah
-                pendaftaran Anda diverifikasi — akun tidak bisa menautkan diri
-                sendiri.
+                pun. Punya kode klaim dari tim admisi {site.name}? Tautkan
+                anak dengan kode di bawah — atau tim admisi menautkan akun
+                Anda setelah pendaftaran diverifikasi.
               </p>
               <Link href="/pendaftaran/status" className="mx-link">
                 Cek status tanpa akun (nomor registrasi + WhatsApp)
               </Link>
             </div>
+            <ClaimChildForm />
           </div>
         ) : (
           <>
+            <ClaimChildForm />
             <div className="dasbor-grid">
               {registrations.map((registration) => (
                 <RegistrationCard

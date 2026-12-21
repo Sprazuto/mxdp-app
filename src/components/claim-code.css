@@ -1,0 +1,31 @@
+/* Claim-code UI (migration 19) — kept out of globals.css so the feature
+   stays self-contained: shared admin/staff panel + parent /dasbor form. */
+
+.adm-claim__grant {
+  display: grid;
+  gap: var(--sc-4);
+  margin-bottom: var(--sc-4);
+}
+.adm-claim__grant .field { margin-bottom: 0; }
+.adm-claim__code {
+  font-size: var(--sc-t-lg, 1.25rem);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+.adm-claim .adm-wa { justify-self: start; }
+
+.dasbor-claim { margin-bottom: var(--sc-5, 1.25rem); }
+.dasbor-claim__title { margin: 0 0 var(--sc-2, 0.5rem); }
+.dasbor-claim__form {
+  display: grid;
+  gap: var(--sc-3, 0.75rem);
+  margin-top: var(--sc-3, 0.75rem);
+}
+@media (min-width: 640px) {
+  .dasbor-claim__form {
+    grid-template-columns: 1fr auto;
+    align-items: end;
+  }
+  .dasbor-claim__form .field { margin-bottom: 0; }
+}

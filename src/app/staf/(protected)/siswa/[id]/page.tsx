@@ -14,7 +14,11 @@ import {
   listStudentAttendance,
   staffDataClient,
 } from '@/lib/staff/data'
+import { getSite } from '@/lib/site-server'
+import { getActiveClaimCode, toClaimCodeGrantView } from '@/lib/claim-codes'
+import { staffClaimCodeAction } from '@/lib/staff/claim-code-actions'
 import { BackLink, StatusChip } from '@/components/admin/ui'
+import { ClaimCodePanel } from '@/components/admin/ClaimCodePanel'
 import type { AttendanceSession, AttendanceStatus } from '@/types/admin'
 
 export const metadata: Metadata = { title: 'Profil Siswa — Portal Staf' }
@@ -36,6 +40,18 @@ export default async function StaffStudentPage({
     student.rombel_id ? getRombel(client, student.rombel_id) : null,
     listStudentAttendance(client, id),
   ])
+  // Claim-code read runs under the caller's identity (staff leader →
+  // authenticated RPC gate; admin-fallback → service role). Pre-migration-19
+  // it degrades to the panel's unavailable note instead of a page error.
+  const site = await getSite()
+  const activeClaimCode = await getActiveClaimCode(client, id)
+    .then((code) =>
+      code ? toClaimCodeGrantView(site.fullName, student.parent_phone, code) : null
+    )
+    .catch((e) => {
+      console.warn('[staf] claim code unavailable (migration 19?):', e)
+      return undefined
+    })
 
   return (
     <div className="adm-detail">
@@ -103,6 +119,12 @@ export default async function StaffStudentPage({
           </ul>
         )}
       </section>
+
+      <ClaimCodePanel
+        registrationId={student.id}
+        active={activeClaimCode}
+        action={staffClaimCodeAction}
+      />
     </div>
   )
 }

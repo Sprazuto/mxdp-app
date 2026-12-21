@@ -1078,3 +1078,53 @@
   baris → verify-schedule 18/18 + verify-staff-rls 30/30 (regresi bersih).
 - ✅ tsc/eslint(0 err)/unit 418/build/e2e staf green; UI dicek real session
   (kepsek CRUD grid + guru read-only + mobile 390px tanpa overflow).
+
+## 2026-12-21: Klaim Anak via Kode (dasbor orang tua) — migrasi 19
+
+### Completed
+- ✅ **`supabase/migrations/19_registration_claim_codes.sql`** — tabel
+  `registration_claim_codes` (code unik 8-char alfabet tanpa-lookalike,
+  created_by, expires_at, used_by/used_at, revoked_at), RLS tanpa policy +
+  nol grant publik: tabel tidak dapat disentuh siapa pun kecuali service
+  role dan 3 RPC SECURITY DEFINER.
+- ✅ **RPC `create_registration_claim_code`** — gate `service_role` ATAU
+  staf leader aktif (ADMIN/KEPALA_SEKOLAH via `current_staff_role()`);
+  TTL clamp 1 jam–30 hari (default 7 hari); kode baru merevoke semua kode
+  aktif lama (satu kode hidup per pendaftaran); retry tabrakan unik.
+- ✅ **RPC `get_registration_claim_code`** — gate sama; baca kode aktif
+  untuk ditampilkan ulang di panel.
+- ✅ **RPC `claim_registration_by_code`** — `authenticated` saja; resolve
+  `auth.uid()`, normalisasi kode (huruf besar + strip non-alnum), kunci
+  baris FOR UPDATE, konsumsi kode SEBELUM retry memungkinkan (sekali
+  pakai), link `registration_parents` idempoten (linked_by = penerbit
+  kode). Salah/revoke → invalid_code; kedaluwarsa → expired_code; terpakai
+  → already_used; kegagalan di-rate-limit via `rate_limit_buckets`
+  (5 gagal / 10 menit per akun — sukses tak menghabiskan kuota).
+- ✅ **UI `ClaimCodePanel`** (bersama admin+staf) — tombol "Buat kode
+  klaim" di `/admin/registrations/[id]` (service role, requireAdmin) dan
+  `/staf/siswa/[id]` (leader; staff asli via authenticated RPC gate,
+  admin-fallback via service role). Tampil kode XXXX-XXXX + expiry +
+  tombol salin + wa.me prefilled (pola `waMessageHref` yang ada);
+  "Buat ulang" merevoke kode lama.
+- ✅ **`ClaimChildForm` di /dasbor** — "Tautkan anak dengan kode" memanggil
+  `claim_registration_by_code` lewat sesi authenticated orang tua;
+  pesan error per state RPC; sukses me-revalidate /dasbor (daftar anak
+  tertaut = kartu registrasi yang sudah ada).
+- ✅ **`scripts/claim-codes-seed.mjs`** — kode demo `KLAIM123` untuk
+  REG-DUMMY-002 (belum tertaut) agar alur klaim bisa didemo manual.
+- ✅ **`scripts/verify-claim-rls-live.mjs`** — 17 cek live self-contained:
+  tabel tak terbaca parent/anon; claim RPC ditolak anon; create/get RPC
+  ditolak parent; salah/kedaluwarsa/terpakai/replay ditolak; kode valid
+  menautkan reg temp (registrasi lain tetap tak terlihat); percobaan ke-6
+  → rate_limited. Fixture temp dibersihkan, REG-DUMMY-* tak tersentuh.
+- ✅ **`scripts/verify-parent-rls-live.mjs`** — ekspektasi stale
+  `registrations.parent_name/parent_phone/child_dob/gender` diperbaiki ke
+  posture terdokumentasi migrasi 13 (kolom boleh dipilih untuk baris
+  sendiri; isolasi tetap row-level) — kini 35/35.
+
+### Verification
+- ✅ `tsc --noEmit` bersih; `eslint` 0 error; unit 444/444; `next build` hijau.
+- ✅ `e2e/claim.spec.ts` 3/3 (redirect signed-out + tanpa kebocoran markup klaim).
+- ✅ Backup pra-migrasi: `workspaces/mxdp-app/backups/mxdp-pre-migration-19-*.json` (sha256 be9dfc49…).
+- ✅ Migrasi 19 diterapkan ke proyek live via Management API; kode demo di-seed.
+- ✅ **RLS live: verify-claim 17/17 PASS; verify-parent (regresi) 35/35 PASS.**

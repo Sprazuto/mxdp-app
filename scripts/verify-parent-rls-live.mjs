@@ -195,15 +195,28 @@ async function run(jwt) {
     `unexpected HTTP ${docs.status} rows=${JSON.stringify(docs.rows)}`,
   );
 
+  /* Migration 13 deliberately widened the authenticated column grant on
+     registrations: a parent may select her own rows' parent_name,
+     parent_phone, child_dob, gender (data she supplied) — row scoping via
+     registration_parents is what isolates her from other families. Assert
+     that posture positively instead of expecting denial. */
+  const ownPii = await selectRows(
+    jwt, "registrations",
+    "id,parent_name,parent_phone,child_dob,gender",
+  );
+  check(
+    "registrations PII columns: selectable, still row-scoped to REG-DUMMY-001",
+    ownPii.ok &&
+      every(ownPii.rows, (r) => r.id === REG1_ID) &&
+      !ownPii.rows.some((r) => r.id === REG2_ID),
+    ownPii.ok ? `rows=${JSON.stringify(ownPii.rows)}` : `HTTP ${ownPii.status}`,
+  );
+
   // --- column-level grant checks: non-granted columns must error -----------
   const deniedColumns = [
     ["registration_parents", "linked_by"],
-    ["registrations", "parent_name"],
-    ["registrations", "parent_phone"],
     ["registrations", "parent_email"],
     ["registrations", "notes"],
-    ["registrations", "child_dob"],
-    ["registrations", "gender"],
     ["invoices", "created_by"],
     ["invoices", "status_changed_by"],
     ["invoice_payments", "recorded_by"],

@@ -10,6 +10,8 @@ import { listAttendance } from '@/lib/admin/attendance'
 import { listRegistrationDocuments } from '@/lib/admin/documents'
 import { listLinkedParents } from '@/lib/admin/parents'
 import { updateRegistrationStatusAction } from '@/lib/admin/actions'
+import { claimCodeAction } from '@/lib/admin/claim-code-actions'
+import { getActiveClaimCode, toClaimCodeGrantView } from '@/lib/claim-codes'
 import {
   formatBytes,
   formatDate,
@@ -20,6 +22,7 @@ import {
 import { canEmailParent } from '@/lib/admin/notify'
 import { BackLink, StatusChip, WaLink } from '@/components/admin/ui'
 import { AttendancePanel } from '@/components/admin/AttendancePanel'
+import { ClaimCodePanel } from '@/components/admin/ClaimCodePanel'
 import { DocumentList } from '@/components/admin/DocumentList'
 import { ParentLinks } from '@/components/admin/ParentLinks'
 import { StatusForm } from '@/components/admin/StatusForm'
@@ -53,6 +56,16 @@ export default async function RegistrationDetailPage({
     return null
   })
   const site = await getSite()
+  // Same degrade pattern again: pre-migration-19 the claim-code panel shows
+  // an unavailable note (undefined) instead of taking the page down.
+  const activeClaimCode = await getActiveClaimCode(client, registration.id)
+    .then((code) =>
+      code ? toClaimCodeGrantView(site.fullName, registration.parent_phone, code) : null
+    )
+    .catch((e) => {
+      console.warn('[admin] claim code unavailable (migration 19?):', e)
+      return undefined
+    })
   const docViews = documents.map((d) => ({
     id: d.id,
     kindLabel: REGISTRATION_DOCUMENT_KIND_LABELS[d.kind] ?? d.kind,
@@ -132,6 +145,12 @@ export default async function RegistrationDetailPage({
       <AttendancePanel registrationId={registration.id} entries={attendance} />
 
       <ParentLinks registrationId={registration.id} links={linkedParents} />
+
+      <ClaimCodePanel
+        registrationId={registration.id}
+        active={activeClaimCode}
+        action={claimCodeAction}
+      />
 
       <section className="mx-card adm-docs" aria-labelledby="adm-docs-title">
         <h2 id="adm-docs-title">Dokumen</h2>
