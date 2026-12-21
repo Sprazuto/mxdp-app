@@ -99,6 +99,17 @@ const nextConfig = {
         headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
       },
       {
+        /* The worker script itself must revalidate on every load so an
+           updated sw.js reaches clients promptly; public/ already defaults
+           to max-age=0 on Vercel, this pins the same contract everywhere.
+           Service-Worker-Allowed keeps the / scope explicit. */
+        source: '/sw.js',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=0, must-revalidate' },
+          { key: 'Service-Worker-Allowed', value: '/' },
+        ],
+      },
+      {
         /* scrollcraft assets are unversioned (no content hash), so immutable
            long-cache is unsafe; 1h browser cache + 1d SWR replaces the public/
            default of max-age=0 must-revalidate. */

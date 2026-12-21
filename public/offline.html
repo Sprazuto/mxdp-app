@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#fbf7f1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Sedang offline</title>
+    <style>
+      :root {
+        --sc-canvas: #fbf7f1;
+        --sc-ink: #2e2739;
+        --sc-ink-soft: #6a6075;
+        --mx-pink: #ff9fc8;
+        --mx-sky: #8ccdfa;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100svh;
+        display: grid;
+        place-items: center;
+        padding: 2rem;
+        background:
+          radial-gradient(40rem 24rem at 85% -10%, var(--mx-sky) 0%, transparent 60%),
+          radial-gradient(36rem 22rem at -10% 110%, var(--mx-pink) 0%, transparent 55%),
+          var(--sc-canvas);
+        color: var(--sc-ink);
+        font-family:
+          ui-rounded, "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif;
+        text-align: center;
+      }
+      main { max-width: 26rem; }
+      img { width: 96px; height: 96px; margin: 0 auto 1.25rem; }
+      h1 { font-size: 1.75rem; margin: 0 0 0.75rem; }
+      p { color: var(--sc-ink-soft); line-height: 1.7; margin: 0 0 1.5rem; }
+      a {
+        display: inline-block;
+        padding: 0.75rem 1.75rem;
+        border-radius: 999px;
+        background: var(--sc-ink);
+        color: var(--sc-canvas);
+        font-weight: 700;
+        text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/icon-192.png" alt="" width="96" height="96" />
+      <h1>Kamu sedang offline</h1>
+      <p>
+        Koneksi internet terputus. Halaman ini akan kembali normal begitu
+        perangkatmu tersambung lagi — coba muat ulang nanti.
+      </p>
+      <a href="/">Coba lagi</a>
+    </main>
+  </body>
+</html>

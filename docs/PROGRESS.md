@@ -921,3 +921,40 @@
   `public-api.spec.ts` (envelope, ETag/304, CORS, 405, higienisasi).
 - ✅ **Dok** — `docs/PUBLIC-API.md`: endpoint, contoh curl, kebijakan
   CORS/cache/rate-limit/error.
+
+## 2026-12-21: PWA Foundation
+
+### Completed Tasks
+- ✅ **Manifest dinamis** — `src/app/manifest.ts` → `/manifest.webmanifest`,
+  name/short_name/theme mengikuti `getSite()` (per-klien), `theme_color` =
+  anchor pastel `theme.sky`, `background_color` = canvas `#fbf7f1`,
+  `display: standalone`, kategori `education`, `id/scope/start_url` = `/`.
+- ✅ **Ikon PWA** — `public/icons/` digenerate dari `public/logo.png` via
+  `sips`: `icon-{192,512}` (purpose `any`, alpha utuh), `maskable-{192,512}`
+  (logo ±66% dalam safe zone di atas `#fbf7f1`), `apple-touch-icon.png`
+  (180² padded).
+- ✅ **Service worker** — `public/sw.js`: navigasi network-first tanpa
+  menyimpan HTML (fallback `/offline.html`), cache-first untuk
+  `/_next/static` + `/icons` + `/logo.png`, stale-while-revalidate untuk
+  `/scrollcraft` + gambar `cdn.sanity.io` (trim 80 entri); `/api/*` dan
+  non-GET tidak pernah diintersep. Update: `skipWaiting` + `clients.claim`
+  + purge cache `mxdp-*` versi lama; HTML tak pernah ter-cache jadi worker
+  baru tak bisa menyajikan markup basi.
+- ✅ **Registrasi SW** — `ServiceWorkerRegister` (client component,
+  `window.load`, production-only) dipasang di root layout; meta
+  `appleWebApp` + `apple-touch-icon` ditambahkan di `generateMetadata`.
+- ✅ **Offline shell** — `public/offline.html` mandiri (inline CSS, hanya
+  `/icons/icon-192.png`), precached saat install.
+- ✅ **Headers** — `/sw.js` mendapat `Cache-Control: public, max-age=0,
+  must-revalidate` + `Service-Worker-Allowed: /` di `next.config.mjs`.
+- ✅ **Docs** — `docs/PWA.md` merangkum arsitektur, kontrak cache, dan
+  strategi update.
+
+### Verification
+- ✅ `tsc --noEmit` bersih; `eslint src` 0 error; unit 370/370; `next build` hijau.
+- ✅ `e2e/pwa.spec.ts` 5/5: bentuk manifest, meta apple/theme, header sw.js,
+  registrasi + fallback offline, kontrak tidak-cache untuk `/api`, `/admin`,
+  `/studio`, dan HTML.
+- ℹ️ `e2e/visual.spec.ts` form-card gagal lokal hanya karena widget Turnstile
+  render dengan key `.env.local` nyata (+91px vs baseline pre-Turnstile) —
+  env-dependent, bukan regresi; CI tanpa key tetap sesuai baseline.

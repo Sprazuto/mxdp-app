@@ -3,6 +3,7 @@ import { Fredoka, Nunito } from 'next/font/google'
 import './globals.css'
 import { EducationalOrganizationJsonLd } from '@/components/JsonLd'
 import { NavProgress } from '@/components/nav-progress'
+import { ServiceWorkerRegister } from '@/components/service-worker-register'
 import { getSite } from '@/lib/site-server'
 import { themeToCssVars } from '@/lib/theme'
 
@@ -28,6 +29,12 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: new URL(site.url),
     icons: {
       icon: [{ url: site.faviconUrl ?? '/logo.png' }],
+      apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180' }],
+    },
+    appleWebApp: {
+      capable: true,
+      title: site.name,
+      statusBarStyle: 'default',
     },
     title: {
       default: title,
@@ -86,6 +93,7 @@ export default async function RootLayout({
       <body>
         <EducationalOrganizationJsonLd />
         <NavProgress />
+        <ServiceWorkerRegister />
         {children}
       </body>
     </html>
