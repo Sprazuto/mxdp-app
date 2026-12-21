@@ -1,0 +1,117 @@
+/* ==========================================================================
+   JADWAL MENGAJAR (/staf/jadwal) — compact weekly grid in the pastel system.
+   Kept in its own sheet so the shared globals.css stays untouched.
+   ========================================================================== */
+
+.stf-section {
+  margin: var(--sc-5) 0 var(--sc-3);
+  font-family: var(--sc-font-display);
+  font-weight: 600;
+  font-size: var(--sc-t-lg);
+  letter-spacing: var(--sc-track-tight);
+}
+.stf-section:first-of-type { margin-top: var(--sc-4); }
+
+.stf-board { display: flex; flex-direction: column; }
+.stf-board__bar {
+  display: flex; align-items: end; gap: var(--sc-4); flex-wrap: wrap;
+  margin-bottom: var(--sc-4);
+}
+.stf-board__pick { margin-bottom: 0; min-width: 13rem; }
+.stf-board__pick label {
+  font-size: var(--sc-t-xs); font-weight: 800; letter-spacing: 0.05em;
+  text-transform: uppercase; color: var(--sc-ink-soft);
+}
+
+/* scope pills — same language as the stf-pick attendance chips */
+.stf-scope { display: flex; gap: var(--sc-1); }
+.stf-tab {
+  min-height: 2.75rem; padding: 0.4rem 1rem;
+  border-radius: var(--sc-r-pill); border: 1.5px solid var(--sc-hairline-strong);
+  background: var(--sc-surface); color: var(--sc-ink-soft);
+  font: inherit; font-size: var(--sc-t-sm); font-weight: 700; cursor: pointer;
+}
+.stf-tab:hover { border-color: var(--mx-sky-deep); }
+.stf-tab.is-on {
+  background: var(--mx-sky-soft); border-color: var(--mx-sky-deep);
+  color: var(--mx-sky-deep);
+}
+
+/* five-column week */
+.stf-week {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--sc-3);
+}
+.stf-day {
+  display: flex; flex-direction: column; gap: var(--sc-2); min-width: 0;
+  padding: var(--sc-3);
+  background: var(--sc-surface);
+  border: 1.5px solid var(--sc-hairline);
+  border-radius: var(--sc-r-md);
+}
+.stf-day > h3 {
+  margin: 0; font-size: var(--sc-t-xs); font-weight: 800;
+  letter-spacing: 0.05em; text-transform: uppercase; color: var(--sc-ink-soft);
+}
+.stf-day__empty { margin: 0; color: var(--sc-ink-soft); }
+.stf-day > ul {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column; gap: var(--sc-2);
+}
+
+/* one slot chip */
+.stf-slot {
+  display: flex; flex-direction: column; gap: 0.1rem;
+  padding: 0.45rem 0.6rem;
+  background: var(--mx-sky-soft);
+  border-left: 3px solid var(--mx-sky-deep);
+  border-radius: var(--sc-r-sm);
+  font-size: var(--sc-t-xs); color: var(--sc-ink);
+}
+.stf-slot__time { font-family: var(--sc-font-mono); font-weight: 800; }
+.stf-slot__subject { font-weight: 700; overflow-wrap: anywhere; }
+.stf-slot__who { color: var(--sc-ink-soft); font-weight: 600; }
+.stf-slot__actions {
+  display: flex; gap: var(--sc-1); margin-top: 0.2rem;
+}
+.stf-iconbtn {
+  display: inline-grid; place-items: center;
+  width: 1.7rem; height: 1.7rem;
+  border-radius: var(--sc-r-sm);
+  border: 1.5px solid transparent;
+  background: transparent; color: var(--sc-ink-soft);
+  cursor: pointer;
+}
+.stf-iconbtn:hover { border-color: var(--mx-sky-deep); color: var(--mx-sky-deep); }
+.stf-iconbtn--danger:hover { border-color: var(--mx-pink-deep); color: var(--mx-pink-deep); }
+.stf-iconbtn svg { width: 0.95em; height: 0.95em; }
+
+/* per-day add button */
+.stf-add {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: var(--sc-1);
+  min-height: 2.2rem; padding: 0.3rem 0.6rem;
+  border-radius: var(--sc-r-sm);
+  border: 1.5px dashed var(--sc-hairline-strong);
+  background: transparent; color: var(--sc-ink-soft);
+  font: inherit; font-size: var(--sc-t-xs); font-weight: 700; cursor: pointer;
+}
+.stf-add:hover { border-color: var(--mx-sky-deep); color: var(--mx-sky-deep); }
+.stf-add svg { width: 0.95em; height: 0.95em; }
+
+/* inline editor card */
+.stf-form { margin-top: var(--sc-4); padding: var(--sc-4) var(--sc-5); }
+.stf-form h2 {
+  margin: 0 0 var(--sc-3); font-family: var(--sc-font-display);
+  font-weight: 600; font-size: var(--sc-t-lg); letter-spacing: var(--sc-track-tight);
+}
+.stf-form .field { margin-bottom: 0; }
+.stf-form__conflict { grid-column: 1 / -1; margin: 0; }
+
+@media (max-width: 960px) {
+  .stf-week { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .stf-week { grid-template-columns: 1fr; }
+}
