@@ -93,6 +93,27 @@ test('valid homePage payload revalidates the sanity:homePage tag with expire:0',
   assert.deepEqual(cache.calls, [{ fn: 'revalidateTag', tag: 'sanity:homePage', profile: { expire: 0 } }])
 })
 
+test('content notification is reported on the response and skipped without Resend env', async () => {
+  delete process.env.RESEND_API_KEY
+  delete process.env.RESEND_FROM_EMAIL
+  delete process.env.ADMIN_EMAIL
+  const res = await POST(webhookRequest({ _id: 't1', _type: 'teacher' }))
+  assert.equal(res.status, 200)
+  const json = await res.json()
+  assert.equal(json.revalidated, true)
+  assert.equal(json.notify, 'skipped')
+})
+
+test('a notification outcome never turns a successful revalidation into an error', async () => {
+  delete process.env.ADMIN_EMAIL
+  const res = await POST(webhookRequest({ _id: 'f1', _type: 'facility' }))
+  assert.equal(res.status, 200)
+  const json = await res.json()
+  assert.equal(json.revalidated, true)
+  assert.ok(typeof json.notify === 'string')
+  assert.deepEqual(cache.calls, [{ fn: 'revalidateTag', tag: 'sanity:facility', profile: { expire: 0 } }])
+})
+
 test('valid program payload revalidates only the sanity:program tag', async () => {
   const res = await POST(webhookRequest({ _id: 'prog-1', _type: 'program' }))
   assert.equal(res.status, 200)

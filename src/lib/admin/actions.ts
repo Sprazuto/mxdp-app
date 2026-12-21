@@ -54,6 +54,12 @@ import {
   waMessageHref,
   type NotifyTarget,
 } from './notify'
+import {
+  ATTENDANCE_NOTIFY_WINDOW_MS,
+  attendanceNotifyKey,
+  buildAttendanceEmail,
+} from '@/lib/notify/events'
+import { sendOperationalEmail } from '@/lib/notify/send'
 import type {
   InquiryStatus,
   RegistrationStatus,
@@ -696,5 +702,40 @@ export async function attendanceEntryAction(
     )
   }
   revalidatePath(`/admin/registrations/${registrationId}`)
+  // Parent email on the committed attendance fact — one per
+  // (registration, date, session, status); re-saving the identical state
+  // is deduped, a status correction produces a new fact and a new mail.
+  // Failures log only; the saved entry is already the committed result.
+  try {
+    const site = await getSite()
+    const built = buildAttendanceEmail(site.fullName, {
+      parentName: registration.parent_name,
+      childName: registration.child_full_name,
+      registrationNumber: registration.registration_number,
+      date: parsed.value.attendance_date,
+      session: parsed.value.session,
+      status: parsed.value.status,
+      notes: parsed.value.notes,
+    })
+    const outcome = await sendOperationalEmail({
+      to: registration.parent_email,
+      subject: built.subject,
+      html: built.html,
+      dedupeKey: attendanceNotifyKey(
+        registrationId,
+        parsed.value.attendance_date,
+        parsed.value.session,
+        parsed.value.status
+      ),
+      dedupeWindowMs: ATTENDANCE_NOTIFY_WINDOW_MS,
+    })
+    if (outcome !== 'sent') {
+      console.warn(
+        `[admin] attendance email for ${registration.registration_number}: ${outcome}`
+      )
+    }
+  } catch (e) {
+    console.error('[admin] attendance notification failed:', e)
+  }
   return { ok: true, error: null, message: 'Kehadiran tersimpan.' }
 }
