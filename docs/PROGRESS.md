@@ -1049,3 +1049,32 @@
 - ✅ `tsc --noEmit` bersih; `eslint src` 0 error; unit 419/419; `next build` hijau.
 - ✅ `e2e/laporan.spec.ts` 4/4 (redirect signed-out untuk 4 rute baru).
 - ✅ RLS live 27/27 positif+negatif.
+
+
+## 2026-12-21: Jadwal Mengajar Mingguan (/staf/jadwal) — migrasi 15
+
+### Completed
+- ✅ **`supabase/migrations/15_teaching_schedules.sql`** — tabel
+  `teaching_schedules` (staff_id, rombel_id, day_of_week 1–5 Senin–Jumat,
+  start_time/end_time, subject opsional, audit + seed_tag), RLS (kepsek/admin
+  CRUD penuh — surface pertama di mana kepsek menulis; guru baca jadwalnya
+  sendiri + jadwal rombelnya; orang tua/anon 0 akses), trigger bentrok
+  `pg_advisory_xact_lock` + overlap check (guru ATAU rombel double-booked →
+  tolak; back-to-back aman), UNIQUE(rombel_id, day_of_week, start_time).
+- ✅ **`/staf/jadwal`** — grid mingguan 5 kolom pastel (`jadwal.css` terpisah,
+  globals.css tak disentuh): kepsek/admin toggle Per rombel/Per guru + CRUD
+  via form inline + AlertDialog hapus; guru lihat "Pekan saya" + rombelnya
+  (read-only). Embed staff/rombel lewat RLS (nama rekan guru → '—' untuk
+  guru lain, sesuai boundary migrasi 13).
+- ✅ **`scripts/schedule-seed.mjs`** — 125 baris realistis (5 rombel × 5 hari
+  × 5 slot) per jenjang; seed_tag='staff-seed-2026'.
+- ✅ **`scripts/verify-schedule-rls-live.mjs`** — 18/18 PASS live: kepsek
+  CRUD, bentrok rombel+guru ditolak, back-to-back lolos, guru scoped +
+  tanpa efek tulis (RLS 204), parent 0 baris, anon denied.
+
+### Verification
+- ✅ Live: backup `workspaces/mxdp-app/backups/mxdp-pre-migration-15-*.json`
+  (sha256 fb3c8c48…) → migrasi diterapkan via Management API → seed 125
+  baris → verify-schedule 18/18 + verify-staff-rls 30/30 (regresi bersih).
+- ✅ tsc/eslint(0 err)/unit 418/build/e2e staf green; UI dicek real session
+  (kepsek CRUD grid + guru read-only + mobile 390px tanpa overflow).
