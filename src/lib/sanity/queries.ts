@@ -60,6 +60,9 @@ export async function getPrograms() {
     duration,
     ageGroup,
     features,
+    schedule,
+    fee,
+    requirements,
     isActive,
     order
   }`, {}, programCache)
@@ -77,6 +80,9 @@ export async function getProgramBySlug(slug: string) {
     duration,
     ageGroup,
     features,
+    schedule,
+    fee,
+    requirements,
     isActive,
     order
   }`, { slug }, programCache)

@@ -126,6 +126,9 @@ test('resolveHomePage uses a full CMS document for every section', () => {
       whatsappLabel: 'Chat WA',
       mapsLabel: 'Lihat Maps',
       emptyNote: 'Belum ada kontak',
+      requirements: ['Fotokopi akta', 'Fotokopi KK'],
+      scheduleNote: 'PPDB Maret–Juni',
+      feeNote: 'Biaya sesuai ketetapan',
     },
     closing: {
       title: 'Judul penutup',
@@ -233,6 +236,29 @@ test('resolveHomePage falls back to defaults when CMS arrays empty out', () => {
   })
   assert.deepEqual(home.safety.items, HOME_PAGE_DEFAULTS.safety.items)
   assert.deepEqual(home.admission.steps, HOME_PAGE_DEFAULTS.admission.steps)
+})
+
+test('resolveHomePage resolves optional admission operational info only when filled', () => {
+  // Empty CMS → null/[]: the admissions info block renders nothing.
+  const bare = resolveHomePage(null)
+  assert.deepEqual(bare.admission.requirements, [])
+  assert.equal(bare.admission.scheduleNote, null)
+  assert.equal(bare.admission.feeNote, null)
+
+  const home = resolveHomePage({
+    _id: 'homePage',
+    admission: {
+      requirements: ['  Fotokopi akta kelahiran ', ' ', 'Fotokopi KK'],
+      scheduleNote: ' PPDB dibuka Maret–Juni ',
+      feeNote: 'Uang pangkal sesuai ketetapan resmi',
+    },
+  })
+  assert.deepEqual(home.admission.requirements, [
+    'Fotokopi akta kelahiran',
+    'Fotokopi KK',
+  ])
+  assert.equal(home.admission.scheduleNote, 'PPDB dibuka Maret–Juni')
+  assert.equal(home.admission.feeNote, 'Uang pangkal sesuai ketetapan resmi')
 })
 
 test('program and teacher fallbacks stay generic placeholders', () => {

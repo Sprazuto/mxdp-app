@@ -50,6 +50,13 @@ const nextConfig = {
       },
     },
   },
+  redirects() {
+    return [
+      /* Legacy /ppdb route — the admission form now lives on the homepage
+         (#kunjung card). Keep old shared links working. */
+      { source: '/ppdb', destination: '/#kunjung', permanent: true },
+    ]
+  },
   headers() {
     return [
       {

@@ -165,3 +165,57 @@
   - [x] Admin authoring: `/admin/activities` list/new/edit/delete with custom controls (DatePicker, FormSelect, Checkbox target picker).
   - [x] Parent `/dasbor` read-only "Aktivitas Harian" feed with per-child target chips.
   - [x] Unit (stub + fake-server) and mock e2e coverage; live apply/deployment intentionally left to owner.
+
+## Phase 5 (lanjutan): Content Lifecycle Tooling & Data Safety
+- [x] **`scripts/client-content.mjs`** — CLI konten CMS per klien:
+  `export` (read-only snapshot → file JSON), `validate` (struktur + pola secret, offline),
+  `preview` (diff plan vs live), `apply` (patch SET/UNSET, backup terverifikasi,
+  idempoten, wajib `--yes`), `verify`/`unverify` (manifest data terverifikasi).
+  npm: `content:export|validate|preview|apply|verify`.
+- [x] **Guard data terverifikasi** — manifest `clients/<slug>.verified.json`
+  (gitignored); apply menolak menimpa id verified oleh file berprovenance
+  non-`verified`; guard target projectId/dataset vs env; `_id` `drafts.` ditolak;
+  tool tidak pernah delete (dokumen lain `keep`).
+- [x] **Format & template** — `clients/content.schema.json`,
+  `clients/verified.schema.json`, `clients/example.content.json` (seed demo
+  realistis, semua provenance `demo` + marker "(Contoh)" agar ikut
+  `dummy:clean --with-sanity`; biaya/jadwal/durasi ditandai "contoh — bukan
+  ketetapan resmi").
+- [x] **Dokumentasi** — `docs/CLIENT-CONTENT.md` (runbook perintah), pointer di
+  `docs/NEW-CLIENT.md` §3.10.
+- [x] **Tes** — `scripts/client-content.test.mjs` 17 kasus: validasi, manifest,
+  plan create/update/noop/blocked, idempotensi, skenario dummy→nyata,
+  regresi guard.
+
+## Phase 5 (lanjutan): CMS-Editable Operational Fields
+- [x] **Schema Sanity** — `program.ts`: `schedule`, `fee`, `requirements[]`;
+  `homePage.ts` → `admission`: `requirements[]`, `scheduleNote`, `feeNote`.
+  Semua optional — edit lewat Studio tanpa menyentuh kode.
+- [x] **Types + query + resolver** — `src/types/index.ts`,
+  `src/lib/sanity/queries.ts` (proyeksi baru), `src/content/defaults.ts`
+  (empty→null/[], filter string kosong).
+- [x] **Render kondisional** — blok `program-card__meta` (Jadwal/Biaya/Syarat)
+  per kartu dan `admissions-info` di section Admisi; hanya tampil bila field
+  terisi — desain tidak berubah untuk konten yang belum diisi.
+- [x] **Redirect `/ppdb` → `/#kunjung`** (permanent, `next.config.mjs`) —
+  rute PPDB lama kembali hidup menuju section kunjungan/formulir.
+- [x] **Tes + bukti** — `defaults.test.mjs` (field baru + full-doc),
+  `e2e/smoke.spec.ts` regresi redirect `/ppdb`; screenshot bukti render di
+  `docs/screenshots/cms-content/`.
+
+## Phase 5 (lanjutan): Template contoh + fixture proof
+- [x] **`sanity/templates.ts`** — `initialValueTemplate` "Program — template
+  contoh": nilai jadwal/biaya/syarat/durasi/umur perkiraan bermarker `(contoh)`,
+  `isActive: false`; hanya berlaku saat dokumen dibuat — dokumen existing tidak
+  pernah terisi. Terdaftar di `sanity.config.ts` + item desk tersendiri.
+- [x] **`resolvePrograms`** di `defaults.ts` — normalisasi field opsional
+  (blank → null/[]) + fallback saat CMS kosong; dipakai `page.tsx`.
+- [x] **Fixture integration tests** — `src/lib/sanity/cms-fixtures.test.mjs`:
+  fixture Sanity yang dimock eksplisit (bentuk = hasil query asli) → resolver →
+  gate render program-card__meta/admissions-info + kontrak template.
+- [x] **Fix brand-guard e2e** — `expectedSiteName()` mengikuti urutan
+  `resolveSite` (env → CMS siteName via read-only query API → fallback
+  "Sekolah Ceria"); assert tidak dilonggarkan. Repro gagal → pass di kedua mode.
+- [x] **Visual drift terverifikasi pre-existing** — 3 snapshot `visual.spec`
+  gagal identik pada build HEAD tanpa perubahan (variansi AA font + 1px),
+  bukan regresi patch ini.

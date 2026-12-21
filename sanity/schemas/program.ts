@@ -72,6 +72,29 @@ export const program = defineType({
       options: { layout: 'tags' },
     }),
     defineField({
+      name: 'schedule',
+      title: 'Jadwal',
+      description:
+        'Opsional — contoh: "Senin–Jumat 07.30–11.30". Kosongkan sampai jadwal resmi terverifikasi owner.',
+      type: 'string',
+    }),
+    defineField({
+      name: 'fee',
+      title: 'Biaya',
+      description:
+        'Opsional — contoh: "SPP Rp 350.000/bulan". Hanya isi angka resmi yang disetujui owner.',
+      type: 'string',
+    }),
+    defineField({
+      name: 'requirements',
+      title: 'Syarat Pendaftaran',
+      description:
+        'Opsional — daftar syarat khusus program ini, mis. "Fotokopi akta kelahiran".',
+      type: 'array',
+      of: [{ type: 'string' }],
+      options: { layout: 'tags' },
+    }),
+    defineField({
       name: 'isActive',
       title: 'Active',
       type: 'boolean',

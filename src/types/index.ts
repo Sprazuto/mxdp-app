@@ -46,6 +46,10 @@ export interface Program {
   duration: string
   ageGroup: string
   features: string[]
+  /* Optional operational info — Studio-editable; renders only when filled. */
+  schedule?: string | null
+  fee?: string | null
+  requirements?: string[] | null
   isActive: boolean
   order: number
 }
@@ -208,6 +212,10 @@ export interface HomePageAdmission {
   whatsappLabel?: string | null
   mapsLabel?: string | null
   emptyNote?: string | null
+  /* Optional operational info — renders only when filled. */
+  requirements?: string[] | null
+  scheduleNote?: string | null
+  feeNote?: string | null
 }
 
 export interface HomePageClosing {
@@ -334,6 +342,9 @@ export interface HomePageContent {
     whatsappLabel: string
     mapsLabel: string
     emptyNote: string
+    requirements: string[]
+    scheduleNote: string | null
+    feeNote: string | null
   }
   closing: {
     title: string

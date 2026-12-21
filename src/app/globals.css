@@ -919,6 +919,19 @@ section { position: relative; }
 .program-card__feats { list-style: none; margin: var(--sc-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--sc-2); }
 .program-card__feats li { display: flex; gap: var(--sc-2); align-items: baseline; font-size: var(--sc-t-sm); font-weight: 600; }
 .program-card__feats svg { width: 0.9em; height: 0.9em; flex: none; transform: translateY(0.1em); }
+/* Optional CMS operational info (jadwal/biaya/syarat) — shown only when filled */
+.program-card__meta {
+  margin: var(--sc-2) 0 0; padding: var(--sc-3) 0 0;
+  border-top: 1.5px dashed var(--sc-hairline);
+  display: flex; flex-direction: column; gap: var(--sc-2);
+  font-size: var(--sc-t-sm);
+}
+.program-card__meta > div { display: flex; gap: var(--sc-2); align-items: baseline; }
+.program-card__meta dt {
+  flex: none; font-size: var(--sc-t-xs); font-weight: 800;
+  letter-spacing: 0.06em; text-transform: uppercase; color: var(--sc-ink-soft);
+}
+.program-card__meta dd { margin: 0; font-weight: 600; }
 .program-card__foot { margin-top: auto; padding-top: var(--sc-4); }
 
 /* the rail's last card is the whole wheel — "every colour at once, still
@@ -1134,6 +1147,29 @@ section { position: relative; }
 .steps li:nth-of-type(4n+4)::before { background-color: var(--mx-sky);   border: 1.5px solid color-mix(in oklab, var(--mx-sky-deep) 45%, transparent); }
 .steps li h3 { margin: 0 0 2px; font-size: var(--sc-t-base); font-weight: 800; }
 .steps li p { margin: 0; font-size: var(--sc-t-sm); color: var(--sc-ink-soft); }
+/* Optional CMS admisi info (syarat/jadwal/biaya) — shown only when filled */
+.admissions-info {
+  margin: 0 0 var(--sc-5);
+  padding: var(--sc-4) var(--sc-5);
+  border-radius: var(--sc-r-lg);
+  background: var(--sc-surface); border: 1.5px solid var(--sc-hairline);
+  box-shadow: var(--sc-e1);
+  display: flex; flex-direction: column; gap: var(--sc-3);
+  font-size: var(--sc-t-sm);
+}
+.admissions-info__block h3 { margin: 0 0 var(--sc-2); font-size: var(--sc-t-base); font-weight: 800; }
+.admissions-info__block ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sc-1); }
+.admissions-info__block li { position: relative; padding-left: var(--sc-4); color: var(--sc-ink-soft); }
+.admissions-info__block li::before {
+  content: ''; position: absolute; left: 0; top: 0.5em;
+  width: 0.45rem; height: 0.45rem; border-radius: 50%;
+  background: var(--mx-mint);
+}
+.admissions-info__note { margin: 0; color: var(--sc-ink-soft); }
+.admissions-info__note strong {
+  display: inline-block; margin-right: var(--sc-2);
+  font-size: var(--sc-t-xs); letter-spacing: 0.06em; text-transform: uppercase;
+}
 .contact-card {
   margin-top: var(--sc-6);
   padding: var(--sc-5);
