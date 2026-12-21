@@ -9,6 +9,27 @@ berubah sampai field diisi.
 | `Program` (tiap dokumen) | `schedule`, `fee`, `requirements[]` | blok `Jadwal / Biaya / Syarat` di kartu program |
 | `Home Page` → `admission` | `requirements[]`, `scheduleNote`, `feeNote` | kartu "Syarat pendaftaran" + catatan Jadwal/Biaya di section Admisi |
 
+## Penanda internal `provenance` (contoh vs terverifikasi)
+
+Kartu fasilitas, profil pendidik, dan poin keamanan membawa field internal
+**`provenance`** ("Status konten (internal)") dengan dua nilai:
+
+- **`contoh`** — isi masih generik/perkiraan; ganti dengan data nyata.
+- **`terverifikasi`** — owner sudah mengganti/mengonfirmasi isi.
+
+Field ini **tidak pernah tampil di situs publik** — ia hanya membuat entri
+contoh berprefiks `(contoh)` di daftar Studio, supaya owner tahu mana yang
+masih perlu diganti. Kosong = belum ditandai.
+
+| Lokasi konten | Dokumen Studio | Cara edit |
+| --- | --- | --- |
+| Kartu fasilitas (9) | **Halaman Beranda** → *Bagian Lingkungan Belajar* → `items[]` | buka item → ganti Nama/Deskripsi/Foto → set `provenance` = `terverifikasi` |
+| Profil pendidik (4 generik + kepsek) | daftar **Teacher** | buka dokumen → ganti Nama/Role/Foto/dst → set `provenance` = `terverifikasi` |
+| Poin keamanan (7, incl. klaim CCTV & P3K) | **Halaman Beranda** → *Bagian Keamanan* → `items[]` | buka item → ganti Judul/Deskripsi sesuai fasilitas nyata → set `provenance` = `terverifikasi` |
+
+Setelah publish, perubahan tampil di situs ≤ 1 jam (revalidate) atau seketika
+lewat `/api/revalidate`.
+
 ## Alur edit
 
 1. Buka `https://<domain>/studio` → login akun Sanity.

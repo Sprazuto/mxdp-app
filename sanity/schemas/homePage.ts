@@ -1,5 +1,6 @@
 import { defineField, defineType } from 'sanity'
 import { HOME_ICON_KEYS, HOME_ICON_LABELS } from '../../src/content/icons'
+import { provenanceField, withProvenancePreview } from './provenance'
 
 const iconOptions = HOME_ICON_KEYS.map((key) => ({
   title: HOME_ICON_LABELS[key],
@@ -153,8 +154,12 @@ export const homePage = defineType({
                     { name: 'alt', title: 'Teks alternatif (alt)', type: 'string' },
                   ],
                 }),
+                provenanceField(),
               ],
-              preview: { select: { title: 'name', media: 'image' } },
+              preview: {
+                select: { title: 'name', media: 'image', provenance: 'provenance' },
+                prepare: withProvenancePreview,
+              },
             },
           ],
         }),
@@ -189,8 +194,12 @@ export const homePage = defineType({
                 iconField(),
                 str('title', 'Judul'),
                 txt('description', 'Deskripsi'),
+                provenanceField(),
               ],
-              preview: { select: { title: 'title' } },
+              preview: {
+                select: { title: 'title', provenance: 'provenance' },
+                prepare: withProvenancePreview,
+              },
             },
           ],
         }),

@@ -1,5 +1,30 @@
 # Zakiyatul Athfal — Work Log
 
+## 2026-12-21 — Penanda `provenance` konten contoh (task_411a0e1236be)
+
+CMS backup before mutation: `sanity-dataset-20261221-pre-contoh-provenance.json` (42 docs).
+
+UAT menginventaris konten generik yang masih tampil: 9 kartu fasilitas
+(`homePage.environment.items[]`), 4 profil pendidik non-kepsek (dokumen
+`teacher`), dan klaim keamanan belum terverifikasi (`homePage.safety.items[]`,
+incl. "Pengawasan CCTV" dan "P3K & pertolongan pertama").
+
+Field internal baru `provenance` (`sanity/schemas/provenance.ts`) — nilai
+`contoh` / `terverifikasi`, hanya tampil di Studio (prefiks `(contoh)` pada
+preview), tidak pernah dirender publik. Migrasi
+`scripts/update-contoh-provenance.mjs` menandai:
+
+- 9 item `environment.items[]` → `contoh`
+- 7 item `safety.items[]` → `contoh`
+- 4 dokumen teacher generik → `contoh`
+- `teacher-kepala-sekolah` → `terverifikasi`
+
+Field verified (identitas, statistik, kontak, foto, data kepsek) tidak
+disentuh — hanya marker aditif yang ditulis. Script idempotent: marker
+`terverifikasi` owner tidak pernah diturunkan.
+
+---
+
 ## 2026-12-17 — Aset asli sekolah (task_51d6154ecd24)
 
 CMS backup before mutation: `sanity-dataset-20261217-pre-real-assets.json` (24 docs).
