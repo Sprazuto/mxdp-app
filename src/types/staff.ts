@@ -1,5 +1,6 @@
 /* Row shapes mirror supabase/migrations/13_staff_roles_and_attendance.sql
-   column-for-column; keep in sync with the migration. */
+   and 17_staff_announcements.sql column-for-column; keep in sync. */
+import type { AttendanceStatus } from './admin'
 
 export const STAFF_ROLES = ['ADMIN', 'KEPALA_SEKOLAH', 'GURU'] as const
 export type StaffRole = (typeof STAFF_ROLES)[number]
@@ -70,6 +71,43 @@ export interface ClassAttendanceRow {
     status: string
     notes: string | null
   } | null
+}
+
+/* staff_announcements row (migration 17) — the column set granted to
+   `authenticated`; audit columns and seed_tag stay service-role only. */
+export interface StaffAnnouncement {
+  id: string
+  author_staff_id: string | null
+  title: string
+  body: string
+  pinned: boolean
+  published_at: string
+  expires_at: string | null
+}
+
+/* staff_announcements_feed() RPC result — live announcements plus the
+   author's display name (the join only exists inside the SECURITY DEFINER
+   function; guru cannot join staff rows herself). */
+export interface StaffAnnouncementFeedItem {
+  id: string
+  title: string
+  body: string
+  pinned: boolean
+  published_at: string
+  expires_at: string | null
+  author_name: string | null
+}
+
+/* Daily recap card on the leader dashboard — today's staff self-attendance
+   vs the active directory, and today's student attendance vs the accepted
+   roster. `belum` = active members with no row for today yet. */
+export interface StaffDailyRecap {
+  staffTotal: number
+  staffByStatus: Record<StaffAttendanceStatus, number>
+  staffUnrecorded: number
+  studentTotal: number
+  studentByStatus: Record<AttendanceStatus, number>
+  studentUnrecorded: number
 }
 
 /* staff_ops_summary() RPC result — counts only, leaders only (migration 13). */

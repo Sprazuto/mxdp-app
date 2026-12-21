@@ -2,9 +2,12 @@ import { NavLink as Link } from '@/components/nav-link'
 import type { Metadata } from 'next'
 import {
   ArrowRight,
+  ClipboardCheck,
   ClipboardList,
   Clock,
   GraduationCap,
+  Megaphone,
+  Pin,
   Users,
   Wallet,
 } from 'lucide-react'
@@ -16,11 +19,14 @@ import {
   STAFF_ROLE_LABELS,
   todayWibIso,
 } from '@/lib/staff/access'
+import { formatDateTimeWib } from '@/lib/staff/announcements'
 import {
   countStudentsByRombel,
+  getDailyRecap,
   getOpsSummary,
   getSelfAttendance,
   listMyRombels,
+  listVisibleAnnouncements,
   staffDataClient,
   StaffDataError,
 } from '@/lib/staff/data'
@@ -79,12 +85,19 @@ export default async function StaffDashboardPage() {
     rmb.v.length > 0
       ? await safe(countStudentsByRombel(client), new Map<string, number>())
       : { v: new Map<string, number>(), failed: false }
+  const ann = await safe(listVisibleAnnouncements(client, leader), [])
+  const recap = leader
+    ? await safe(getDailyRecap(client, today), null)
+    : { v: null, failed: false }
 
   const selfEntry = self.v
   const rombels = rmb.v
   const summary = sum.v
   const rombelCounts = counts.v
-  const loadError = self.failed || rmb.failed || sum.failed || counts.failed
+  const announcements = ann.v
+  const dailyRecap = recap.v
+  const loadError =
+    self.failed || rmb.failed || sum.failed || counts.failed || ann.failed || recap.failed
 
   const name = identity.staff?.full_name ?? identity.user.email ?? 'Staf'
 
@@ -103,6 +116,37 @@ export default async function StaffDashboardPage() {
       )}
 
       <div className="adm-dash__grid stf-grid">
+        <section className="mx-card adm-dash__card" aria-labelledby="stf-ann">
+          <div className="adm-dash__head">
+            <span className="adm-dash__icon">
+              <Megaphone aria-hidden="true" />
+            </span>
+            <div>
+              <h2 id="stf-ann">Pengumuman</h2>
+              <p>Informasi resmi untuk seluruh staf.</p>
+            </div>
+            <strong className="adm-dash__total">{announcements.length}</strong>
+          </div>
+          {announcements.length === 0 ? (
+            <p className="adm-empty">Belum ada pengumuman aktif.</p>
+          ) : (
+            <ul className="adm-dash__statuses stf-ann__peek">
+              {announcements.slice(0, 3).map((a) => (
+                <li key={a.id}>
+                  <span>
+                    {a.pinned && <Pin className="stf-board__pin" aria-label="Disematkan" />}
+                    {a.title}
+                  </span>
+                  <span>{formatDateTimeWib(a.published_at)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link className="mx-link" href="/staf/pengumuman">
+            Buka papan pengumuman <ArrowRight aria-hidden="true" />
+          </Link>
+        </section>
+
         {identity.staff && (
           <section className="mx-card adm-dash__card" aria-labelledby="stf-self">
             <div className="adm-dash__head">
@@ -168,6 +212,58 @@ export default async function StaffDashboardPage() {
             Anda belum ditugaskan ke rombel mana pun — hubungi kepala sekolah
             atau admin.
           </p>
+        )}
+
+        {leader && dailyRecap && (
+          <section className="mx-card adm-dash__card" aria-labelledby="stf-recap-today">
+            <div className="adm-dash__head">
+              <span className="adm-dash__icon">
+                <ClipboardCheck aria-hidden="true" />
+              </span>
+              <div>
+                <h2 id="stf-recap-today">Rekap hari ini</h2>
+                <p>Kehadiran staf dan siswa hari ini.</p>
+              </div>
+            </div>
+            <ul className="adm-dash__statuses">
+              <li>
+                <span>Staf · Hadir</span>
+                <span>
+                  {dailyRecap.staffByStatus.HADIR}/{dailyRecap.staffTotal}
+                </span>
+              </li>
+              <li>
+                <span>Staf · Sakit / Izin</span>
+                <span>
+                  {dailyRecap.staffByStatus.SAKIT} / {dailyRecap.staffByStatus.IZIN}
+                </span>
+              </li>
+              <li>
+                <span>Staf · Belum absen</span>
+                <span>{dailyRecap.staffUnrecorded}</span>
+              </li>
+              <li>
+                <span>Siswa · Hadir</span>
+                <span>
+                  {dailyRecap.studentByStatus.HADIR}/{dailyRecap.studentTotal}
+                </span>
+              </li>
+              <li>
+                <span>Siswa · Sakit / Izin / Alpa</span>
+                <span>
+                  {dailyRecap.studentByStatus.SAKIT} / {dailyRecap.studentByStatus.IZIN} /{' '}
+                  {dailyRecap.studentByStatus.ALPA}
+                </span>
+              </li>
+              <li>
+                <span>Siswa · Belum diabsen</span>
+                <span>{dailyRecap.studentUnrecorded}</span>
+              </li>
+            </ul>
+            <Link className="mx-link" href="/staf/rekap">
+              Rekap lengkap <ArrowRight aria-hidden="true" />
+            </Link>
+          </section>
         )}
 
         {leader && summary && (

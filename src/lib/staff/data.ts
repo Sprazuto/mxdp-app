@@ -7,11 +7,16 @@ import type {
   ClassAttendanceRow,
   Rombel,
   RombelAssignment,
+  StaffAnnouncement,
+  StaffAnnouncementFeedItem,
+  StaffDailyRecap,
   StaffMember,
   StaffOpsSummary,
   StaffAttendanceEntry,
   StaffStudent,
 } from '@/types/staff'
+import { ATTENDANCE_STATUSES } from '@/types/admin'
+import { announcementIsLive, sortAnnouncements } from './announcements'
 
 export class StaffDataError extends Error {}
 
@@ -342,4 +347,131 @@ export async function getOpsSummary(client: QueryClient): Promise<StaffOpsSummar
   const { data, error } = await client.rpc('staff_ops_summary')
   if (error) throw new StaffDataError(error.message)
   return (data as StaffOpsSummary | null) ?? null
+}
+
+/* --------------------------------------------------------- announcements */
+
+const ANNOUNCEMENT_COLUMNS =
+  'id, author_staff_id, title, body, pinned, published_at, expires_at'
+
+export type StaffAnnouncementWithAuthor = StaffAnnouncement & {
+  author_name: string | null
+}
+
+/* The whole board for leaders — scheduled and expired items included
+   (their SELECT policy covers every row). Author names come through the
+   staff join, which leaders may read; NULL when the admin-fallback account
+   posted the item (no staff row). */
+export async function listAllAnnouncements(
+  client: QueryClient
+): Promise<StaffAnnouncementWithAuthor[]> {
+  const { data, error } = await client
+    .from('staff_announcements')
+    .select(`${ANNOUNCEMENT_COLUMNS}, author:author_staff_id(full_name)`)
+    .order('pinned', { ascending: false })
+    .order('published_at', { ascending: false })
+  if (error) throw new StaffDataError(error.message)
+  return ((data ?? []) as unknown as (StaffAnnouncement & {
+    author: { full_name: string } | null
+  })[]).map(({ author, ...row }) => ({ ...row, author_name: author?.full_name ?? null }))
+}
+
+/* The live feed for non-leader staff via the migration-17 SECURITY DEFINER
+   RPC — the only path that resolves author names for a guru (she cannot
+   read other directory rows). Returns [] for non-staff callers. */
+export async function listAnnouncementFeed(
+  client: QueryClient
+): Promise<StaffAnnouncementFeedItem[]> {
+  if (!client.rpc) return []
+  const { data, error } = await client.rpc('staff_announcements_feed')
+  if (error) throw new StaffDataError(error.message)
+  return (data ?? []) as StaffAnnouncementFeedItem[]
+}
+
+/* Board items for any session kind: leaders get the live window carved out
+   of the full list (same data they manage), everyone else gets the RPC
+   feed — both end in pinned-first board order. */
+export async function listVisibleAnnouncements(
+  client: QueryClient,
+  leader: boolean
+): Promise<StaffAnnouncementFeedItem[]> {
+  if (!leader) return listAnnouncementFeed(client)
+  const all = await listAllAnnouncements(client)
+  return sortAnnouncements(all.filter((a) => announcementIsLive(a)))
+}
+
+/* ----------------------------------------------------------- daily recap */
+
+/* All student attendance rows for one date across both sessions — RLS
+   scopes this to the caller's rombels (guru) or the whole school
+   (leaders). */
+export async function listDayAttendance(
+  client: QueryClient,
+  date: string,
+  limit = 2000
+): Promise<StudentAttendanceRow[]> {
+  const { data, error } = await client
+    .from('attendance_entries')
+    .select(ATTENDANCE_COLUMNS)
+    .eq('attendance_date', date)
+    .limit(limit)
+  if (error) throw new StaffDataError(error.message)
+  return (data ?? []) as StudentAttendanceRow[]
+}
+
+export async function countAcceptedStudents(client: QueryClient): Promise<number> {
+  const { error, count } = await client
+    .from('registrations')
+    .select('id', { count: 'exact', head: true })
+    .eq('status', 'ACCEPTED')
+  if (error) throw new StaffDataError(error.message)
+  return count ?? 0
+}
+
+/* Today's recap for the leader dashboard — computed from rows the caller's
+   RLS already allows (leaders see the whole school). A student recorded in
+   more than one session counts once; the PAGI entry wins so an afternoon
+   correction never double-counts. */
+export async function getDailyRecap(
+  client: QueryClient,
+  date: string
+): Promise<StaffDailyRecap> {
+  const [staff, staffEntries, studentEntries, studentTotal] = await Promise.all([
+    listStaffDirectory(client),
+    listStaffAttendanceForDate(client, date),
+    listDayAttendance(client, date),
+    countAcceptedStudents(client),
+  ])
+
+  const activeStaff = staff.filter((s) => s.is_active)
+  const staffByStatus = { HADIR: 0, SAKIT: 0, IZIN: 0 }
+  const staffSeen = new Set<string>()
+  for (const e of staffEntries) {
+    if (!activeStaff.some((s) => s.id === e.staff_id) || staffSeen.has(e.staff_id)) continue
+    staffSeen.add(e.staff_id)
+    if (e.status in staffByStatus) staffByStatus[e.status] += 1
+  }
+
+  const studentByStatus = { HADIR: 0, SAKIT: 0, IZIN: 0, ALPA: 0 }
+  const byStudent = new Map<string, StudentAttendanceRow>()
+  for (const e of studentEntries) {
+    const prev = byStudent.get(e.registration_id)
+    if (!prev || (prev.session !== 'PAGI' && e.session === 'PAGI')) {
+      byStudent.set(e.registration_id, e)
+    }
+  }
+  for (const e of byStudent.values()) {
+    if ((ATTENDANCE_STATUSES as readonly string[]).includes(e.status)) {
+      studentByStatus[e.status as keyof typeof studentByStatus] += 1
+    }
+  }
+
+  return {
+    staffTotal: activeStaff.length,
+    staffByStatus,
+    staffUnrecorded: Math.max(0, activeStaff.length - staffSeen.size),
+    studentTotal,
+    studentByStatus,
+    studentUnrecorded: Math.max(0, studentTotal - byStudent.size),
+  }
 }

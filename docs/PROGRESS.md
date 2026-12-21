@@ -958,3 +958,28 @@
 - ℹ️ `e2e/visual.spec.ts` form-card gagal lokal hanya karena widget Turnstile
   render dengan key `.env.local` nyata (+91px vs baseline pre-Turnstile) —
   env-dependent, bukan regresi; CI tanpa key tetap sesuai baseline.
+
+## 2026-12-21: Pengumuman internal staf + rekap harian kepsek (migrasi 17)
+
+### Completed Tasks
+- ✅ **`supabase/migrations/17_staff_announcements.sql`** — tabel
+  `staff_announcements` (author_staff_id, title, body, pinned, published_at,
+  expires_at opsional) + RLS: kepsek/admin menulis (author/authorship dipaksa
+  caller via WITH CHECK), semua staf aktif membaca jendela live, parent/anon
+  0 akses. RPC `staff_announcements_feed()` (SECURITY DEFINER) memberi nama
+  penulis tanpa melebarkan visibilitas direktori staf untuk guru.
+- ✅ **UI /staf** — halaman `/staf/pengumuman`: papan live untuk semua staf
+  (pinned di atas) + kelola penuh (buat/ubah/sematkan/hapus) untuk kepsek &
+  admin; kartu pengumuman di beranda; kartu "Rekap hari ini" di dasbor
+  kepsek/admin — hadir/sakit/izin/belum staf + hadir/sakit/izin/alpa/belum
+  siswa, dihitung server-side dari staff_attendance + attendance_entries.
+- ✅ **Live** — backup terverifikasi (sha256
+  `4b095a074fa906b50da3ef78a13e3d65911e1076ba7d6031fa85a5bdc9cac208`,
+  `workspaces/mxdp-app/backups/mxdp-pre-migration-17-20261221114803.json`),
+  migrasi 17 diterapkan via Management API → 201; 3 pengumuman real
+  (seed_tag `staff-seed-2026`) tertayang.
+- ✅ **Verifikasi** — `scripts/verify-announcements-rls-live.mjs`
+  (`verify:ann-rls-live`): 21/21 PASS live (kepsek CRUD, guru baca-jendela-
+  live saja + tulis ditolak, parent 0 baris, anon denied);
+  `verify:staf-rls-live` tetap 30/30. `tsc`/`eslint`/`npm test` (418)/
+  `next build`/e2e staf hijau.
