@@ -9,6 +9,10 @@ import { SubmitButton } from '@/components/submit-button'
 import { listLinkedAttendance, listLinkedRegistrations } from '@/lib/parent/data'
 import { listLinkedProgressReports } from '@/lib/parent/reports'
 import { listVisibleActivities } from '@/lib/parent/activities'
+import { CalendarDataError, listCalendarAgenda } from '@/lib/calendar-data'
+import { calendarDateKey, calendarPhase, upcomingEvents } from '@/lib/calendar'
+import { CalendarAgendaList } from '@/components/calendar-agenda-list'
+import type { CalendarAgendaItem } from '@/types/calendar'
 import {
   childDisplayName,
   registrationStatusCopy,
@@ -282,6 +286,27 @@ export default async function DasborPage() {
     }
   }
 
+  /* Agenda sekolah — independent read like attendance/reports: the
+     calendar_agenda() RPC already scopes to this family's relevant set
+     (public + school-wide + their children's rombel), so a failed query
+     degrades to a muted note and never blanks the rest of the page. Runs
+     even without linked registrations — school-wide agenda still matters. */
+  let agenda: CalendarAgendaItem[] | null = null
+  try {
+    agenda = await listCalendarAgenda(supabase)
+  } catch (e) {
+    if (!(e instanceof CalendarDataError)) throw e
+    console.error('[dasbor] agenda load failed:', e)
+  }
+  const todayKey = calendarDateKey(new Date())
+  const agendaUpcoming = agenda === null ? [] : upcomingEvents(agenda, todayKey)
+  const agendaPast =
+    agenda === null
+      ? []
+      : agenda
+          .filter((item) => calendarPhase(item, todayKey) === 'past')
+          .sort((a, b) => b.start_date.localeCompare(a.start_date))
+
   return (
     <main id="konten" className="status-check">
       <div className="sc-wrap">
@@ -384,6 +409,39 @@ export default async function DasborPage() {
             </section>
           </>
         )}
+
+        <section
+          className="dasbor-acts"
+          aria-labelledby="dasbor-agenda-title"
+        >
+          <h2 id="dasbor-agenda-title" className="dasbor-acts__title">
+            Agenda Sekolah
+          </h2>
+          {agenda === null ? (
+            <p className="form-note" role="status">
+              Agenda belum bisa dimuat — muat ulang halaman ini atau coba
+              lagi nanti.
+            </p>
+          ) : agendaUpcoming.length === 0 && agendaPast.length === 0 ? (
+            <p className="form-note">Belum ada agenda yang dijadwalkan.</p>
+          ) : (
+            <>
+              <CalendarAgendaList
+                items={agendaUpcoming}
+                showInternal
+                emptyNote="Belum ada agenda mendatang."
+              />
+              {agendaPast.length > 0 && (
+                <>
+                  <h3 className="dasbor-acts__title dasbor-agenda__past">
+                    Sudah lewat
+                  </h3>
+                  <CalendarAgendaList items={agendaPast} showInternal />
+                </>
+              )}
+            </>
+          )}
+        </section>
       </div>
     </main>
   )

@@ -1,0 +1,90 @@
+/* Shared pastel agenda feed — /agenda (public), /dasbor (parents), and
+   /staf/agenda all render calendar-agenda-list.tsx with these styles.
+   Tones reuse the existing mx-* CSS variables; nothing here touches
+   globals.css. */
+
+.agenda-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sc-3);
+}
+
+.agenda-item {
+  display: flex;
+  gap: var(--sc-4);
+  padding: var(--sc-4);
+  border-radius: var(--sc-r-lg);
+  border: 1.5px solid var(--sc-hairline);
+  background: var(--sc-surface);
+}
+
+.agenda-item[data-kind='libur'] { background: var(--mx-pink-soft); }
+.agenda-item[data-kind='kegiatan'] { background: var(--mx-mint-soft); }
+.agenda-item[data-kind='ujian'] { background: var(--mx-peach-soft); }
+.agenda-item[data-kind='lainnya'] { background: var(--mx-sky-soft); }
+
+.agenda-item__date {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--sc-1);
+  min-width: 6.5rem;
+  padding: var(--sc-2) var(--sc-3);
+  border-radius: var(--sc-r-sm);
+  background: var(--sc-surface);
+  font-weight: 800;
+  font-size: var(--sc-t-sm);
+  text-align: center;
+  color: var(--sc-ink);
+}
+.agenda-item__date svg { width: 1.15rem; height: 1.15rem; color: var(--sc-ink-soft); }
+
+.agenda-item__body { flex: 1; min-width: 0; }
+.agenda-item__chips { display: flex; gap: var(--sc-2); flex-wrap: wrap; margin-bottom: var(--sc-1); }
+.agenda-item__title {
+  margin: 0;
+  font-family: var(--sc-font-display);
+  font-size: var(--sc-t-lg);
+  overflow-wrap: anywhere;
+}
+.agenda-item__desc {
+  margin: var(--sc-1) 0 0;
+  font-size: var(--sc-t-sm);
+  color: var(--sc-ink-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.agenda-item__scope {
+  margin: var(--sc-2) 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sc-1);
+  font-size: var(--sc-t-xs);
+  font-weight: 700;
+  color: var(--sc-ink-soft);
+}
+.agenda-item__scope svg { width: 0.95rem; height: 0.95rem; }
+
+.agenda-list__empty {
+  margin: 0;
+  padding: var(--sc-4) 0;
+  color: var(--sc-ink-soft);
+  font-weight: 600;
+}
+
+/* Divider heading between the upcoming feed and the history list on the
+   parent dashboard. */
+.dasbor-agenda__past { margin-top: var(--sc-5); font-size: var(--sc-t-sm); }
+
+@media (max-width: 560px) {
+  .agenda-item { flex-direction: column; gap: var(--sc-2); }
+  .agenda-item__date {
+    flex-direction: row;
+    min-width: 0;
+    justify-content: flex-start;
+  }
+}

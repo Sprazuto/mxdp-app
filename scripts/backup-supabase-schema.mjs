@@ -81,6 +81,7 @@ for (const t of names) {
   data[t] = rows[0];
 }
 
+const label = process.argv[2] ?? "manual";
 const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
 const backup = {
   project_ref: REF,
@@ -89,13 +90,11 @@ const backup = {
   data,
 };
 mkdirSync(BACKUP_DIR, { recursive: true });
-const path = join(BACKUP_DIR, `mxdp-pre-migration-17-${stamp}.json`);
+const path = join(BACKUP_DIR, `mxdp-pre-migration-${label}-${stamp}.json`);
 writeFileSync(path, JSON.stringify(backup));
 
 const sha = createHash("sha256").update(readFileSync(path)).digest("hex");
 console.log(`backup: ${path}`);
 console.log(`sha256: ${sha}`);
 console.log(`tables: ${names.length} (${names.join(", ")})`);
-if (names.includes("staff_announcements")) {
-  console.log("note: staff_announcements already exists — migration 17 may be applied");
-}
+console.log(`label: ${label}`);

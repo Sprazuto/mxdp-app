@@ -13,6 +13,8 @@
     "verify:rls-live": "node scripts/verify-parent-rls-live.mjs",
     "verify:staf-rls-live": "node scripts/verify-staff-rls-live.mjs",
     "verify:ann-rls-live": "node scripts/verify-announcements-rls-live.mjs",
+    "verify:cal-rls-live": "node scripts/verify-calendar-rls-live.mjs",
+    "cal:seed": "node scripts/calendar-seed.mjs",
     "verify:jadwal-rls-live": "node scripts/verify-schedule-rls-live.mjs",
     "jadwal:seed": "node scripts/schedule-seed.mjs seed",
     "jadwal:status": "node scripts/schedule-seed.mjs status",
