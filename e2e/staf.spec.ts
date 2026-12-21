@@ -8,6 +8,7 @@ import { expect, test } from '@playwright/test'
 for (const path of [
   '/staf',
   '/staf/absen',
+  '/staf/cuti',
   '/staf/kelas',
   '/staf/kelas/11111111-2222-3333-4444-555555555555',
   '/staf/siswa',

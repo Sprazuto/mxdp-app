@@ -324,6 +324,7 @@ if (PARENT_PASSWORD) {
       ["rombel", "select=id&limit=1"],
       ["rombel_teachers", "select=rombel_id&limit=1"],
       ["staff_attendance", "select=id&limit=1"],
+      ["leave_requests", "select=id&limit=1"],
     ];
     for (const [table, q] of parentProbes) {
       const r = await pg(parent, `${table}?${q}`);
@@ -341,8 +342,138 @@ if (PARENT_PASSWORD) {
   warn("parent keychain password unreadable — parent negative checks skipped");
 }
 
+// --- leave_requests: owner CRUD-while-pending; leaders decide via RPC only ---
+//
+// Positive flow (guru files → kepsek approves) uses far-future 2099 dates
+// so the row and the marked attendance never pollute a real rekap. It is
+// re-runnable: each run files a fresh request.
+const gLeave = await pg(guru, "leave_requests?select=id,staff_id,status");
+check(
+  "guru sees only her own leave_requests",
+  gLeave.ok &&
+    gLeave.data.every((r) => r.staff_id === gStaff.data?.[0]?.id),
+  `status=${gLeave.status} rows=${JSON.stringify(gLeave.data).slice(0, 200)}`
+);
+
+// 2099-02-02..03 is Mon–Tue — two weekdays the RPC should mark.
+const gFile = await pg(guru, "leave_requests", {
+  method: "POST",
+  body: {
+    staff_id: gStaff.data?.[0]?.id,
+    kind: "IZIN",
+    start_date: "2099-02-02",
+    end_date: "2099-02-03",
+    reason: "Verifikasi RLS migrasi 14 — aman diputuskan",
+  },
+});
+check("guru INSERT own leave request allowed", gFile.ok, `status=${gFile.status}`);
+
+const gNew = await pg(
+  guru,
+  "leave_requests?select=id,status&order=created_at.desc&limit=1"
+);
+const newReq = gNew.data?.[0];
+check(
+  "filed request reads back as PENDING",
+  gNew.ok && newReq?.status === "PENDING",
+  `status=${gNew.status} row=${JSON.stringify(newReq)}`
+);
+
+if (newReq) {
+  // owner may edit her pending request …
+  const gEdit = await pg(guru, `leave_requests?id=eq.${newReq.id}`, {
+    method: "PATCH",
+    body: { reason: "Verifikasi RLS migrasi 14 — alasan direvisi" },
+  });
+  check("guru UPDATE own pending reason allowed", gEdit.ok, `status=${gEdit.status}`);
+
+  // … but never touch decision columns (no UPDATE grant on status)
+  const gPatchStatus = await pg(guru, `leave_requests?id=eq.${newReq.id}`, {
+    method: "PATCH",
+    body: { status: "APPROVED" },
+  });
+  check("guru PATCH status denied", denied(gPatchStatus), `status=${gPatchStatus.status}`);
+
+  // … nor decide, even on her own request
+  const gDecide = await pg(guru, "rpc/decide_leave_request", {
+    method: "POST",
+    body: { p_request_id: newReq.id, p_status: "APPROVED", p_notes: null },
+  });
+  check("guru decide_leave_request denied", !gDecide.ok, `status=${gDecide.status}`);
+
+  // nor file a request for someone else
+  if (kepsekRow) {
+    const insOther = await pg(guru, "leave_requests", {
+      method: "POST",
+      body: {
+        staff_id: kepsekRow.id,
+        kind: "CUTI",
+        start_date: "2099-02-02",
+        end_date: "2099-02-02",
+        reason: "forged staff_id",
+      },
+    });
+    check("guru INSERT for other staff denied", denied(insOther), `status=${insOther.status}`);
+  }
+
+  // kepsek sees it in the pending queue …
+  const kQueue = await pg(kepsek, "leave_requests?select=id&status=eq.PENDING");
+  check(
+    "kepsek reads pending queue incl. guru's request",
+    kQueue.ok && kQueue.data.some((r) => r.id === newReq.id),
+    `status=${kQueue.status} rows=${kQueue.data?.length}`
+  );
+
+  // … and approves it through the RPC — which must mark staff_attendance.
+  const kDecide = await pg(kepsek, "rpc/decide_leave_request", {
+    method: "POST",
+    body: { p_request_id: newReq.id, p_status: "APPROVED", p_notes: "Verifikasi RLS" },
+  });
+  check(
+    "kepsek decide_leave_request APPROVED",
+    kDecide.ok && kDecide.data?.status === "APPROVED" && kDecide.data?.days_marked === 2,
+    `status=${kDecide.status} data=${JSON.stringify(kDecide.data)}`
+  );
+
+  const marked = await pg(
+    kepsek,
+    `staff_attendance?select=work_date,status&staff_id=eq.${gStaff.data[0].id}` +
+      "&work_date=in.(2099-02-02,2099-02-03)"
+  );
+  check(
+    "approved weekdays marked IZIN in staff_attendance",
+    marked.ok && marked.data?.length === 2 && marked.data.every((r) => r.status === "IZIN"),
+    `status=${marked.status} rows=${JSON.stringify(marked.data)}`
+  );
+
+  // Decisions are one-way: re-deciding must fail …
+  const reDecide = await pg(kepsek, "rpc/decide_leave_request", {
+    method: "POST",
+    body: { p_request_id: newReq.id, p_status: "REJECTED", p_notes: null },
+  });
+  check("re-deciding a decided request denied", !reDecide.ok, `status=${reDecide.status}`);
+
+  // … and there is no direct leader UPDATE path (status column ungranted +
+  // no UPDATE policy for non-owners).
+  const kPatch = await pg(kepsek, `leave_requests?id=eq.${newReq.id}`, {
+    method: "PATCH",
+    body: { status: "REJECTED" },
+  });
+  check("kepsek direct PATCH leave_requests denied", !kPatch.ok, `status=${kPatch.status}`);
+
+  // The owner can't delete a decided row either — RLS-scoped DELETE returns
+  // 204 even on a miss, so verify the row still reads back.
+  await pg(guru, `leave_requests?id=eq.${newReq.id}`, { method: "DELETE" });
+  const stillThere = await pg(kepsek, `leave_requests?select=id&id=eq.${newReq.id}`);
+  check(
+    "guru DELETE decided request blocked (row survives)",
+    stillThere.ok && stillThere.data?.length === 1,
+    `status=${stillThere.status}`
+  );
+}
+
 // --- anon: nothing ---------------------------------------------------------------
-for (const table of ["staff", "rombel", "staff_attendance"]) {
+for (const table of ["staff", "rombel", "staff_attendance", "leave_requests"]) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?select=id&limit=1`, {
     headers: { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}` },
   });

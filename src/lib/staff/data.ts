@@ -5,6 +5,8 @@ import { sanitizeSearch } from '@/lib/admin/access'
 import type { StaffIdentity } from './auth'
 import type {
   ClassAttendanceRow,
+  LeaveRequest,
+  LeaveRequestRow,
   Rombel,
   RombelAssignment,
   StaffAnnouncement,
@@ -444,7 +446,7 @@ export async function getDailyRecap(
   ])
 
   const activeStaff = staff.filter((s) => s.is_active)
-  const staffByStatus = { HADIR: 0, SAKIT: 0, IZIN: 0 }
+  const staffByStatus = { HADIR: 0, SAKIT: 0, IZIN: 0, CUTI: 0 }
   const staffSeen = new Set<string>()
   for (const e of staffEntries) {
     if (!activeStaff.some((s) => s.id === e.staff_id) || staffSeen.has(e.staff_id)) continue
@@ -474,4 +476,67 @@ export async function getDailyRecap(
     studentByStatus,
     studentUnrecorded: Math.max(0, studentTotal - byStudent.size),
   }
+}
+
+/* ------------------------------------------------------ leave requests */
+
+/* The exact column set granted to `authenticated` on leave_requests
+   (migration 14) — keep in sync: anything else errors at PostgREST. */
+const LEAVE_COLUMNS =
+  'id, staff_id, kind, start_date, end_date, reason, attachment_url, ' +
+  'status, decided_by, decided_at, decision_notes, created_at, updated_at'
+
+/* Own history for the requester — RLS scopes this to her rows anyway; the
+   explicit filter documents intent and keeps the service-role
+   (admin-fallback) path honest too. */
+export async function listMyLeaveRequests(
+  client: QueryClient,
+  staffId: string,
+  limit = 30
+): Promise<LeaveRequest[]> {
+  const { data, error } = await client
+    .from('leave_requests')
+    .select(LEAVE_COLUMNS)
+    .eq('staff_id', staffId)
+    .order('created_at', { ascending: false })
+    .limit(limit)
+  if (error) throw new StaffDataError(error.message)
+  return (data ?? []) as unknown as LeaveRequest[]
+}
+
+/* The leader approval queue: PENDING requests oldest-first, joined to the
+   requester's directory row for the name/position line. RLS guarantees the
+   caller is a leader — a guru embedding staff:staff_id would resolve to
+   NULL since she may only read her own directory row. */
+export async function listLeaveQueue(client: QueryClient): Promise<LeaveRequestRow[]> {
+  const { data, error } = await client
+    .from('leave_requests')
+    .select(`${LEAVE_COLUMNS}, staff:staff_id(full_name, position, role)`)
+    .eq('status', 'PENDING')
+    .order('created_at', { ascending: true })
+    .limit(100)
+  if (error) throw new StaffDataError(error.message)
+  return ((data ?? []) as unknown as LeaveRequestRow[]).map((row) => ({
+    ...row,
+    decider: null,
+  }))
+}
+
+/* Recently decided requests for the leader view — newest decisions first,
+   with the decider's name via the second staff FK. */
+export async function listDecidedLeaveRequests(
+  client: QueryClient,
+  limit = 15
+): Promise<LeaveRequestRow[]> {
+  const { data, error } = await client
+    .from('leave_requests')
+    .select(
+      `${LEAVE_COLUMNS}, staff:staff_id(full_name, position, role), ` +
+        `decider:decided_by(full_name)`
+    )
+    .neq('status', 'PENDING')
+    .order('decided_at', { ascending: false })
+    .limit(limit)
+  if (error) throw new StaffDataError(error.message)
+  return (data ?? []) as unknown as LeaveRequestRow[]
 }

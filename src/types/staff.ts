@@ -31,7 +31,10 @@ export interface RombelAssignment {
   is_homeroom: boolean
 }
 
-export const STAFF_ATTENDANCE_STATUSES = ['HADIR', 'SAKIT', 'IZIN'] as const
+/* 'CUTI' was added to the CHECK in migration 14 — it is only ever written
+   by decide_leave_request() for approved leave, not by the self-service
+   sakit/izin form. */
+export const STAFF_ATTENDANCE_STATUSES = ['HADIR', 'SAKIT', 'IZIN', 'CUTI'] as const
 export type StaffAttendanceStatus = (typeof STAFF_ATTENDANCE_STATUSES)[number]
 
 export interface StaffAttendanceEntry {
@@ -108,6 +111,39 @@ export interface StaffDailyRecap {
   studentTotal: number
   studentByStatus: Record<AttendanceStatus, number>
   studentUnrecorded: number
+}
+
+/* leave_requests rows mirror supabase/migrations/14_leave_requests.sql
+   column-for-column. status/decided_* are write-never for `authenticated`:
+   decisions go through the decide_leave_request() RPC only. */
+export const LEAVE_KINDS = ['CUTI', 'IZIN', 'SAKIT'] as const
+export type LeaveKind = (typeof LEAVE_KINDS)[number]
+
+export const LEAVE_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const
+export type LeaveStatus = (typeof LEAVE_STATUSES)[number]
+
+export interface LeaveRequest {
+  id: string
+  staff_id: string
+  kind: LeaveKind
+  start_date: string
+  end_date: string
+  reason: string
+  attachment_url: string | null
+  status: LeaveStatus
+  decided_by: string | null
+  decided_at: string | null
+  decision_notes: string | null
+  created_at: string
+  updated_at: string
+}
+
+/* Queue/detail shape: the request joined to the requester's directory row
+   (leaders only — a guru never sees another member's requests). decider
+   carries the deciding leader's name on decided rows. */
+export interface LeaveRequestRow extends LeaveRequest {
+  staff: Pick<StaffMember, 'full_name' | 'position' | 'role'> | null
+  decider: Pick<StaffMember, 'full_name'> | null
 }
 
 /* staff_ops_summary() RPC result — counts only, leaders only (migration 13). */

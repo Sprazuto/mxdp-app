@@ -227,3 +227,19 @@
   `{error:{code,message}}`, ETag + `If-None-Match`→304, CORS `*` read-only,
   rate limit `public-api:<ip>` via limiter terdistribusi; indeks di
   `GET /api/public/v1`. Dok: `docs/PUBLIC-API.md`.
+
+## Phase 6 (lanjutan): Pengajuan Cuti/Izin Staf + Approval Kepsek
+- [x] **Migrasi `14_leave_requests.sql`** — tabel `leave_requests`
+  (staff_id, kind CUTI/IZIN/SAKIT, rentang tanggal ≤62 hari, alasan,
+  lampiran opsional, status PENDING/APPROVED/REJECTED, decided_by/at +
+  catatan kepsek); RLS: pemilik CRUD selama PENDING, leader baca semua,
+  orang tua/anon nol; `staff_attendance.status` +CUTI.
+- [x] **`decide_leave_request()` RPC** — satu-satunya jalur keputusan
+  (SECURITY DEFINER): mencatat keputusan DAN menandai hari kerja terkait
+  di `staff_attendance` secara atomik (tidak menimpa check-in tercatat,
+  akhir pekan dilewati).
+- [x] **`/staf/cuti`** — form pengajuan + riwayat status untuk staf;
+  antrean persetujuan + keputusan terakhir untuk kepsek/admin
+  (Setujui/Tolak + catatan); tautan nav baru "Cuti & Izin".
+- [x] **Seed + verifikasi** — `staff-seed.mjs` mengisi 5 pengajuan
+  realistis; `verify-staff-rls-live.mjs` +18 cek (positif+negatif).

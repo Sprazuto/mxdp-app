@@ -22,7 +22,9 @@ const CHIP_BY_STATUS: Record<string, string> = {
   HADIR: 'mx-chip--mint',
   SAKIT: 'mx-chip--peach',
   IZIN: 'mx-chip--sky',
+  CUTI: 'mx-chip--lav',
   ALPA: 'mx-chip--pink',
+  APPROVED: 'mx-chip--mint',
   PUBLISHED: 'mx-chip--mint',
 }
 

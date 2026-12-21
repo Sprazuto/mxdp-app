@@ -17,6 +17,7 @@ const STATUS_LABELS: Record<string, string> = {
   HADIR: 'Hadir',
   SAKIT: 'Sakit',
   IZIN: 'Izin',
+  CUTI: 'Cuti',
 }
 
 export default async function StaffAbsenPage() {
