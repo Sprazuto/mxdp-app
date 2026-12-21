@@ -145,9 +145,12 @@ function buildStudents() {
       const family = FAMILY_NAMES[(i * 7 + k) % FAMILY_NAMES.length]
       const parentFirst = i % 3 === 0 ? PARENT_MALE[(i * 5 + k) % PARENT_MALE.length] : PARENT_FEMALE[(i * 3 + k) % PARENT_FEMALE.length]
       const parentTitle = i % 3 === 0 ? 'Bpk.' : 'Ibu'
+      const spanDays = Math.max(
+        1,
+        Math.floor((Date.parse(rombel.dobTo) - Date.parse(rombel.dobFrom)) / 86400e3)
+      )
       const dob = new Date(
-        Date.parse(rombel.dobFrom) +
-          ((i * 977) % Math.max(1, Date.parse(rombel.dobTo) - Date.parse(rombel.dobFrom)))
+        Date.parse(rombel.dobFrom) + ((i * 37 + k * 97) % spanDays) * 86400e3
       ).toISOString().slice(0, 10)
       students.push({
         registration_number: `REG-2026-${String(i + 1).padStart(3, '0')}`,
