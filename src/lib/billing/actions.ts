@@ -7,7 +7,15 @@ import { requireAdmin } from '@/lib/admin/auth'
 import { isUuid } from '@/lib/admin/access'
 import { getRegistration } from '@/lib/admin/data'
 import { isSupabaseConfigured } from '@/lib/supabase/client'
-import type { InvoiceStatus } from '@/types/billing'
+import { getSite } from '@/lib/site-server'
+import {
+  buildInvoiceEmail,
+  INVOICE_NOTIFY_WINDOW_MS,
+  invoiceNotifyKey,
+  type InvoiceNotifyEvent,
+} from '@/lib/notify/events'
+import { sendOperationalEmail } from '@/lib/notify/send'
+import type { Invoice, InvoiceStatus } from '@/types/billing'
 import {
   INVOICE_DESCRIPTION_MAX,
   INVOICE_TITLE_MAX,
@@ -123,6 +131,57 @@ export interface BillingActionState {
   error: string | null
 }
 
+/* Parent-facing operational email for a committed invoice status change.
+   The write already succeeded — notification failures only log, never
+   change the action result. Idempotent per (invoice, target status):
+   SENT→PAID and PAID→SENT share no dedupe key, but a PAID→SENT reopen
+   cannot re-trigger the original "tagihan diterbitkan" mail because that
+   key was consumed by the first publish. */
+async function notifyInvoiceEvent(
+  client: ReturnType<typeof createServiceRoleClient>,
+  invoice: Invoice,
+  event: InvoiceNotifyEvent
+): Promise<void> {
+  try {
+    const registration = await getRegistration(client, invoice.registration_id)
+    const email = registration?.parent_email?.trim()
+    if (!registration || !email) {
+      console.warn(
+        `[billing] invoice ${invoice.invoice_number} ${event} email skipped: no parent email`
+      )
+      return
+    }
+    const site = await getSite()
+    const built = buildInvoiceEmail(
+      site.fullName,
+      {
+        invoiceNumber: invoice.invoice_number,
+        title: invoice.title,
+        amountIdr: invoice.amount_idr,
+        dueDate: invoice.due_date,
+        parentName: registration.parent_name,
+        childName: registration.child_full_name,
+        registrationNumber: registration.registration_number,
+      },
+      event
+    )
+    const outcome = await sendOperationalEmail({
+      to: email,
+      subject: built.subject,
+      html: built.html,
+      dedupeKey: invoiceNotifyKey(invoice.id, event),
+      dedupeWindowMs: INVOICE_NOTIFY_WINDOW_MS,
+    })
+    if (outcome !== 'sent') {
+      console.warn(
+        `[billing] invoice ${invoice.invoice_number} ${event} email: ${outcome}`
+      )
+    }
+  } catch (e) {
+    console.error('[billing] invoice notification failed:', e)
+  }
+}
+
 /* Forward-only status control — the transition allowlist is enforced in
    transitionInvoice (and mirrored by the lifecycle trigger), so a forged
    status value dies before PostgREST. */
@@ -135,15 +194,18 @@ export async function transitionInvoiceAction(
     return { ok: false, error: 'Permintaan tidak valid.' }
   }
   const client = createServiceRoleClient()
+  let invoice: Invoice
   try {
-    const invoice = await getInvoice(client, invoiceId)
-    if (!invoice) return { ok: false, error: 'Invoice tidak ditemukan.' }
-    await transitionInvoice(client, invoiceId, invoice.status, to as InvoiceStatus, admin.id)
+    const found = await getInvoice(client, invoiceId)
+    if (!found) return { ok: false, error: 'Invoice tidak ditemukan.' }
+    await transitionInvoice(client, invoiceId, found.status, to as InvoiceStatus, admin.id)
+    invoice = found
   } catch (e) {
     return { ok: false, error: billingError(e) }
   }
   revalidatePath('/admin/billing')
   revalidatePath(`/admin/billing/${invoiceId}`)
+  await notifyInvoiceEvent(client, invoice, to as InvoiceNotifyEvent)
   return { ok: true, error: null }
 }
 
@@ -195,6 +257,12 @@ export async function recordPaymentAction(
     }, admin.id)
     revalidatePath('/admin/billing')
     revalidatePath(`/admin/billing/${invoiceId}`)
+    // The auto-close to PAID happens inside recordPayment (data layer), not
+    // through transitionInvoiceAction — notify here on the same dedupe key
+    // so either path mails the parent exactly once.
+    if (result.becamePaid) {
+      await notifyInvoiceEvent(client, invoice, 'PAID')
+    }
     return { ok: true, error: null, paidIdr: result.paidIdr, becamePaid: result.becamePaid }
   } catch (e) {
     return fail(billingError(e))
