@@ -21,12 +21,15 @@
  */
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, appendFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
 import readline from 'node:readline/promises'
 import { parseEnvFile, validateEnv } from './check-env.mjs'
 import {
   tableFirstColumn,
+  projectNamesFromList,
+  PROVISIONER_ONLY_ENV,
   EXPECTED_MIGRATION_COUNT,
   registrationParentsGrantViolations,
 } from './lib.mjs'
@@ -54,17 +57,21 @@ async function confirm(question) {
   return answer.trim().toLowerCase() === 'y'
 }
 
-function run(cmd, cmdArgs, { input, env, capture = true } = {}) {
+function run(cmd, cmdArgs, { input, env, cwd, capture = true } = {}) {
   return execFileSync(cmd, cmdArgs, {
     input,
     env,
+    cwd,
     encoding: 'utf8',
     stdio: capture ? ['pipe', 'pipe', 'pipe'] : 'inherit',
   })
 }
 
 function loadConfig(path) {
-  const cfg = JSON.parse(readFileSync(path, 'utf8')).client
+  const cfg = JSON.parse(readFileSync(path, 'utf8'))?.client
+  if (!cfg || typeof cfg !== 'object') {
+    throw new Error(`Config ${path} tidak memuat objek "client" — lihat clients/example.json`)
+  }
   const required = [
     'slug', 'displayName', 'productionUrl', 'vercelProjectName',
     'supabaseProjectName', 'supabaseOrgId', 'supabaseRegion',
@@ -130,12 +137,14 @@ const vercel = (...a) => run('npx', ['--yes', VERCEL_PIN, ...a])
 const supa = (...a) => run('supabase', a)
 
 /**
- * Isi state.vercelProjectId/vercelOrgId tanpa `vercel link` — link menimpa
- * .vercel/project.json checkout operator sehingga deploy berikutnya dari repo
- * ini bisa tertuju ke proyek klien. Sumber id, urutan prioritas:
+ * Isi state.vercelProjectId/vercelOrgId tanpa `vercel link` di repo — link
+ * menimpa .vercel/project.json checkout operator sehingga deploy berikutnya
+ * dari repo ini bisa tertuju ke proyek klien. Sumber id, urutan prioritas:
  *   1. config (vercelProjectId / vercelOrgId) — escape hatch manual
  *   2. REST API dengan VERCEL_TOKEN (field `id` + `accountId`)
- *   3. output `vercel project inspect` (prj_… / team_…)
+ *   3. `vercel link` di direktori sementara — .vercel/project.json memuat
+ *      projectId + orgId; dir temp dihapus setelah dibaca
+ *   4. output `vercel project inspect` (prj_… saja — tidak memuat org id)
  */
 async function resolveVercelIds() {
   if (state.vercelProjectId && state.vercelOrgId) return
@@ -150,6 +159,19 @@ async function resolveVercelIds() {
       const data = await res.json()
       prj ||= data.id
       org ||= data.accountId
+    }
+  }
+  if (!prj || !org) {
+    const tmp = mkdtempSync(join(tmpdir(), 'mxdp-link-'))
+    try {
+      const linkArgs = ['--yes', VERCEL_PIN, 'link', '--project', cfg.vercelProjectName, '--yes']
+      if (cfg.vercelScope) linkArgs.push('--scope', cfg.vercelScope)
+      run('npx', linkArgs, { cwd: tmp })
+      const pj = JSON.parse(readFileSync(join(tmp, '.vercel', 'project.json'), 'utf8'))
+      prj ||= pj.projectId
+      org ||= pj.orgId
+    } catch { /* lanjut ke inspect */ } finally {
+      rmSync(tmp, { recursive: true, force: true })
     }
   }
   if (!prj || !org) {
@@ -501,14 +523,14 @@ const steps = [
     id: 'sanity-dataset-cors',
     title: 'Dataset Sanity + origin CORS',
     describe: () => [
-      `npx --yes ${SANITY_PIN} dataset list --project-id ${cfg.sanityProjectId}`,
-      `npx --yes ${SANITY_PIN} dataset create ${cfg.sanityDataset} --project-id ${cfg.sanityProjectId}   # bila belum ada`,
-      `npx --yes ${SANITY_PIN} cors list --project-id ${cfg.sanityProjectId}`,
-      `npx --yes ${SANITY_PIN} cors add ${cfg.productionUrl} --credentials --project-id ${cfg.sanityProjectId}`,
+      `npx --yes ${SANITY_PIN} datasets list --project ${cfg.sanityProjectId}`,
+      `npx --yes ${SANITY_PIN} datasets create ${cfg.sanityDataset} --project ${cfg.sanityProjectId}   # bila belum ada`,
+      `npx --yes ${SANITY_PIN} cors list --project ${cfg.sanityProjectId}`,
+      `npx --yes ${SANITY_PIN} cors add ${cfg.productionUrl} --credentials --project ${cfg.sanityProjectId}`,
     ],
     async check() {
-      const datasets = sanity('dataset', 'list', '--project-id', cfg.sanityProjectId)
-      const cors = sanity('cors', 'list', '--project-id', cfg.sanityProjectId)
+      const datasets = sanity('datasets', 'list', '--project', cfg.sanityProjectId)
+      const cors = sanity('cors', 'list', '--project', cfg.sanityProjectId)
       const hasDs = datasets.split('\n').some((l) => l.trim() === cfg.sanityDataset)
       const hasCors = cors.includes(cfg.productionUrl)
       state._sanity = { hasDs, hasCors }
@@ -516,11 +538,11 @@ const steps = [
     },
     async run() {
       if (!state._sanity?.hasDs) {
-        sanity('dataset', 'create', cfg.sanityDataset, '--project-id', cfg.sanityProjectId)
+        sanity('datasets', 'create', cfg.sanityDataset, '--project', cfg.sanityProjectId)
         console.log(`  Dataset ${cfg.sanityDataset} dibuat.`)
       }
       if (!state._sanity?.hasCors) {
-        sanity('cors', 'add', cfg.productionUrl, '--credentials', '--project-id', cfg.sanityProjectId)
+        sanity('cors', 'add', cfg.productionUrl, '--credentials', '--project', cfg.sanityProjectId)
         console.log('  Origin CORS ditambahkan.')
       }
       log(`- Sanity: dataset ${cfg.sanityDataset} siap, CORS ${cfg.productionUrl}`)
@@ -530,40 +552,48 @@ const steps = [
     id: 'vercel-project',
     title: 'Proyek Vercel + env vars',
     describe: () => [
-      `npx --yes ${VERCEL_PIN} project add ${cfg.vercelProjectName}${cfg.vercelScope ? ` --scope ${cfg.vercelScope}` : ''}`,
+      `npx --yes ${VERCEL_PIN} project create ${cfg.vercelProjectName}${cfg.vercelScope ? ` --scope ${cfg.vercelScope}` : ''}`,
       `# JANGAN \`vercel link\` di repo ini — .vercel/project.json checkout operator`,
       `# akan tertimpa dan deploy berikutnya salah proyek. Sebagai gantinya id`,
-      `# dibaca (config / VERCEL_TOKEN API / \`vercel project inspect\`) lalu`,
+      `# dibaca (config / VERCEL_TOKEN API / link di dir temp) lalu`,
       `# proses anak berjalan dengan VERCEL_ORG_ID + VERCEL_PROJECT_ID:`,
-      `VERCEL_ORG_ID=<org> VERCEL_PROJECT_ID=<prj> npx --yes ${VERCEL_PIN} env ls production`,
-      `… env add <NAMA> production   # nilai di-pipe persis (tanpa newline) dari ${cfg.envFile}`,
+      `VERCEL_ORG_ID=<org> VERCEL_PROJECT_ID=<prj> npx --yes ${VERCEL_PIN} env ls -e production`,
+      `… env add <NAMA> -e production   # nilai di-pipe persis (tanpa newline) dari ${cfg.envFile}`,
+      `# variabel khusus provisioner (${[...PROVISIONER_ONLY_ENV].join(', ')}) TIDAK disalin`,
       `# hubungkan repo Git di dashboard: Settings → Git`,
     ],
     async check() {
       try {
-        const names = tableFirstColumn(vercel('project', 'ls'))
+        const names = projectNamesFromList(vercel('project', 'ls', '--json'))
         return names.has(cfg.vercelProjectName) ? 'done' : 'pending'
       } catch { return 'unknown' }
     },
     async run() {
-      const names = tableFirstColumn(vercel('project', 'ls'))
+      const names = projectNamesFromList(vercel('project', 'ls', '--json'))
       if (!names.has(cfg.vercelProjectName)) {
-        const addArgs = ['project', 'add', cfg.vercelProjectName]
+        const addArgs = ['project', 'create', cfg.vercelProjectName]
         if (cfg.vercelScope) addArgs.push('--scope', cfg.vercelScope)
         vercel(...addArgs)
       }
       const childEnv = await vercelChildEnv()
       const existing = tableFirstColumn(
-        run('npx', ['--yes', VERCEL_PIN, 'env', 'ls', 'production'], { env: childEnv })
+        run('npx', ['--yes', VERCEL_PIN, 'env', 'ls', '-e', 'production'], { env: childEnv })
       )
+      // Env khusus provisioner tidak boleh bocor ke proyek Vercel klien.
+      const skipped = new Set([...PROVISIONER_ONLY_ENV, cfg.adminUser.passwordEnvVar])
       const added = []
       for (const [name, value] of clientEnv) {
-        if (!value || existing.has(name)) continue
-        execFileSync('npx', ['--yes', VERCEL_PIN, 'env', 'add', name, 'production'],
+        if (skipped.has(name) || !value || existing.has(name)) continue
+        execFileSync('npx', ['--yes', VERCEL_PIN, 'env', 'add', name, '-e', 'production'],
           { input: value, env: childEnv, stdio: ['pipe', 'pipe', 'pipe'] })
         added.push(name)
       }
       console.log(`  Env vars diset: ${added.length ? added.join(', ') : '(tidak ada yang baru)'}`)
+      const dropped = [...clientEnv.keys()].filter((n) => skipped.has(n) && clientEnv.get(n))
+      if (dropped.length) {
+        console.log(`  Dilewati (khusus provisioner, tidak disalin ke Vercel): ${dropped.join(', ')}`)
+        log(`- Env provisioner dilewati: ${dropped.join(', ')}`)
+      }
       log(`- Vercel: proyek ${cfg.vercelProjectName}, env diset: ${added.join(', ') || 'sudah lengkap'}`)
       console.log('  ! Hubungkan repo Git klien di dashboard Vercel (Settings → Git).')
     },
@@ -631,10 +661,13 @@ const steps = [
     title: 'Langkah manual tersisa',
     describe: () => [
       `# isi konten di ${cfg.productionUrl}/studio: siteSettings, homePage, program, facility, teacher`,
+      `#   (atau CLI client-content — NEW-CLIENT.md §3.10 / docs/CLIENT-CONTENT.md)`,
       `# pastikan NEXT_PUBLIC_SITE_NAME=${cfg.displayName} + NEXT_PUBLIC_SITE_URL=${cfg.productionUrl} di ${cfg.envFile}`,
+      `# webhook revalidasi Sanity → NEW-CLIENT.md §3.14`,
       `# saat go-live: NEXT_PUBLIC_DEMO_FORMS=false → redeploy`,
       `# opsional: verifikasi domain Resend${cfg.resendDomain ? ` (${cfg.resendDomain})` : ''}`,
       `node scripts/new-client/verify.mjs ${cfg.productionUrl}`,
+      `# checklist isolasi antar-klien → NEW-CLIENT.md §6; rollback → §7`,
     ],
     async check() { return 'pending' },
     async run() {

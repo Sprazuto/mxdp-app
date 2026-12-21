@@ -36,6 +36,16 @@ sengaja, jangan pakai `latest`).
 
 ## 2. Akun & nilai yang harus dikumpulkan dulu
 
+**Model kepemilikan:** arsitektur target adalah sumber daya **milik klien
+yang terpisah** — setiap klien mendapat proyek Vercel, proyek Supabase, dan
+proyek Sanity-nya sendiri, bukan satu proyek besar yang dibagi. Isi
+`supabaseOrgId` / `vercelScope` / akun Sanity di `clients/<slug>.json`
+dengan org/scope milik klien bila klien punya akun sendiri (operator
+ditambahkan sebagai member), atau org operator bila sumber daya ditagihkan
+lewat akun operator — keputusan owner per klien. Yang tidak bisa
+dinegosiasikan: **tidak ada dua klien yang berbagi project ref Supabase,
+project id Sanity, atau proyek Vercel yang sama.**
+
 Sebelum mulai, siapkan:
 
 1. **Slug klien** — huruf kecil, tanpa spasi (mis. `sekolah-ceria`). Dipakai
@@ -47,7 +57,10 @@ Sebelum mulai, siapkan:
    sementara lewat env `ADMIN_USER_PASSWORD` saat provisioning (tidak dicatat).
 4. **`SUPABASE_DB_PASSWORD`** — password database untuk proyek baru, disediakan
    lewat env shell saat `provision.mjs --apply` (tidak dicatat di log).
-5. File env klien `clients/<slug>/.env.local` — salin dari `.env.local.example`
+5. **Proyek Sanity klien** — buat sekali di https://www.sanity.io/manage
+   (atau `npx sanity@6.20.0 projects create`), lalu isi `sanityProjectId` di
+   config. Datasetnya dibuat pada langkah 3.5.
+6. File env klien `clients/<slug>/.env.local` — salin dari `.env.local.example`
    lalu isi nilai nyata. Folder `clients/<slug>/` diabaikan git; jangan commit.
 
 Buat `clients/<slug>.json` dari `clients/example.json`, lalu:
@@ -77,6 +90,16 @@ supabase projects create <slug> --org-id <ORG_ID> --region ap-southeast-1 --db-p
 
 Catat **project ref** dari output (atau `supabase projects list`). Region:
 pilih yang terdekat dengan pengguna (Indonesia → `ap-southeast-1`).
+Proyek baru butuh beberapa menit sampai aktif — tunggu status
+`ACTIVE_HEALTHY` di `supabase projects list` sebelum menerapkan migrasi.
+
+Ambil **anon key** dan **service_role key** untuk file env — dashboard
+**Settings → API**, atau read-only lewat Management API:
+
+```sh
+curl "https://api.supabase.com/v1/projects/<REF>/api-keys" \
+  -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN"
+```
 
 ### 3.2 Terapkan migrasi `supabase/migrations/01..12`
 
@@ -211,16 +234,16 @@ Dataset `production` dibuat otomatis di proyek Sanity baru, jadi biasanya cukup
 buat proyeknya. Jika perlu dataset baru di proyek yang sudah ada:
 
 ```sh
-npx sanity@6.20.0 dataset list --project-id <PROJECT_ID>
-npx sanity@6.20.0 dataset create production --project-id <PROJECT_ID>
+npx sanity@6.20.0 datasets list --project <PROJECT_ID>
+npx sanity@6.20.0 datasets create production --project <PROJECT_ID>
 ```
 
 Tambahkan origin CORS untuk domain klien (diperlukan agar Studio yang
 ter-embed di `/studio` bisa mengakses API Sanity):
 
 ```sh
-npx sanity@6.20.0 cors list --project-id <PROJECT_ID>
-npx sanity@6.20.0 cors add https://<slug>.vercel.app --credentials
+npx sanity@6.20.0 cors list --project <PROJECT_ID>
+npx sanity@6.20.0 cors add https://<slug>.vercel.app --credentials --project <PROJECT_ID>
 ```
 
 Jika klien punya domain kustom, tambahkan juga origin tersebut nanti.
@@ -247,7 +270,7 @@ SEO) boleh diisi nanti lewat Studio — `resolveSite()` menjatuhkan balik ke
 ### 3.7 Buat proyek Vercel + env vars
 
 ```sh
-npx vercel@68.6.0 project add <slug>
+npx vercel@68.6.0 project create <slug>
 ```
 
 **Jangan jalankan `vercel link` di repo ini** — link menimpa
@@ -255,13 +278,18 @@ npx vercel@68.6.0 project add <slug>
 tertuju ke proyek klien. `provision.mjs` malah menautkan perintah lewat env
 proses anak `VERCEL_ORG_ID` + `VERCEL_PROJECT_ID`, yang id-nya dibaca dari
 config (`vercelProjectId`/`vercelOrgId`), REST API dengan `VERCEL_TOKEN`, atau
-output `vercel project inspect` — `.vercel/` tidak disentuh.
+`vercel link` yang dijalankan di direktori sementara (`.vercel/project.json`
+di sana dibaca lalu dihapus) — `.vercel/` checkout ini tidak disentuh.
 
 Hubungkan repo Git klien (fork/branch klien) di dashboard
 **Settings → Git**, lalu isi semua env var wajib dari
 `clients/<slug>/.env.local` ke environment **Production** (dan Preview bila
-perlu). `provision.mjs --apply` melakukan ini lewat `vercel env add` dengan
-nilai di-pipe persis via stdin — nilai tidak pernah muncul di argv/log.
+perlu). `provision.mjs --apply` melakukan ini lewat
+`vercel env add <NAMA> -e production` dengan nilai di-pipe persis via stdin —
+nilai tidak pernah muncul di argv/log. Variabel khusus provisioner
+(`SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `VERCEL_TOKEN`,
+`ADMIN_USER_PASSWORD`) otomatis **dilewati** — tidak pernah disalin ke proyek
+Vercel klien.
 
 ### 3.8 Deploy pertama
 
@@ -323,6 +351,13 @@ Beranda disusun dari `homePage` + `siteSettings` + `program`/`facility`/
 `teacher` (lihat `src/lib/sanity/queries.ts`); sampai dokumen diisi, halaman
 memakai fallback di `src/content/defaults.ts`.
 
+**Alternatif CLI:** konten juga bisa dikelola lewat file JSON per klien —
+`scripts/client-content.mjs` menyediakan `export`/`validate`/`preview`/
+`apply` dengan guard target, backup terverifikasi, dan manifest data
+verified (`content:verify`). Mulai dari `clients/example.content.json`
+(semua provenance `demo`), lalu tandai data nyata. Lihat
+`docs/CLIENT-CONTENT.md`.
+
 ### 3.11 Matikan mode demo form
 
 Saat konten siap dan form sudah diuji, set `NEXT_PUBLIC_DEMO_FORMS=false`
@@ -331,10 +366,18 @@ di environment Vercel lalu redeploy. Sejak saat itu `POST /api/contact` dan
 
 ### 3.12 Opsional: domain Resend
 
-Verifikasi domain pengirim di https://resend.com/domains, lalu set
-`RESEND_FROM_EMAIL` ke alamat pada domain tersebut. Tanpa ini email tetap
-terkirim dari domain default Resend, atau notifikasi dilewati bila
-`RESEND_API_KEY` kosong (form tetap tersimpan — lihat handler API).
+1. Tambahkan domain klien di https://resend.com/domains — Resend memberi
+   beberapa record DNS (DKIM TXT, SPF MX/TXT; DMARC opsional).
+2. Pasang record tersebut di DNS provider domain klien, lalu klik
+   **Verify** — propagasi biasanya < 1 jam.
+3. Set `RESEND_FROM_EMAIL` ke alamat pada domain tersebut (mis.
+   `noreply@<domain-klien>`) di env Vercel, lalu redeploy.
+
+Tanpa ini email tetap terkirim dari domain default Resend, atau notifikasi
+dilewati bila `RESEND_API_KEY` kosong (form tetap tersimpan — lihat handler
+API). Satu domain Resend boleh dipakai beberapa proyek, tetapi idealnya
+tiap klien memverifikasi domainnya sendiri agar reputasi pengirim tidak
+bercampur.
 
 ### 3.13 Jalankan verifikasi pasca-deploy
 
@@ -473,3 +516,94 @@ Variabel provisioner (bukan env app; hanya di shell saat menjalankan
 - [ ] Domain Resend terverifikasi jika email notifikasi dipakai
 - [ ] Tidak ada string `MXDP` di UI publik, `/admin`, `/studio`
 - [ ] Domain kustom (jika ada): DNS → Vercel, tambah origin CORS Sanity, update `NEXT_PUBLIC_SITE_URL` + `site_url`/allowlist Supabase
+- [ ] **Checklist isolasi §6 lolos** — tidak ada resource/env/kredensial yang dibagi antar klien
+- [ ] Backup baseline ada sebelum go-live: `supabase db dump` + export dataset Sanity (§7.3/§7.4)
+
+---
+
+## 6. Verifikasi isolasi antar-klien
+
+Isolasi sudah struktural — tiap klien punya proyek Vercel, proyek Supabase,
+dan proyek Sanity sendiri, jadi tidak ada tabel/dataset bersama. Bagian ini
+**membuktikan** itu sebelum go-live; semua langkah read-only terhadap
+klien lain.
+
+| Batas | Yang dibuktikan | Cara verifikasi |
+|---|---|---|
+| Database | Project ref unik per klien | Bandingkan host `NEXT_PUBLIC_SUPABASE_URL` antar file env; atau decode payload anon key — field `ref` harus = ref klien sendiri: `node -e 'const k=process.env.ANON; console.log(JSON.parse(Buffer.from(k.split(".")[1],"base64url").toString()).ref)'` |
+| Kredensial silang | Key klien A tidak berlaku di B | `curl -i "<URL-B>/rest/v1/inquiries?select=id&limit=1" -H "apikey: <ANON_KEY_A>"` → error auth (key terikat project) |
+| Env Vercel | Tidak ada nilai klien lain | `vercel env ls -e production` per proyek (dengan linkage env §3.7) — semua `*_SUPABASE_URL`/`SANITY_PROJECT_ID` menunjuk resource klien sendiri; tidak ada `SUPABASE_ACCESS_TOKEN` |
+| CMS | Dataset & CORS per klien | `npx sanity@6.20.0 cors list --project <ID>` hanya memuat origin domain klien ini; `datasets list` hanya `production` |
+| Auth | Redirect hanya domain klien | `GET https://api.supabase.com/v1/projects/<REF>/config/auth` → `site_url` + `uri_allow_list` hanya domain klien (+localhost dev) |
+| Admin | `ADMIN_EMAILS` per klien | Email admin klien A tidak boleh ada di `ADMIN_EMAILS` klien B |
+| In-tenant (RLS) | Orang tua hanya membaca pendaftaran tertaut | Verifikasi SQL §3.3 + uji fungsional dua-akun di bawah |
+| Checkout bersama | Tidak ada link tersisa | Tidak ada `.vercel/` atau `supabase/.temp/` di repo yang menunjuk proyek klien (dua-duanya gitignored); `git status` bersih |
+
+**Uji fungsional isolasi in-tenant** (perlu dua akun uji di proyek klien):
+admin menautkan orang tua A ke registrasi A dan orang tua B ke registrasi
+B lewat fitur *Akun Orang Tua*; login sebagai A di `/pendaftaran/masuk` →
+`/dasbor` hanya menampilkan registrasi A. `scripts/verify-parent-rls-live.mjs`
+mengotomatisasi pola ini untuk tenant pertama (fixture dummy + Keychain —
+untuk klien baru, replikasi polanya dengan akun uji klien tersebut).
+
+## 7. Rollback & teardown
+
+### 7.1 Provisioning terputus di tengah
+
+Semua langkah `provision.mjs` idempoten — jalankan ulang perintah yang
+sama; langkah yang sudah selesai dilewati berdasarkan pemeriksaan `check`
++ `state.json`. Jejak ada di `clients/<slug>/provision-log.md`. Tidak ada
+yang perlu "dibatalkan" — resource yang sudah jadi langsung dipakai.
+
+### 7.2 Rollback deploy bermasalah
+
+```sh
+VERCEL_ORG_ID=<org> VERCEL_PROJECT_ID=<prj> npx vercel@68.6.0 rollback <deployment-url>
+```
+
+atau dashboard Vercel → Deployments → ⋯ → Instant Rollback. Linkage env
+yang sama seperti §3.7 — `.vercel/` tidak disentuh.
+
+### 7.3 Rollback migrasi database
+
+Backup **sebelum** menerapkan migrasi apa pun pada proyek yang sudah live:
+
+```sh
+supabase db dump --db-url "postgresql://postgres:$SUPABASE_DB_PASSWORD@db.<REF>.supabase.co:5432/postgres" -f clients/<slug>/backup-<tanggal>.sql
+```
+
+Migrasi template bersifat additive/maju; rollback = pulihkan dump atau
+terapkan migrasi korektif baru. Jangan mengedit file migrasi yang sudah
+diterapkan di mana pun. Free tier tidak punya point-in-time recovery —
+dump berkala adalah satu-satunya jaring pengaman.
+
+### 7.4 Rollback konten CMS
+
+- **Via tooling** — `content:apply` pada file backup yang ditulis otomatis
+  sebelum mutasi (`../backups/`); restore = apply file backup itu. Detail:
+  `docs/CLIENT-CONTENT.md`.
+- **Via Studio** — riwayat revisi dokumen.
+- **Sebelum operasi besar** — `npx sanity@6.20.0 datasets export production --project <ID>`.
+
+### 7.5 Teardown klien penuh (destruktif — butuh persetujuan tertulis owner)
+
+Urutan terbalik provisioning; arsipkan dulu dump DB + export dataset:
+
+```sh
+# 1. Lepas domain kustom (bila ada) — Vercel → Domains
+# 2. Hapus webhook revalidasi Sanity:
+npx sanity@6.20.0 hooks list --project <ID>
+npx sanity@6.20.0 hooks delete <NAMA_WEBHOOK> --project <ID>
+# 3. Hapus proyek Vercel:
+VERCEL_ORG_ID=<org> VERCEL_PROJECT_ID=<prj> npx vercel@68.6.0 project delete <slug> --confirm-name <slug>
+# 4. Hapus proyek Supabase (MENGHAPUS SEMUA DATA):
+curl -X DELETE "https://api.supabase.com/v1/projects/<REF>" \
+  -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN"
+# 5. Hapus dataset Sanity (atau seluruh proyek di sanity.io/manage):
+npx sanity@6.20.0 datasets delete production --force --project <ID>
+# 6. Hapus domain Resend di resend.com/domains (bila dipakai)
+# 7. Backup lalu hapus folder clients/<slug>/ (state.json + log)
+```
+
+Setelah teardown, jalankan ulang checklist §6 pada klien yang tersisa untuk
+memastikan tidak ada sisa env/kredensial klien yang dihapus di proyek lain.

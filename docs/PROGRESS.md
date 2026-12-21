@@ -863,3 +863,41 @@
   terverifikasi manual (tidak di-workaround); owner boleh mengisi nilai perkiraan
   lewat template "Program — template contoh" atau field langsung, wajib bermarker
   "(contoh — bukan ketetapan resmi)" sampai ada ketetapan resmi.
+
+## 2026-12-21: Multi-Client Isolation Readiness — Provisioning Audit + Runbook Completion
+
+### Completed
+- ✅ **Audit `scripts/new-client/` vs CLI nyata** (vercel@68.6.0, sanity@6.20.0,
+  supabase CLI 2.122.0): alias `project ls/add`, `env add <name> <env>` posisional,
+  dan `dataset`/`--project-id` masih berfungsi tapi deprecated → migrasi ke bentuk
+  kanonik (`project ls --json`, `project create`, `env add -e production`,
+  `env ls -e production`, `datasets …`, `--project`).
+- ✅ **Fix kebocoran kredensial provisioner** — `vercel-project` step dulu menyalin
+  SEMUA var dari file env klien ke Vercel, termasuk `SUPABASE_ACCESS_TOKEN`/
+  `SUPABASE_DB_PASSWORD`/`VERCEL_TOKEN`/`ADMIN_USER_PASSWORD` bila ada → sekarang
+  dilewati eksplisit (`PROVISIONER_ONLY_ENV` di `lib.mjs`, dilaporkan di log);
+  `check-env.mjs` mencetak INFO non-fatal untuk var tersebut.
+- ✅ **Resolusi VERCEL_ORG_ID** — fallback `vercel project inspect` tidak pernah
+  memuat org id → ditambah jalur `vercel link` di direktori sementara
+  (`.vercel/project.json` dibaca lalu dir temp dihapus; checkout tidak disentuh).
+- ✅ **`loadConfig`** — error ramah bila file config tidak memuat objek `client`.
+- ✅ **Runbook `docs/NEW-CLIENT.md`** — model kepemilikan per klien (§2), pembuatan
+  proyek Sanity + pengambilan API keys via Management API (§2/§3.1), langkah
+  domain Resend + DNS (§3.12), pointer CLI konten (§3.10), **§6 verifikasi
+  isolasi antar-klien** (tabel batas→bukti→cara + uji fungsional dua-akun), dan
+  **§7 rollback & teardown** (resume idempoten, `vercel rollback`, dump DB,
+  restore konten, teardown destruktif berurutan). Checklist go-live ditambah
+  item isolasi + backup baseline.
+- ✅ **`docs/CLIENT-CONTENT.md`** — runbook siklus konten per klien (export/
+  validate/preview/apply/verify) disertakan untuk melengkapi langkah seed §3.10.
+- ✅ **Tes**: 23/23 unit `scripts/new-client/` (3 kasus baru: parser
+  `project ls --json`, denylist provisioner); dry-run `provision.mjs` hijau.
+
+### Gaps (butuh akun/keputusan owner)
+- `supabase projects list --output json` belum tervalidasi live (CLI lokal belum
+  login); shape diasumsikan `[{id,name,…}]`.
+- Verifikasi isolasi in-tenant penuh butuh dua akun uji + seed per klien
+  (pola `verify-parent-rls-live.mjs` belum diparametrikan per klien).
+- Keputusan model kepemilikan (akun klien vs akun operator) per klien.
+- Path deploy Cloudflare Pages proxy/Workers (tenant Zakiyatul Athfal) belum
+  didokumentasikan di runbook — runbook menargetkan Vercel per klien.

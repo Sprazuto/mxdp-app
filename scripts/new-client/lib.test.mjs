@@ -5,6 +5,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   tableFirstColumn,
+  projectNamesFromList,
+  PROVISIONER_ONLY_ENV,
   EXPECTED_MIGRATION_COUNT,
   REGISTRATION_PARENTS_READABLE,
   registrationParentsGrantViolations,
@@ -41,6 +43,27 @@ test('tableFirstColumn: project ls menghasilkan nama proyek', () => {
   const out = `> Projects found under myscope [200ms]\n\n name              url                          updated\n sekolah-contoh    sekolah-contoh.vercel.app    1h\n`
   assert.ok(tableFirstColumn(out).has('sekolah-contoh'))
   assert.ok(!tableFirstColumn(out).has('sekolah'))
+})
+
+test('projectNamesFromList: memprioritaskan output --json', () => {
+  const json = JSON.stringify({ projects: [{ name: 'sekolah-contoh', id: 'prj_x' }, { name: 'klien-lain' }] })
+  const names = projectNamesFromList(json)
+  assert.ok(names.has('sekolah-contoh'))
+  assert.ok(names.has('klien-lain'))
+  assert.equal(names.size, 2)
+})
+
+test('projectNamesFromList: fallback ke tabel untuk output non-JSON', () => {
+  const out = `> Projects found under myscope [200ms]\n\n name              url                          updated\n sekolah-contoh    sekolah-contoh.vercel.app    1h\n`
+  assert.ok(projectNamesFromList(out).has('sekolah-contoh'))
+})
+
+test('PROVISIONER_ONLY_ENV: kredensial provisioner tercakup', () => {
+  for (const name of ['SUPABASE_ACCESS_TOKEN', 'SUPABASE_DB_PASSWORD', 'VERCEL_TOKEN', 'ADMIN_USER_PASSWORD']) {
+    assert.ok(PROVISIONER_ONLY_ENV.has(name))
+  }
+  assert.ok(!PROVISIONER_ONLY_ENV.has('SUPABASE_SERVICE_ROLE_KEY'))
+  assert.ok(!PROVISIONER_ONLY_ENV.has('NEXT_PUBLIC_SUPABASE_URL'))
 })
 
 test('EXPECTED_MIGRATION_COUNT sama dengan jumlah file migrasi', () => {
