@@ -37,7 +37,10 @@ export function SelfAttendancePanel({ today }: { today: StaffAttendanceEntry | n
 
   const checkedIn = Boolean(today?.check_in_at)
   const checkedOut = Boolean(today?.check_out_at)
-  const onLeave = today && !checkedIn && (today.status === 'SAKIT' || today.status === 'IZIN')
+  /* CUTI can also sit here — written by an approved leave request. */
+  const onLeave = today && !checkedIn && today.status !== 'HADIR'
+  const onLeaveLabel =
+    today?.status === 'SAKIT' ? 'sakit' : today?.status === 'IZIN' ? 'izin' : 'cuti'
 
   return (
     <div className="stf-self">
@@ -63,7 +66,7 @@ export function SelfAttendancePanel({ today }: { today: StaffAttendanceEntry | n
         )}
         {onLeave && today && (
           <p className="stf-clock__note">
-            Anda tercatat {today.status === 'SAKIT' ? 'sakit' : 'izin'} hari ini —
+            Anda tercatat {onLeaveLabel} hari ini —
             bila ternyata hadir, gunakan tombol absen masuk.
           </p>
         )}

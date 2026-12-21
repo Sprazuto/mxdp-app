@@ -983,3 +983,45 @@
   live saja + tulis ditolak, parent 0 baris, anon denied);
   `verify:staf-rls-live` tetap 30/30. `tsc`/`eslint`/`npm test` (418)/
   `next build`/e2e staf hijau.
+
+## 2026-12-21: Pengajuan Cuti/Izin Staf + Approval Kepala Sekolah (migrasi 14)
+
+### Completed Tasks
+- ✅ **`supabase/migrations/14_leave_requests.sql`** — `leave_requests`
+  (kind CUTI/IZIN/SAKIT, start_date..end_date ≤62 hari, reason ≤2000,
+  attachment_url opsional ≤500, status + decided_by/decided_at/
+  decision_notes dengan CHECK konsistensi dua arah). RLS: pemilik
+  CRUD barisnya selama PENDING (SELECT/INSERT/UPDATE/DELETE), leader
+  baca semua; tanpa policy UPDATE leader — keputusan hanya via RPC.
+  `staff_attendance` CHECK diperluas dengan `CUTI`.
+- ✅ **`decide_leave_request(uuid,text,text)`** — SECURITY DEFINER,
+  EXECUTE untuk `authenticated` saja; menolak non-leader
+  (`insufficient_privilege`), non-PENDING (`no_data_found`), status di
+  luar APPROVED/REJECTED. APPROVED → upsert `staff_attendance` per hari
+  kerja (ISODOW<6) dengan status = kind; konflik hanya ditimpa bila
+  `check_in_at IS NULL` (absen hadir tercatat tidak pernah ditimpa).
+- ✅ **`/staf/cuti`** — RSC: form pengajuan (jenis, rentang tanggal,
+  alasan, tautan lampiran) + riwayat + tombol batalkan untuk staf;
+  antrean persetujuan + keputusan terakhir + form keputusan (catatan)
+  untuk leader; admin-fallback read-only. `LeaveRequestPanel`,
+  `LeaveDecisionForm` (client); `parseLeaveInput`/`countLeaveWeekdays`
+  pure + teruji.
+- ✅ **`scripts/staff-seed.mjs`** — seed 5 pengajuan realistis
+  (2 disetujui termasuk CUTI, 2 PENDING, 1 ditolak) + penandaan
+  `staff_attendance` yang mencerminkan RPC; `status`/`clean` ikut
+  mencakup `leave_requests`.
+- ✅ **`scripts/verify-staff-rls-live.mjs`** — +18 cek live: guru CRUD
+  miliknya-saat-pending, PATCH status ditolak, decide ditolak, INSERT
+  untuk staf lain ditolak, kepsek approve via RPC menandai 2 hari kerja,
+  re-decide & PATCH langsung ditolak, delete atas keputusan ditolak,
+  parent/anon nol.
+
+### Verification
+- ✅ `tsc --noEmit` bersih; `eslint src` 0 error; unit 420/420; `next build` hijau.
+- ✅ `e2e/staf.spec.ts` 10/10 (redirect anon `/staf/cuti` + tanpa kebocoran).
+- ✅ Backup pra-migrasi: `workspaces/mxdp-app/backups/mxdp-pre-migration-14-202612211148.json` (sha256 d21aa66e…).
+- ✅ Migrasi 14 diterapkan ke proyek live `xfuhblvopseswfownnmf` via
+  Management API — 4 policy + RLS aktif + RPC terpasang.
+- ✅ `verify-staff-rls-live.mjs` live: **45/45 PASS**.
+- ✅ Smoke render: guru melihat form+riwayat; kepsek melihat antrean
+  2 pending + keputusan terakhir.

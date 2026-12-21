@@ -2340,6 +2340,32 @@ section { position: relative; }
 .stf-sheet__foot .mx-btn { min-height: 3rem; padding: 0.7rem 1.6rem; }
 .stf-nopad { padding: 0; }
 
+/* cuti/izin requests -------------------------------------------------------- */
+.stf-leave-section { margin-top: var(--sc-4); }
+.stf-leave-section > h2 {
+  margin: 0 0 var(--sc-3); display: flex; align-items: center; gap: var(--sc-2);
+  font-family: var(--sc-font-display); font-weight: 600;
+  font-size: var(--sc-t-lg); letter-spacing: var(--sc-track-tight);
+}
+.stf-leave-section > h2 svg { width: 1.2rem; height: 1.2rem; color: var(--sc-accent); }
+.stf-req-grid {
+  list-style: none; margin: 0; padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr));
+  gap: var(--sc-4);
+}
+.stf-req__meta { margin: 0; }
+.stf-req__meta dd { font-size: var(--sc-t-sm); }
+.stf-req__reason {
+  margin: 0; font-size: var(--sc-t-sm); color: var(--sc-ink-soft);
+  overflow-wrap: anywhere; white-space: pre-line;
+}
+.stf-decide { display: flex; flex-direction: column; gap: var(--sc-3); }
+.stf-decide .field { margin-bottom: 0; }
+.stf-decide__btns .mx-btn { flex: 1 1 9rem; }
+.stf-cancel { margin-left: auto; display: inline-flex; align-items: center; gap: var(--sc-2); }
+.stf-cancel .mx-btn { min-height: 2.4rem; padding: 0.4rem 0.9rem; font-size: var(--sc-t-xs); }
+
 @media (max-width: 760px) {
   .stf-sheet__allhadir { margin-left: 0; }
   .stf-sheet__row { flex-direction: column; align-items: stretch; }

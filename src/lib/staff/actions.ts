@@ -11,11 +11,9 @@ import {
 } from '@/lib/rate-limit'
 import { isAdminEmail, isUuid } from '@/lib/admin/access'
 import { isAttendanceDate } from '@/lib/admin/attendance'
-import {
-  STAFF_ATTENDANCE_STATUSES,
-  type StaffAttendanceStatus,
-} from '@/types/staff'
 import { ATTENDANCE_SESSIONS, ATTENDANCE_STATUSES } from '@/types/admin'
+import { isLeaderRole } from './access'
+import { parseDecisionNotes, parseLeaveInput } from './leave'
 import { requireStaff } from './auth'
 import {
   STAFF_LOGIN_PATH,
@@ -179,7 +177,9 @@ export async function staffLeaveAction(
   const status = String(formData.get('status') ?? '').trim()
   const notes = String(formData.get('notes') ?? '').trim()
   if (!isAttendanceDate(rawDate)) return { ...idle, error: 'Tanggal tidak valid.' }
-  if (!STAFF_ATTENDANCE_STATUSES.includes(status as StaffAttendanceStatus) || status === 'HADIR') {
+  /* SAKIT/IZIN only — CUTI may exist on the enum (migration 14) but is
+     written exclusively by an approved leave request, never self-filed. */
+  if (status !== 'SAKIT' && status !== 'IZIN') {
     return { ...idle, error: 'Status harus Sakit atau Izin.' }
   }
   if (notes.length > 1000) return { ...idle, error: 'Catatan maksimal 1000 karakter.' }
@@ -297,5 +297,114 @@ export async function classAttendanceAction(
     ok: failed === 0,
     error: failed > 0 ? `${failed} catatan gagal disimpan — periksa kembali.` : null,
     message: `${saved} catatan kehadiran tersimpan.`,
+  }
+}
+
+/* ------------------------------------------------------------ cuti/izin */
+
+/* File a CUTI/IZIN/Sakit request. The insert runs under the caller's own
+   session: migration-14 RLS forces staff_id = her staff row and a clean
+   PENDING state (status/decided_* are not even granted for INSERT). */
+export async function submitLeaveRequestAction(
+  _prev: StaffActionState,
+  formData: FormData
+): Promise<StaffActionState> {
+  const { identity, error } = await requireStaffWithRow()
+  if (error) return { ...idle, error }
+  const parsed = parseLeaveInput({
+    kind: String(formData.get('kind') ?? ''),
+    startDate: String(formData.get('startDate') ?? ''),
+    endDate: String(formData.get('endDate') ?? ''),
+    reason: String(formData.get('reason') ?? ''),
+    attachmentUrl: String(formData.get('attachmentUrl') ?? ''),
+  })
+  if (!parsed.ok) return { ...idle, error: parsed.error }
+
+  const supabase = await createSupabaseAuthClient()
+  const { error: e } = await supabase.from('leave_requests').insert({
+    staff_id: identity.staff!.id,
+    ...parsed.value,
+  })
+  if (e) return { ...idle, error: 'Gagal mengirim pengajuan. Coba lagi.' }
+  revalidatePath('/staf')
+  revalidatePath('/staf/cuti')
+  return { ok: true, error: null, message: 'Pengajuan terkirim — menunggu persetujuan kepala sekolah.' }
+}
+
+/* Withdraw a still-pending request. RLS scopes the delete to the caller's
+   own PENDING rows, so a forged id simply affects nothing. */
+export async function cancelLeaveRequestAction(
+  _prev: StaffActionState,
+  formData: FormData
+): Promise<StaffActionState> {
+  const { identity, error } = await requireStaffWithRow()
+  if (error) return { ...idle, error }
+  const requestId = String(formData.get('requestId') ?? '').trim()
+  if (!isUuid(requestId)) return { ...idle, error: 'Pengajuan tidak valid.' }
+
+  const supabase = await createSupabaseAuthClient()
+  const { error: e } = await supabase
+    .from('leave_requests')
+    .delete()
+    .eq('id', requestId)
+    .eq('staff_id', identity.staff!.id)
+    .eq('status', 'PENDING')
+  if (e) return { ...idle, error: 'Gagal membatalkan pengajuan.' }
+  revalidatePath('/staf')
+  revalidatePath('/staf/cuti')
+  return { ok: true, error: null, message: 'Pengajuan dibatalkan.' }
+}
+
+/* Leader decision — approve/reject + note. The ONLY write path is the
+   decide_leave_request() RPC (SECURITY DEFINER): it records the decision
+   AND, on approval, marks the requester's staff_attendance for every
+   weekday in the range — atomically, so the two can never drift. Requires
+   a real staff row: decided_by points at staff.id, and an env-allowlist
+   admin session (no staff row) is read-only here. */
+export async function decideLeaveRequestAction(
+  _prev: StaffActionState,
+  formData: FormData
+): Promise<StaffActionState> {
+  const identity = await requireStaff()
+  if (!isLeaderRole(identity.role)) {
+    return { ...idle, error: 'Hanya kepala sekolah atau admin yang memutuskan pengajuan.' }
+  }
+  if (!identity.staff) {
+    return { ...idle, error: 'Akun admin tanpa profil staf tidak bisa memutuskan pengajuan.' }
+  }
+  const requestId = String(formData.get('requestId') ?? '').trim()
+  const decision = String(formData.get('decision') ?? '').trim().toUpperCase()
+  if (!isUuid(requestId)) return { ...idle, error: 'Pengajuan tidak valid.' }
+  if (decision !== 'APPROVED' && decision !== 'REJECTED') {
+    return { ...idle, error: 'Keputusan tidak dikenal.' }
+  }
+  const notes = parseDecisionNotes(String(formData.get('notes') ?? ''))
+  if (!notes.ok) return { ...idle, error: notes.error }
+
+  const supabase = await createSupabaseAuthClient()
+  const { data, error: e } = await supabase.rpc('decide_leave_request', {
+    p_request_id: requestId,
+    p_status: decision,
+    p_notes: notes.value,
+  })
+  if (e) {
+    const msg = typeof e.message === 'string' ? e.message : ''
+    if (msg.includes('sudah diputuskan') || msg.includes('tidak ditemukan')) {
+      return { ...idle, error: 'Pengajuan ini sudah diputuskan atau tidak ditemukan.' }
+    }
+    return { ...idle, error: 'Gagal menyimpan keputusan. Coba lagi.' }
+  }
+  const marked = Number((data as { days_marked?: number } | null)?.days_marked ?? 0)
+  revalidatePath('/staf')
+  revalidatePath('/staf/cuti')
+  revalidatePath('/staf/absen')
+  revalidatePath('/staf/rekap')
+  return {
+    ok: true,
+    error: null,
+    message:
+      decision === 'APPROVED'
+        ? `Pengajuan disetujui — ${marked} hari kerja ditandai di absensi staf.`
+        : 'Pengajuan ditolak.',
   }
 }

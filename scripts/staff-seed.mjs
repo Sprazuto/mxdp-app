@@ -13,6 +13,9 @@
  *             TANPA kata contoh/dummy — marker hanya di seed_tag)
  *           - riwayat staff_attendance 10 hari kerja + attendance_entries
  *             siswa 5 hari kerja (sesi PAGI, recorded_by = guru rombel)
+ *           - 5 leave_requests realistis (migrasi 14): 2 disetujui
+ *             (SAKIT lampau + CUTI mendatang, absensi hari kerjanya ikut
+ *             ditandai), 2 PENDING untuk antrean kepsek, 1 ditolak
  *   status  Read-only — jumlah baris ber-seed_tag per tabel.
  *   clean   Menghapus HANYA baris ber-seed_tag (wajib --yes). Auth user staf
  *           dipertahankan kecuali --include-auth. Tidak transaksional lintas
@@ -135,6 +138,31 @@ function lastWeekdays(n) {
   return days
 }
 
+// forward twin — next N Mon–Fri dates starting tomorrow, WIB calendar
+function nextWeekdays(n) {
+  const days = []
+  const d = new Date(Date.now() + 7 * 3600e3 + 86400e3)
+  while (days.length < n) {
+    const dow = d.getUTCDay()
+    if (dow !== 0 && dow !== 6) days.push(d.toISOString().slice(0, 10))
+    d.setUTCDate(d.getUTCDate() + 1)
+  }
+  return days
+}
+
+// every Mon–Fri date inside [start, end] — mirrors decide_leave_request()
+function weekdaysIn(start, end) {
+  const days = []
+  const d = new Date(`${start}T00:00:00Z`)
+  const last = new Date(`${end}T00:00:00Z`)
+  while (d.getTime() <= last.getTime()) {
+    const dow = d.getUTCDay()
+    if (dow !== 0 && dow !== 6) days.push(d.toISOString().slice(0, 10))
+    d.setUTCDate(d.getUTCDate() + 1)
+  }
+  return days
+}
+
 function buildStudents() {
   const students = []
   let i = 0
@@ -240,7 +268,7 @@ async function ensureStaffUser(email, password, fullName, existing) {
 // --- subperintah -------------------------------------------------------------
 async function cmdStatus() {
   console.log('== staf:status ==')
-  for (const table of ['staff', 'rombel', 'registrations', 'attendance_entries', 'staff_attendance']) {
+  for (const table of ['staff', 'rombel', 'registrations', 'attendance_entries', 'staff_attendance', 'leave_requests']) {
     const r = await rest(table, {
       query: `select=id&seed_tag=eq.${SEED_TAG}`,
       prefer: 'count=exact',
@@ -272,7 +300,7 @@ async function cmdClean() {
   /* Urutan: baris anak ber-tag dulu; staff/rombel terakhir — FK CASCADE pada
      rombel_teachers + staff_attendance ikut membersihkan sisa yang tak
      ber-tag; registrations.rombel_id SET NULL tidak menyisakan FK hang. */
-  const order = ['attendance_entries', 'staff_attendance', 'registrations', 'staff', 'rombel']
+  const order = ['leave_requests', 'attendance_entries', 'staff_attendance', 'registrations', 'staff', 'rombel']
   for (const table of order) {
     const r = await rest(`${table}?seed_tag=eq.${SEED_TAG}`, {
       method: 'DELETE',
@@ -399,6 +427,106 @@ async function cmdSeed() {
   }
   const entRes = await upsert('attendance_entries', entryRows, 'registration_id,attendance_date,session')
   console.log(`attendance_entries: ${entRes.rows.length}`)
+
+  // leave_requests — contoh pengajuan tampak-nyata (migrasi 14). Tidak ada
+  // natural key, jadi seed lama ber-tag dihapus dulu lalu diisi ulang.
+  try {
+    await rest('leave_requests?select=id&limit=1')
+    await rest(`leave_requests?seed_tag=eq.${SEED_TAG}`, { method: 'DELETE' })
+    const past = lastWeekdays(8)
+    const future = nextWeekdays(8)
+    const daysAgo = (n) => new Date(Date.now() - n * 86400e3).toISOString()
+    const leaves = [
+      {
+        staff_id: staffPk.sari, kind: 'SAKIT',
+        start_date: past[1], end_date: past[2],
+        reason: 'Demam dan batuk — disarankan istirahat oleh dokter.',
+        attachment_url: '/dokumen/surat-dokter-sari.pdf',
+        status: 'APPROVED', decided_by: staffPk.kepsek, decided_at: daysAgo(4),
+        decision_notes: 'Semoga lekas sembuh, Bu Sari.',
+      },
+      {
+        staff_id: staffPk.maya, kind: 'CUTI',
+        start_date: future[1], end_date: future[3],
+        reason: 'Cuti tahunan — acara keluarga di Yogyakarta.',
+        status: 'APPROVED', decided_by: staffPk.kepsek, decided_at: daysAgo(1),
+        decision_notes: 'Disetujui — tugas dialihkan ke guru pendamping.',
+      },
+      {
+        staff_id: staffPk.dian, kind: 'IZIN',
+        start_date: future[4], end_date: future[4],
+        reason: 'Menghadiri pernikahan keluarga di Bandung.',
+        status: 'PENDING',
+      },
+      {
+        staff_id: staffPk.rina, kind: 'CUTI',
+        start_date: future[5], end_date: future[7],
+        reason: 'Cuti tahunan — liburan keluarga.',
+        status: 'REJECTED', decided_by: staffPk.kepsek, decided_at: daysAgo(2),
+        decision_notes: 'Bentrok dengan pekan penilaian — mohon ajukan pekan berikutnya.',
+      },
+      {
+        staff_id: staffPk.fitri, kind: 'IZIN',
+        start_date: future[0], end_date: future[0],
+        reason: 'Mengurus administrasi BPJS anak.',
+        status: 'PENDING',
+      },
+    ]
+    const lrRes = await rest('leave_requests', {
+      method: 'POST',
+      /* PostgREST demands uniform keys across the array — fill every
+         optional field explicitly. */
+      body: leaves.map((l) => ({
+        attachment_url: null,
+        decided_by: null,
+        decided_at: null,
+        decision_notes: null,
+        ...l,
+        seed_tag: SEED_TAG,
+      })),
+      prefer: 'return=representation',
+    })
+    console.log(`leave_requests: ${lrRes.rows.length}`)
+
+    /* Mirror decide_leave_request(): mark the weekdays of APPROVED
+       requests, never clobbering a recorded check-in. */
+    const markStaffIds = [...new Set(leaves.filter((l) => l.status === 'APPROVED').map((l) => l.staff_id))]
+    const markDays = [...new Set(
+      leaves.filter((l) => l.status === 'APPROVED').flatMap((l) => weekdaysIn(l.start_date, l.end_date))
+    )]
+    if (markDays.length) {
+      const existing = await rest('staff_attendance', {
+        query:
+          `select=id,staff_id,work_date,check_in_at` +
+          `&staff_id=in.(${markStaffIds.join(',')})` +
+          `&work_date=in.(${markDays.join(',')})`,
+      })
+      const hasCheckIn = new Set(
+        existing.rows.filter((r) => r.check_in_at).map((r) => `${r.staff_id}|${r.work_date}`)
+      )
+      const upRows = []
+      for (const l of leaves.filter((x) => x.status === 'APPROVED')) {
+        for (const day of weekdaysIn(l.start_date, l.end_date)) {
+          if (hasCheckIn.has(`${l.staff_id}|${day}`)) continue
+          upRows.push({
+            staff_id: l.staff_id,
+            work_date: day,
+            status: l.kind,
+            check_in_at: null,
+            check_out_at: null,
+            notes: `Pengajuan ${l.kind.toLowerCase()} disetujui`,
+            seed_tag: SEED_TAG,
+          })
+        }
+      }
+      if (upRows.length) {
+        const r = await upsert('staff_attendance', upRows, 'staff_id,work_date')
+        console.log(`staff_attendance (cuti/izin disetujui): ${r.rows.length}`)
+      }
+    }
+  } catch (e) {
+    console.warn(`leave_requests dilewati (${String(e).slice(0, 120)}) — migrasi 14 belum diterapkan?`)
+  }
 
   console.log('\nSelesai. Akun uji staf (sandi dari STAFF_SEED_PASSWORD/Keychain):')
   for (const s of STAFF) console.log(`  ${s.email} — ${s.full_name} (${s.role})`)

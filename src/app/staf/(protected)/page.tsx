@@ -38,6 +38,7 @@ const STAFF_STATUS_LABELS: Record<string, string> = {
   HADIR: 'Hadir',
   SAKIT: 'Sakit',
   IZIN: 'Izin',
+  CUTI: 'Cuti',
 }
 
 function formatDateId(iso: string): string {
