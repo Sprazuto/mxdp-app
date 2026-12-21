@@ -21,6 +21,10 @@ import { TurnstileWidget } from '@/components/turnstile-widget'
 import type { TurnstileWidgetHandle } from '@/components/turnstile-widget'
 import type { Program } from '@/types'
 
+/* Only the two fields the program select needs — the client bundle must
+   never receive internal doc fields (_id, provenance, …). */
+export type ProgramOption = Pick<Program, 'title' | 'ageGroup'>
+
 /* Turnstile sitekey is inlined at build time. When it is unset the widget
    is not rendered; the API still enforces verification server-side, so a
    non-demo deploy without the key fails closed (503), never open. */
@@ -390,7 +394,7 @@ const ppdbInitial = {
 }
 type PpdbValues = typeof ppdbInitial
 
-function PpdbForm({ programs, site }: { programs: Program[]; site: SiteInfo }) {
+function PpdbForm({ programs, site }: { programs: ProgramOption[]; site: SiteInfo }) {
   const uid = useId()
   const [values, setValues] = useState<PpdbValues>(ppdbInitial)
   const [errors, setErrors] = useState<FieldErrors>({})
@@ -648,7 +652,7 @@ function PpdbForm({ programs, site }: { programs: Program[]; site: SiteInfo }) {
 }
 
 /* ================================================================ SHELL == */
-export function AdmissionForms({ programs, site }: { programs: Program[]; site: SiteInfo }) {
+export function AdmissionForms({ programs, site }: { programs: ProgramOption[]; site: SiteInfo }) {
   const [tab, setTab] = useState<'visit' | 'ppdb'>('visit')
   const uid = useId()
 
