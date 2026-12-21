@@ -131,6 +131,7 @@ export async function getTeachers() {
     experience,
     specialties,
     socialMedia,
+    provenance,
     order
   }`, {}, teacherCache)
 }
@@ -148,6 +149,7 @@ export async function getTeacherBySlug(slug: string) {
     experience,
     specialties,
     socialMedia,
+    provenance,
     order
   }`, { slug }, teacherCache)
 }

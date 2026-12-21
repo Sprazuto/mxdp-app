@@ -54,6 +54,12 @@ export interface Program {
   order: number
 }
 
+/* Internal provenance marker — set in Studio to tell generic contoh
+   (placeholder awaiting owner data) apart from owner-verified content.
+   Studio-only: resolvers strip it before render and the public site never
+   displays it. */
+export type ContentProvenance = 'contoh' | 'terverifikasi'
+
 export interface Facility {
   _id: string
   name: string
@@ -80,6 +86,7 @@ export interface Teacher {
     linkedin?: string
     instagram?: string
   }
+  provenance?: ContentProvenance | null
   order: number
 }
 
@@ -165,6 +172,7 @@ export interface HomePageEnvironmentItem {
   name?: string | null
   description?: string | null
   image?: SanityImage | null
+  provenance?: ContentProvenance | null
 }
 
 export interface HomePageEnvironment {
@@ -185,6 +193,7 @@ export interface HomePageSafetyItem {
   icon?: string | null
   title?: string | null
   description?: string | null
+  provenance?: ContentProvenance | null
 }
 
 export interface HomePageSafety {
