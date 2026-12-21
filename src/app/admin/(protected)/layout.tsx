@@ -25,6 +25,7 @@ export default async function ProtectedAdminLayout({
             <Link href="/admin/registrations">Pendaftaran PPDB</Link>
             <Link href="/admin/billing">Tagihan</Link>
             <Link href="/admin/activities">Aktivitas</Link>
+            <Link href="/staf/galeri">Galeri</Link>
             <Link href="/staf">Portal Staf</Link>
           </nav>
           <div className="adm-top__side">

@@ -295,6 +295,9 @@ export default async function DasborPage() {
             </p>
           </div>
           <div className="dasbor-lead__side">
+            <Link href="/dasbor/galeri" className="mx-btn mx-btn--ghost">
+              Lihat Galeri
+            </Link>
             <Link href="/dasbor/tagihan" className="mx-btn mx-btn--ghost">
               Lihat Tagihan
             </Link>

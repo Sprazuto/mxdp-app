@@ -167,5 +167,6 @@ export const NAV_LINKS = [
   { href: '#lingkungan', label: 'Lingkungan' },
   { href: '#pendidik', label: 'Pendidik' },
   { href: '#keamanan', label: 'Keamanan' },
+  { href: '/galeri', label: 'Galeri' },
   { href: '#admisi', label: 'Admisi' },
 ] as const

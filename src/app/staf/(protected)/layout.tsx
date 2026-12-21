@@ -25,6 +25,7 @@ export default async function ProtectedStaffLayout({
           <nav className="adm-nav" aria-label="Navigasi staf">
             <Link href="/staf">Beranda</Link>
             <Link href="/staf/pengumuman">Pengumuman</Link>
+            <Link href="/staf/galeri">Galeri</Link>
             {identity.staff && <Link href="/staf/absen">Absen Saya</Link>}
             <Link href="/staf/cuti">Cuti &amp; Izin</Link>
             <Link href="/staf/jadwal">Jadwal</Link>

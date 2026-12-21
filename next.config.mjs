@@ -16,7 +16,7 @@ const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://core.sanity-cdn.com https://challenges.cloudflare.com`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' blob: data: https://cdn.sanity.io https://*.tile.openstreetmap.org",
+  "img-src 'self' blob: data: https://cdn.sanity.io https://*.tile.openstreetmap.org https://*.supabase.co",
   "font-src 'self' data: https://design-system-static.sanity.io",
   `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.sanity.io wss://*.sanity.io${isDev ? ' ws:' : ''}`,
   "media-src 'self'",
