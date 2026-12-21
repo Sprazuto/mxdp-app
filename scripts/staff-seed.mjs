@@ -362,13 +362,13 @@ async function cmdSeed() {
     workdays.forEach((day, di) => {
       const mark = (si * 17 + di * 13) % 97
       if (mark === 5) {
-        attRows.push({ staff_id: staffPk[s.key], work_date: day, status: 'SAKIT', notes: 'Sakit — surat dokter menyusul', seed_tag: SEED_TAG })
+        attRows.push({ staff_id: staffPk[s.key], work_date: day, status: 'SAKIT', check_in_at: null, check_out_at: null, notes: 'Sakit — surat dokter menyusul', seed_tag: SEED_TAG })
       } else if (mark === 23) {
-        attRows.push({ staff_id: staffPk[s.key], work_date: day, status: 'IZIN', notes: 'Izin keperluan keluarga', seed_tag: SEED_TAG })
+        attRows.push({ staff_id: staffPk[s.key], work_date: day, status: 'IZIN', check_in_at: null, check_out_at: null, notes: 'Izin keperluan keluarga', seed_tag: SEED_TAG })
       } else {
-        const cin = `${day}T0${6 + ((si + di) % 2)}:${String(40 + ((si * 7 + di * 11) % 35)).padStart(2, '0')}:00+07:00`
+        const cin = `${day}T0${6 + ((si + di) % 2)}:${String((40 + si * 7 + di * 11) % 60).padStart(2, '0')}:00+07:00`
         const cout = `${day}T1${2 + ((si + di) % 2)}:${String(((si * 3 + di * 17) % 55)).padStart(2, '0')}:00+07:00`
-        attRows.push({ staff_id: staffPk[s.key], work_date: day, status: 'HADIR', check_in_at: cin, check_out_at: cout, seed_tag: SEED_TAG })
+        attRows.push({ staff_id: staffPk[s.key], work_date: day, status: 'HADIR', check_in_at: cin, check_out_at: cout, notes: null, seed_tag: SEED_TAG })
       }
     })
   })

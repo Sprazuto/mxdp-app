@@ -95,13 +95,17 @@ async function signIn(email, password) {
 }
 
 async function pg(token, path, { method = "GET", body, count = false } = {}) {
+  /* return=representation would demand SELECT on EVERY column — the
+     migration deliberately grants only a narrowed column set, so writes
+     ask for the default minimal return like the real app's supabase-js
+     calls do. */
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     method,
     headers: {
       apikey: ANON_KEY,
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
-      Prefer: count ? "count=exact" : "return=representation",
+      ...(count ? { Prefer: "count=exact" } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -312,9 +316,20 @@ if (PARENT_PASSWORD) {
   if (!parent) {
     warn("dummy parent sign-in failed — parent negative checks skipped");
   } else {
-    for (const table of ["staff", "rombel", "rombel_teachers", "staff_attendance"]) {
-      const r = await pg(parent, `${table}?select=id&limit=1`);
-      check(`parent denied on ${table}`, denied(r), `status=${r.status}`);
+    /* `authenticated` holds the narrowed column grant on staff tables (the
+       staff app's own queries need it) — the RLS boundary is that a parent
+       gets HTTP 200 with ZERO rows, never another user's data. */
+    const parentProbes = [
+      ["staff", "select=id&limit=1"],
+      ["rombel", "select=id&limit=1"],
+      ["rombel_teachers", "select=rombel_id&limit=1"],
+      ["staff_attendance", "select=id&limit=1"],
+    ];
+    for (const [table, q] of parentProbes) {
+      const r = await pg(parent, `${table}?${q}`);
+      check(`parent sees zero rows on ${table}`,
+        r.ok && Array.isArray(r.data) && r.data.length === 0,
+        `status=${r.status} rows=${Array.isArray(r.data) ? r.data.length : JSON.stringify(r.data)}`);
     }
     const pReg = await pg(parent,
       "registrations?select=id&registration_number=like.REG-2026-*&limit=5");
