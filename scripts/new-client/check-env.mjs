@@ -15,6 +15,7 @@
 
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { PROVISIONER_ONLY_ENV } from './lib.mjs'
 
 const RE = {
   email: /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/,
@@ -129,7 +130,13 @@ function main() {
     console.error(`Tidak bisa membaca file env: ${envPath}`)
     process.exit(2)
   }
-  const { missing, invalid } = validateEnv(parseEnvFile(content))
+  const vars = parseEnvFile(content)
+  for (const name of vars.keys()) {
+    if (PROVISIONER_ONLY_ENV.has(name) && vars.get(name)?.trim()) {
+      console.log(`INFO      ${name} — khusus provisioner; tidak disalin ke Vercel`)
+    }
+  }
+  const { missing, invalid } = validateEnv(vars)
   if (missing.length === 0 && invalid.length === 0) {
     console.log(`OK — ${envPath} memuat semua variabel wajib dengan format valid.`)
     return

@@ -21,6 +21,34 @@ export function tableFirstColumn(output) {
   return names
 }
 
+/**
+ * Nama proyek dari output `vercel project ls`. Mode `--json` diprioritaskan
+ * (bentuk `{projects: [{name, …}]}`); fallback parsing kolom pertama tabel
+ * untuk output non-JSON (CLI lama/tty).
+ */
+export function projectNamesFromList(output) {
+  try {
+    const data = JSON.parse(output)
+    const list = data?.projects ?? data
+    if (Array.isArray(list)) {
+      return new Set(list.map((p) => p?.name).filter(Boolean))
+    }
+  } catch { /* bukan JSON — fallback tabel */ }
+  return tableFirstColumn(output)
+}
+
+/**
+ * Env yang hanya milik provisioner — TIDAK boleh disalin ke env Vercel klien.
+ * SUPABASE_ACCESS_TOKEN adalah token personal (menjangkau semua org akun);
+ * membocorkannya ke proyek Vercel klien = kredensial lintas tenant.
+ */
+export const PROVISIONER_ONLY_ENV = new Set([
+  'SUPABASE_ACCESS_TOKEN',
+  'SUPABASE_DB_PASSWORD',
+  'VERCEL_TOKEN',
+  'ADMIN_USER_PASSWORD',
+])
+
 /** Jumlah file migrasi di supabase/migrations/ yang harus diterapkan. */
 export const EXPECTED_MIGRATION_COUNT = 12
 
