@@ -2403,3 +2403,45 @@ section { position: relative; }
 .stf-ann__actions { display: flex; gap: var(--sc-2); flex-wrap: wrap; margin-top: var(--sc-3); }
 .stf-ann__inline { display: inline-flex; align-items: center; gap: var(--sc-2); }
 .stf-ann__inline .mx-btn { width: auto; }
+/* --- Laporan perkembangan (progress reports, migration 16) ------------- */
+.stf-report__head {
+  display: flex; align-items: center; gap: var(--sc-3); flex-wrap: wrap;
+}
+.stf-report__head h2 { margin: 0; }
+.stf-report__aspects {
+  border: 0; margin: 0 0 var(--sc-4); padding: 0;
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--sc-4);
+}
+.stf-report__aspects legend {
+  font-size: var(--sc-t-sm); font-weight: 800; margin-bottom: var(--sc-2);
+}
+.stf-report__aspects .field { margin-bottom: 0; }
+.stf-report__actions { display: flex; gap: var(--sc-3); flex-wrap: wrap; }
+.stf-report__footer {
+  margin-top: var(--sc-4); padding-top: var(--sc-4);
+  border-top: 1.5px solid var(--sc-hairline);
+}
+.stf-report__mini { display: flex; align-items: center; gap: var(--sc-3); flex-wrap: wrap; }
+.stf-report__danger { color: var(--mx-pink-deep); }
+.stf-report__view div { flex-direction: column; align-items: stretch; }
+.stf-report__view dd { white-space: pre-line; }
+
+@media (max-width: 760px) {
+  .stf-report__aspects { grid-template-columns: 1fr; }
+}
+
+/* Parent dasbor: collapsible published report inside each child's card. */
+.dasbor-rep { margin-top: var(--sc-4); }
+.dasbor-rep__item + .dasbor-rep__item { border-top: 1.5px solid var(--sc-hairline); }
+.dasbor-rep__item summary {
+  cursor: pointer; list-style: none; display: flex; align-items: center;
+  gap: var(--sc-2); padding: var(--sc-3) 0; font-weight: 700; font-size: var(--sc-t-sm);
+}
+.dasbor-rep__item summary::-webkit-details-marker { display: none; }
+.dasbor-rep__item summary::before { content: '▸'; color: var(--sc-ink-soft); }
+.dasbor-rep__item[open] summary::before { content: '▾'; }
+.dasbor-rep__body { padding: 0 0 var(--sc-3); font-size: var(--sc-t-sm); }
+.dasbor-rep__body dl { margin: 0; display: flex; flex-direction: column; gap: var(--sc-2); }
+.dasbor-rep__body dt { font-weight: 800; }
+.dasbor-rep__body dd { margin: 0; color: var(--sc-ink-soft); white-space: pre-line; }
+.dasbor-rep__meta { margin: 0 0 var(--sc-2); font-size: var(--sc-t-xs); color: var(--sc-ink-soft); }

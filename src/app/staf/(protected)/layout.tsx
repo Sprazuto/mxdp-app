@@ -28,6 +28,7 @@ export default async function ProtectedStaffLayout({
             {identity.staff && <Link href="/staf/absen">Absen Saya</Link>}
             <Link href="/staf/cuti">Cuti &amp; Izin</Link>
             {identity.role === 'GURU' && <Link href="/staf/kelas">Kelas Saya</Link>}
+            {(identity.staff || leader) && <Link href="/staf/laporan">Laporan</Link>}
             {leader && <Link href="/staf/siswa">Siswa</Link>}
             {leader && <Link href="/staf/rekap">Rekap</Link>}
           </nav>

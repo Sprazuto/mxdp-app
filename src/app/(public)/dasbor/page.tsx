@@ -7,6 +7,7 @@ import { requireParent } from '@/lib/parent/auth'
 import { signOutParent } from '@/lib/parent/actions'
 import { SubmitButton } from '@/components/submit-button'
 import { listLinkedAttendance, listLinkedRegistrations } from '@/lib/parent/data'
+import { listLinkedProgressReports } from '@/lib/parent/reports'
 import { listVisibleActivities } from '@/lib/parent/activities'
 import {
   childDisplayName,
@@ -17,6 +18,11 @@ import {
   ATTENDANCE_STATUS_LABELS,
 } from '@/lib/admin/format'
 import type { LinkedAttendanceEntry, LinkedRegistration } from '@/types/parent'
+import type { ParentProgressReport } from '@/types/report'
+import {
+  PROGRESS_ASPECT_LABELS,
+} from '@/lib/staff/report-utils'
+import { PROGRESS_REPORT_ASPECTS } from '@/types/report'
 import type { ParentActivityView } from '@/types/activity'
 import type { AttendanceStatus, RegistrationStatus } from '@/types/admin'
 
@@ -94,6 +100,57 @@ function AttendanceStrip({
   )
 }
 
+/* Read-only progress-report strip — parents never write here; only
+   PUBLISHED reports for their own linked children resolve under
+   migration-16 RLS. `null` means the read failed or the migration is not
+   applied yet; the strip degrades to a muted note like AttendanceStrip. */
+function ReportStrip({
+  reports,
+}: {
+  reports: ParentProgressReport[] | null
+}) {
+  return (
+    <section className="dasbor-att dasbor-rep" aria-label="Laporan perkembangan">
+      <h3 className="dasbor-att__title">Laporan Perkembangan</h3>
+      {reports === null ? (
+        <p className="dasbor-att__empty">Laporan belum bisa dimuat.</p>
+      ) : reports.length === 0 ? (
+        <p className="dasbor-att__empty">Belum ada laporan yang diterbitkan.</p>
+      ) : (
+        <div>
+          {reports.map((report) => (
+            <details key={report.id} className="dasbor-rep__item">
+              <summary>
+                <span className="mx-chip mx-chip--lav">{report.period}</span>
+                {report.published_at && (
+                  <span className="dasbor-rep__meta">
+                    Terbit {fmtDate(report.published_at)}
+                  </span>
+                )}
+              </summary>
+              <div className="dasbor-rep__body">
+                <dl>
+                  {PROGRESS_REPORT_ASPECTS.filter(
+                    (aspect) => report.aspects[aspect]
+                  ).map((aspect) => (
+                    <div key={aspect}>
+                      <dt>{PROGRESS_ASPECT_LABELS[aspect]}</dt>
+                      <dd>{report.aspects[aspect]}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {report.notes && (
+                  <p className="dasbor-att__notes">{report.notes}</p>
+                )}
+              </div>
+            </details>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
 function ActivityCard({ activity }: { activity: ParentActivityView }) {
   return (
     <article className="form-card act-card">
@@ -114,9 +171,11 @@ function ActivityCard({ activity }: { activity: ParentActivityView }) {
 function RegistrationCard({
   registration,
   attendance,
+  reports,
 }: {
   registration: LinkedRegistration
   attendance: LinkedAttendanceEntry[] | null
+  reports: ParentProgressReport[] | null
 }) {
   const copy = registrationStatusCopy(registration.status)
   const tone = STATUS_TONE[registration.status] ?? 'mx-chip--lav'
@@ -152,6 +211,7 @@ function RegistrationCard({
         </div>
       </dl>
       <AttendanceStrip entries={attendance} />
+      <ReportStrip reports={reports} />
     </article>
   )
 }
@@ -189,6 +249,24 @@ export default async function DasborPage() {
       list.push(entry)
       attendanceByRegistration.set(entry.registration_id, list)
     }
+  }
+
+  /* Read-only progress-report feed — the same independent-read contract as
+     attendance: a missing migration 16 or a failed query degrades to a
+     muted note, never blanks the registration cards. */
+  let reports: ParentProgressReport[] | null = null
+  if (registrations !== null && registrations.length > 0) {
+    try {
+      reports = await listLinkedProgressReports(supabase, user.id)
+    } catch (e) {
+      console.error('[dasbor] progress reports load failed:', e)
+    }
+  }
+  const reportsByRegistration = new Map<string, ParentProgressReport[]>()
+  for (const report of reports ?? []) {
+    const list = reportsByRegistration.get(report.registration_id) ?? []
+    list.push(report)
+    reportsByRegistration.set(report.registration_id, list)
   }
 
   /* Read-only activity feed: posts the school published for the parent's
@@ -270,6 +348,11 @@ export default async function DasborPage() {
                     attendance === null
                       ? null
                       : (attendanceByRegistration.get(registration.id) ?? [])
+                  }
+                  reports={
+                    reports === null
+                      ? null
+                      : (reportsByRegistration.get(registration.id) ?? [])
                   }
                 />
               ))}

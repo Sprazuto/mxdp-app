@@ -69,7 +69,7 @@ test('PROVISIONER_ONLY_ENV: kredensial provisioner tercakup', () => {
 test('EXPECTED_MIGRATION_COUNT sama dengan jumlah file migrasi', () => {
   const dir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'supabase', 'migrations')
   const files = readdirSync(dir).filter((f) => f.endsWith('.sql'))
-  assert.equal(EXPECTED_MIGRATION_COUNT, 15)
+  assert.equal(EXPECTED_MIGRATION_COUNT, 16)
   assert.equal(files.length, EXPECTED_MIGRATION_COUNT)
   assert.ok(files.includes('12_registration_parents_column_grants.sql'))
   assert.ok(files.includes('13_staff_roles_and_attendance.sql'))
