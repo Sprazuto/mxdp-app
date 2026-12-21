@@ -90,6 +90,44 @@ export interface Teacher {
   order: number
 }
 
+/* A Sanity `file` asset as projected by the legalDocument GROQ query —
+   `asset->` dereferences the file document (PDF or image) the owner
+   uploaded in Studio. */
+export interface SanityFileAsset {
+  url?: string | null
+  originalFilename?: string | null
+  size?: number | null
+  mimeType?: string | null
+  extension?: string | null
+}
+
+export interface LegalDocument {
+  _id: string
+  title?: string | null
+  summary?: string | null
+  documentNumber?: string | null
+  issuer?: string | null
+  issuedDate?: string | null
+  /* The real document the owner uploaded. Empty until then — the public
+     card falls back to a generated ringkasan PDF of the registry fields. */
+  file?: { asset?: SanityFileAsset | null } | null
+  order?: number | null
+  provenance?: ContentProvenance | null
+}
+
+/* Resolved render shape for /legalitas — provenance stripped, blank values
+   collapsed to null, file flattened to a downloadable URL. */
+export interface LegalDocumentItem {
+  id: string
+  title: string
+  summary: string | null
+  documentNumber: string | null
+  issuer: string | null
+  issuedDate: string | null
+  fileUrl: string | null
+  fileName: string | null
+}
+
 export interface ContactFormData {
   name: string
   email: string
