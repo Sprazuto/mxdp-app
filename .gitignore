@@ -108,3 +108,6 @@ playwright-report/
 .cloudflare/
 .dev.vars
 .env.deploy
+
+# graphify: peta kode lokal (graphify-out/ dibangun ulang otomatis oleh hook)
+graphify-out/
